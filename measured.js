@@ -38,6 +38,45 @@ for (const [mark, s] of Object.entries(SOURCE)) { const item = el('span'), dot =
 $('#cap').append(legend);
 $('#view-tabs [data-view="measured"]').hidden = false;
 
+/* ---------- layout drawing viewer: the team's *-layout.drawio pages, exported to references/drawings ---------- */
+const drawings = window.KALASAG_DRAWINGS?.devices || {};
+const drawBtn = el('button', 'ghost', 'Layout drawing'); drawBtn.type = 'button'; drawBtn.id = 'm-drawing'; drawBtn.hidden = true; drawBtn.title = 'Show the layout drawing this view is built from';
+nav.insertBefore(drawBtn, $('#nav-hint'));
+const dv = el('div'); dv.id = 'drawing-view'; dv.hidden = true; dv.setAttribute('role', 'dialog'); dv.setAttribute('aria-modal', 'true'); dv.setAttribute('aria-label', 'Layout drawing');
+dv.innerHTML = '<div class="dv-bar"><b></b><div class="dv-pages"></div><div class="dv-tools"><button type="button" data-z="out" aria-label="Zoom out">−</button><button type="button" data-z="fit">Fit</button><button type="button" data-z="in" aria-label="Zoom in">+</button><a target="_blank" rel="noopener">Open full size</a><button type="button" class="dv-close" aria-label="Close drawing">×</button></div></div><div class="dv-stage"><img alt="" draggable="false"></div><p class="dv-src"></p>';
+stage.append(dv);
+const dvImg = dv.querySelector('img'), dvStage = dv.querySelector('.dv-stage'), dz = { s: 1, x: 0, y: 0 }, dvPts = new Map();
+let dvList = [], dvPinch = 0;
+const dvApply = () => { dvImg.style.transform = `translate(${dz.x}px,${dz.y}px) scale(${dz.s})`; };
+function dvFit() { const W = dvStage.clientWidth, H = dvStage.clientHeight, w = dvImg.naturalWidth || 1, h = dvImg.naturalHeight || 1; dz.s = Math.min(W / w, H / h) * .96; dz.x = (W - w * dz.s) / 2; dz.y = (H - h * dz.s) / 2; dvApply(); }
+function dvZoom(f, cx = dvStage.clientWidth / 2, cy = dvStage.clientHeight / 2) { const s = clamp(dz.s * f, .1, 8); dz.x = cx - (cx - dz.x) * s / dz.s; dz.y = cy - (cy - dz.y) * s / dz.s; dz.s = s; dvApply(); }
+function dvShow(i) {
+  const d = dvList[i]; dvImg.onload = dvFit; dvImg.src = d.file; dvImg.alt = d.title; dv.querySelector('a').href = d.file;
+  dv.querySelector('.dv-src').textContent = `${d.source} · page ${d.page}, “${d.title}” · exported ${window.KALASAG_DRAWINGS.generated}. Drag to move, wheel or pinch to zoom, Esc to close.`;
+  dv.querySelectorAll('.dv-pages button').forEach((b, j) => { b.classList.toggle('on', j === i); b.setAttribute('aria-pressed', String(j === i)); });
+}
+function openDrawing() {
+  const key = KEY[activeNode]; dvList = drawings[key] || []; if (!dvList.length) return;
+  dv.querySelector('b').textContent = `${data.devices[key].name} · layout drawing`;
+  const pages = dv.querySelector('.dv-pages'); pages.innerHTML = '';
+  dvList.forEach((d, i) => { const b = el('button', '', `${i + 1}. ${d.title}`); b.type = 'button'; b.onclick = () => dvShow(i); pages.append(b); });
+  dv.hidden = false; dvShow(current?.focus === 'all' ? Math.max(0, dvList.findIndex(d => /in use/i.test(d.title))) : 0); dv.querySelector('.dv-close').focus();
+}
+const closeDrawing = () => { dv.hidden = true; drawBtn.focus(); };
+drawBtn.onclick = openDrawing; dv.querySelector('.dv-close').onclick = closeDrawing;
+dv.querySelector('.dv-tools').addEventListener('click', e => { const z = e.target.closest('[data-z]')?.dataset.z; if (z === 'fit') dvFit(); else if (z) dvZoom(z === 'in' ? 1.25 : .8); });
+addEventListener('keydown', e => { if (!dv.hidden && e.key === 'Escape') { e.stopPropagation(); closeDrawing(); } }, true);
+dvStage.addEventListener('wheel', e => { e.preventDefault(); const r = dvStage.getBoundingClientRect(); dvZoom(Math.exp(-e.deltaY * .0015), e.clientX - r.left, e.clientY - r.top); }, { passive: false });
+dvStage.addEventListener('pointerdown', e => { dvStage.setPointerCapture(e.pointerId); dvPts.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (dvPts.size === 2) { const [a, b] = [...dvPts.values()]; dvPinch = Math.hypot(a.x - b.x, a.y - b.y); } });
+dvStage.addEventListener('pointermove', e => {
+  const p = dvPts.get(e.pointerId); if (!p) return; const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY;
+  if (dvPts.size === 2) { const [a, b] = [...dvPts.values()], d = Math.hypot(a.x - b.x, a.y - b.y), r = dvStage.getBoundingClientRect(); if (dvPinch > 2) dvZoom(d / dvPinch, (a.x + b.x) / 2 - r.left, (a.y + b.y) / 2 - r.top); dvPinch = d; dz.x += dx / 2; dz.y += dy / 2; }
+  else { dz.x += dx; dz.y += dy; }
+  dvApply();
+});
+for (const t of ['pointerup', 'pointercancel']) dvStage.addEventListener(t, e => dvPts.delete(e.pointerId));
+addEventListener('resize', () => { if (!dv.hidden) dvFit(); });
+
 /* ---------- scene building ---------- */
 const views = {};
 let current = null;
@@ -222,7 +261,7 @@ function showMeasuredInfo(p) {
   if (!p) {
     panel(`${d.name} · measured`, `${d.box.ip ? d.box.ip + ' · ' : ''}true scale · ${data.generated}`,
       para(`Case ${d.box.outside.join(' × ')} mm outside, ${d.box.inside.join(' × ')} mm inside (${d.box.note}).`),
-      para('Select a part to see its size, where the size came from, its datasheet and its connections. Select a wire label to follow one connection.'),
+      para('Select a part to see its size, where the size came from, its datasheet and its connections. Point at a part (or pick a label mode in the control bar) to see its label with its wires; click a wire to follow it. Layout drawing shows the team’s drawing this view is built from.'),
       netList('Design notes', []), notes(d.notes));
     return;
   }
@@ -295,6 +334,7 @@ window.Measured = {
     Object.values(views).forEach(v => { v.group.visible = false; });
     app.classList.toggle('measured-mode', on);
     overlay.hidden = focusSeg.hidden = toggles.hidden = legend.hidden = !on;
+    drawBtn.hidden = !on || !(drawings[KEY[id]] || []).length; dv.hidden = true;
     if (!on) { current = null; cam.far = 300; return; }
     const v = current = view(id);
     v.group.visible = true; v.stale = true; v.net = null; v.sel = undefined;
@@ -302,6 +342,24 @@ window.Measured = {
     root.visible = relayRoot.visible = consoleRoot.visible = wall.visible = floor.visible = false;
     activeParts = v.parts; activePick = v.pick; renderPartList(activeParts);
     for (const p of v.parts) { p.li.children[2].textContent = p.measured.src; p.li.title = (SOURCE[p.measured.src] || SOURCE['est.']).label; }
+    // One label per part: its wires are listed inside it (shown on hover or selection); a chip follows that wire.
+    // Parts of the same kind (H1–H4, BT1-A–C) share one label, listed as a range.
+    const kinds = new Map();
+    for (const p of v.parts) { const k = (p.measured?.name || '').replace(/ [A-Z]$/, ''); if (k && p.measured.ref !== k) (kinds.get(k) || kinds.set(k, []).get(k)).push(p); }
+    for (const [k, g] of kinds) if (g.length > 1) {
+      const refs = g.map(q => q.measured.ref); let n = 0; while (refs.every(r => r[n] === refs[0][n])) n++;
+      g[0].members = g; g.slice(1).forEach(q => { q.groupLead = g[0]; });
+      g[0].tag.querySelector('.nm').textContent = `${refs[0]}–${refs[refs.length - 1].slice(Math.min(n, refs[0].length - 1))} · ${k} ×${g.length}`; g[0].tag.title = refs.join(', ');
+    }
+    for (const p of v.parts) {
+      p.chips = []; if (!p.measured?.ref || !p.tag || p.groupLead) continue; const refs = (p.members || [p]).map(q => q.measured.ref), more = el('span', 'more');
+      for (const n of v.nets) if (refs.some(ref => touches(n, ref))) {
+        const c = el('button', 'chip', n.net.label); c.type = 'button'; c.style.borderLeftColor = hex(n.color); c.dataset.kind = n.net.kind;
+        c.onclick = e => { e.stopPropagation(); if (sel) select(sel); current.net = current.net === n ? null : n; current.stale = true; netInfo(current.net); };
+        more.append(c); p.chips.push(c);
+      }
+      if (p.chips.length) p.tag.append(more);
+    }
     $('#lid').style.display = $('#guard').style.display = 'none';
     $('#relay-focus').hidden = $('#pan-control').hidden = $('#nav-hint').hidden = true;
     focusSeg.querySelector('[data-mfocus="all"]').textContent = v.d.site ? 'Whole tower' : 'Whole device';
@@ -343,6 +401,7 @@ window.Measured = {
         n.g.visible = n.on;
         if (n.on) route(v, n);
       }
+      for (const p of v.parts) for (const c of p.chips || []) c.hidden = c.dataset.kind === 'power' ? !options.power : !options.links;
       v.stale = false;
     }
     // Up close, the mast behind the box is faded so the inside of the box stays readable.
@@ -355,8 +414,8 @@ window.Measured = {
     const tower = v.d.site && v.focus === 'all', wide = v.focus === 'all';
     for (const x of v.dims) { x.g.visible = options.dims && (v.focus === 'all' || !x.site); const show = options.dims && (x.site ? tower : !tower); x.label.style.display = show ? '' : 'none'; if (show) place(x.label, x.at, W, H, taken); }
     // In the whole-device framing, or on a narrow screen, wire labels appear only for what is selected.
-    const chosen = Boolean(v.net || ref);
-    for (const n of v.nets) { const show = n.on && n.focus && (chosen || (!narrow && !wide)); if (show) place(n.label, n.at, W, H, taken); else n.label.style.display = 'none'; }
+    // Wire labels now sit inside each part's label (see apply), so the old floating ones stay hidden.
+    for (const n of v.nets) n.label.style.display = 'none';
   }
 };
 })();

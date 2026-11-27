@@ -12,7 +12,7 @@ All of these live in the team's `documents/` folder, not in this repo.
 | `notes/hardware/layout-data.json` → `data/kalasag-layout.js` | Case sizes, every part's position and size, pin positions, nets, relay site positions and cable routes. Both views build from this file only. |
 | `diagrams/kalasag-survivor-node-revB.drawio` (*Pin map and notes* page) | Node GPIO and PCF8574 assignments, carried in the nets of the layout data. |
 | `diagrams/kalasag-relay-tower-revB.drawio`, `diagrams/kalasag-console-transceiver-revB.drawio` | Relay and console pin maps (RXEN on GPIO33, buzzer on GPIO13, divider on GPIO34). |
-| `diagrams/*-layout.drawio` | The drawn layouts the 3D positions must match (same layout run). |
+| `diagrams/*-layout.drawio` | The drawn layouts the 3D positions must match (same layout run). Exported page by page to `references/drawings/` and shown by the Measured view's **Layout drawing** button. |
 | `notes/hardware/relay-battery-sizing.md` | Relay battery outside the box, fuse at the battery end. |
 | Team decisions of 2026-11-27 | 915–918 MHz band; relay battery in its own case; node with three IFR18650 cells in parallel (1S3P) and an external whip on an SMA bulkhead. |
 

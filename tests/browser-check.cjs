@@ -86,9 +86,25 @@ await snapshot('kalasag-distress-bom-xray');
 await check('relay battery sits outside the mast box',()=>relayParts.some(p=>p.name==='Battery case at the tripod foot')&&relayParts.find(p=>p.name==='12 V 7 Ah battery').obj.parent===relayRoot&&relayParts.find(p=>p.name==='Inline 2 A fuse F1'));
 await check('every register-backed part shows its register row',()=>[...parts,...relayParts,...consoleParts].filter(p=>p.reg).length>=50);
 for(const tab of ['Distress Node','Relay Tower','Console Node']){await page.getByRole('tab',{name:tab,exact:true}).click();await page.getByRole('button',{name:'Measured',exact:true}).click();await page.waitForTimeout(800);
- await check('measured view renders with net labels: '+tab,()=>measuredOn()&&[...document.querySelectorAll('#m-overlay *')].some(e=>/GPIO\d+ →/.test(e.textContent)));
+ await check('measured part labels list their wires: '+tab,()=>measuredOn()&&activeParts.some(p=>(p.chips||[]).some(c=>/GPIO\d+ →/.test(c.textContent))));
  for(const id of ['m-dims','m-links','m-power']){await page.locator('#'+id).click();await page.locator('#'+id).click()}
  await check('measured toggles return to their state: '+tab,()=>$('#m-dims').checked&&$('#m-links').checked&&!$('#m-power').checked);
  await page.getByRole('button',{name:'Hardware',exact:true}).click()}
+await page.getByRole('tab',{name:'Distress Node',exact:true}).click();await page.getByRole('button',{name:'Measured',exact:true}).click();await page.waitForTimeout(500);
+await check('same-kind parts share one label',()=>activeParts.some(p=>p.members&&p.members.length===4)&&activeParts.some(p=>p.members&&p.members.length===3));
+await page.locator('#lbm').selectOption('side');await page.waitForTimeout(400);
+await check('side labels sit at the edges with leader lines',()=>activeParts.filter(p=>p.tag.style.display!=='none').length>10&&$('#leaders path').getAttribute('d').length>100);
+await page.locator('#lbm').selectOption('hover');await page.mouse.move(1,1);await page.waitForTimeout(300);
+await check('hover mode hides labels until a part is pointed at',()=>activeParts.every(p=>p.tag.style.display==='none'||p===sel));
+await page.getByRole('button',{name:'Layout drawing',exact:true}).click();
+await page.waitForFunction(()=>{const i=document.querySelector('#drawing-view img');return i&&i.complete&&i.naturalWidth>100},{},{timeout:15000});
+await check('layout drawing opens with all its pages',()=>!$('#drawing-view').hidden&&$('#drawing-view .dv-pages').children.length===KALASAG_DRAWINGS.devices.node.length);
+await snapshot('kalasag-layout-drawing');
+await page.keyboard.press('Escape');await check('Esc closes the drawing',()=>$('#drawing-view').hidden);
+await page.getByRole('button',{name:'Hardware',exact:true}).click();
+await page.getByRole('tab',{name:'Relay Tower',exact:true}).click();await page.getByRole('button',{name:'Free cam',exact:true}).click();
+const flyStart=await page.evaluate(()=>cam.position.toArray());await page.keyboard.down('w');await page.waitForTimeout(500);await page.keyboard.up('w');
+assert(await page.evaluate(p0=>free&&cam.position.distanceTo(new T.Vector3(...p0))>.2,flyStart),'free cam flies forward');console.log('PASS free cam flies forward with W');
+await page.keyboard.press('Escape');await check('Esc returns to the orbit camera',()=>!free&&$('#fc').getAttribute('aria-pressed')==='false');
 assert.deepEqual(errors,[]);console.log('PASS no browser JavaScript or console errors');await browser.close();
 })().catch(e=>{console.error(e);process.exitCode=1}).finally(async()=>{if(browser)await browser.close()});

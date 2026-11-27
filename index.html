@@ -35,7 +35,27 @@ canvas:active{cursor:grabbing}
 button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 #tags{position:absolute;inset:0;pointer-events:none;overflow:hidden}
 #tags.off{display:none}
-.tag{position:absolute;left:0;top:0;width:22px;height:22px;margin:-11px 0 0 -11px;border-radius:50%;border:2px solid #fff;background:var(--acc);color:#fff;font:600 11px/18px system-ui,sans-serif;text-align:center;padding:0;cursor:pointer;pointer-events:auto;box-shadow:0 1px 4px rgba(0,0,0,.35)}
+.tag{position:absolute;left:0;top:0;display:flex;flex-wrap:wrap;align-items:center;gap:4px;max-width:260px;padding:2px 8px 2px 2px;border-radius:12px;background:rgba(16,22,29,.88);color:#fff;border:1px solid rgba(255,255,255,.28);font:600 11px/16px system-ui,sans-serif;cursor:pointer;pointer-events:auto;box-shadow:0 1px 4px rgba(0,0,0,.35);white-space:nowrap}
+.tag>b{width:18px;height:18px;border-radius:50%;background:var(--acc);display:inline-flex;align-items:center;justify-content:center;font-size:10px;flex:none}
+.tag>.nm{overflow:hidden;text-overflow:ellipsis;max-width:190px}
+.tag .more{display:none;flex-basis:100%;flex-wrap:wrap;gap:3px;padding:2px 0 3px 22px;white-space:normal}
+.tag.open{z-index:2}.tag.open .more{display:flex}.tag.hot{border-color:var(--acc)}
+.tag .chip{font:500 10px/14px system-ui,sans-serif;color:#fff;background:#24303a;border:0;border-left:3px solid;border-radius:3px;padding:1px 5px;cursor:pointer;white-space:nowrap}
+.tag .chip:hover{background:#34434f}
+#leaders{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
+#leaders path{fill:none;stroke:var(--acc);stroke-width:1.2;opacity:.85}
+@media(max-width:620px){.tag>.nm{max-width:110px}}
+#drawing-view{position:absolute;inset:0;z-index:30;display:flex;flex-direction:column;background:var(--panel);border:1px solid var(--line)}
+#drawing-view[hidden]{display:none}
+#drawing-view .dv-bar{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;padding:8px 10px;border-bottom:1px solid var(--line)}
+#drawing-view .dv-bar b{font-size:13px;margin-right:auto}
+#drawing-view .dv-pages{display:flex;flex-wrap:wrap;gap:4px;order:3;flex-basis:100%}
+#drawing-view .dv-pages button,#drawing-view .dv-tools button,#drawing-view .dv-tools a{border:1px solid var(--line);background:none;color:var(--tx);border-radius:8px;padding:4px 9px;font:inherit;font-size:12px;cursor:pointer;text-decoration:none}
+#drawing-view .dv-pages button.on{background:var(--acc);border-color:var(--acc);color:#fff}
+#drawing-view .dv-tools{display:flex;gap:4px;align-items:center}
+#drawing-view .dv-stage{flex:1;position:relative;overflow:hidden;background:#fff;touch-action:none;cursor:grab}
+#drawing-view .dv-stage img{position:absolute;left:0;top:0;transform-origin:0 0;max-width:none;user-select:none}
+#drawing-view .dv-src{margin:0;padding:6px 10px;font-size:11px;color:var(--mut);border-top:1px solid var(--line)}
 .tag.sel{background:#fff;color:var(--acc);border-color:var(--acc);z-index:2}
 aside{background:var(--panel);border-left:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
 #info{padding:16px;border-bottom:1px solid var(--line);min-height:128px}
@@ -104,6 +124,7 @@ aside #info,aside .setup-tools{display:none!important}
 #app.measured-mode .m-row{border-left:4px solid;padding-left:8px}
 @media(max-width:760px){.m-dim,.m-net{font-size:10px}#m-legend{font-size:10px;gap:2px 8px}#inspection-nav .seg button{padding:5px 8px;font-size:12px}
 #app.measured-mode{grid-template-rows:66% 34%}#app.measured-mode aside #info{max-height:62%}#app.measured-mode #ctl{gap:4px 8px}#app.measured-mode #ctl .sl{display:none}#m-toggles{gap:4px 8px}}
+#fc[aria-pressed="true"]{background:var(--acc);border-color:var(--acc);color:#fff}#fc-hint{flex-basis:100%;text-align:center;font-size:11px;color:var(--mut)}
 </style>
 </head>
 <body>
@@ -115,7 +136,7 @@ aside #info,aside .setup-tools{display:none!important}
 <div id="app">
  <div id="stage">
   <canvas id="cv"></canvas>
-  <div id="tags" class="off"></div>
+  <div id="tags"></div>
   <div class="ttl"><b id="node-title">KALASAG Survivor Distress Node</b><div id="node-subtitle">Wall-mounted installation · drag to inspect · scroll to zoom</div><div id="cap"><div id="light-legend" aria-label="Status light legend">
 <span><i class="blink" style="background:#ff2a2a;color:#ff2a2a"></i>Blinking red: waiting for relay</span>
 <span><i class="blink" style="background:#2a6bff;color:#2a6bff"></i>Blinking blue: relay acknowledged</span>
@@ -144,9 +165,10 @@ aside #info,aside .setup-tools{display:none!important}
   <div id="ctl">
    <div class="seg" id="seg"><button data-m="asm" class="on">Assembled</button><button data-m="xray">X-ray</button><button data-m="exp">Exploded</button></div>
    <label class="sl">Separation <input id="sl" type="range" min="0" max="100" value="0"></label>
-   <label class="chk"><input id="lb" type="checkbox">Labels</label>
+   <label class="chk">Labels <select id="lbm" aria-label="Part labels"><option value="hover">On hover</option><option value="parts">On parts</option><option value="side">Side, with lines</option><option value="off">Off</option></select></label>
    <label class="chk"><input id="ar" type="checkbox">Auto-rotate</label>
-   <button class="ghost" id="lid">Open button cover</button><button class="ghost" id="guard">Lift TRAPPED guard</button><button class="ghost" id="rv">Reset view</button>
+   <button class="ghost" id="lid">Open button cover</button><button class="ghost" id="guard">Lift TRAPPED guard</button><button class="ghost" id="rv">Reset view</button><button class="ghost" id="fc" aria-pressed="false" title="Fly anywhere: drag to look, W A S D or arrows to move">Free cam</button>
+   <span id="fc-hint" hidden>Drag: look · W A S D / arrows: move · Q / E: down / up · Shift: faster · Right-drag or two fingers: slide · Wheel or pinch: forward · Esc: back to orbit</span>
   </div>
  </div>
  <aside><div id="info"></div><ul id="list"></ul><div class="setup-tools"><button class="ghost" id="save-setup">Save setup</button><label class="ghost">Load setup<input id="load-setup" type="file" accept=".json" hidden></label></div></aside>
@@ -662,7 +684,7 @@ function showInfo(p){if(measuredOn()){Measured.info(p);return}info.innerHTML='';
 function select(p){sel=(sel===p)?null:p;if(helper){scene.remove(helper);helper=null}
  if(sel){helper=new T.BoxHelper(sel.obj,0xff7a2f);helper.material.depthTest=false;helper.renderOrder=10;scene.add(helper)}
  activeParts.forEach(q=>{q.li?.classList.toggle('sel',q===sel);q.tag?.classList.toggle('sel',q===sel)});showInfo(sel)}
-function renderPartList(nodeParts){list.innerHTML='';tags.innerHTML='';for(const p of nodeParts){const li=document.createElement('button');li.innerHTML='<i></i><span></span><em></em>';li.children[0].textContent=p.id;li.children[1].textContent=p.name;li.children[2].textContent=modelSources[p.name]?.kind==='missing'?'Custom':'';li.children[2].className='quiet-status';li.onclick=()=>{if(activeNode==='console'&&consoleView==='dashboard')setView('hardware');select(p)};const w=document.createElement('li');w.append(li);list.append(w);p.li=li;const t=document.createElement('button');t.className='tag';t.textContent=p.id;t.title=p.name;t.onclick=()=>select(p);tags.append(t);p.tag=t}}
+function renderPartList(nodeParts){list.innerHTML='';tags.innerHTML='';for(const p of nodeParts){const li=document.createElement('button');li.innerHTML='<i></i><span></span><em></em>';li.children[0].textContent=p.id;li.children[1].textContent=p.name;li.children[2].textContent=modelSources[p.name]?.kind==='missing'?'Custom':'';li.children[2].className='quiet-status';li.onclick=()=>{if(activeNode==='console'&&consoleView==='dashboard')setView('hardware');select(p)};const w=document.createElement('li');w.append(li);list.append(w);p.li=li;const t=document.createElement('div');t.className='tag';t.tabIndex=0;t.setAttribute('role','button');t.innerHTML='<b></b><span class="nm"></span>';t.children[0].textContent=p.id;t.children[1].textContent=p.name;t.title=p.name;t.onclick=()=>select(p);t.onkeydown=e=>{if(e.key==='Enter')select(p)};t.onpointerenter=()=>{tagHover=p};t.onpointerleave=()=>{if(tagHover===p)tagHover=null};tags.append(t);p.tag=t;p.members=p.groupLead=null}if(leaders)tags.append(leaders);tagHover=hoverPart=null}
 renderPartList(parts);showInfo(null);initSetupControls();
 
 let sep=0,sepT=0,xr=0,xrT=0,th=.32,thT=.32,ph=1.35,phT=1.35,r=28,rT=28;
@@ -677,7 +699,7 @@ function setConsoleView(view){consoleView=view;stage.classList.toggle('console-m
 function syncViewButtons(){document.querySelectorAll('#view-tabs button').forEach(b=>{const on=b.dataset.view===viewKind[activeNode];b.classList.toggle('on',on);b.setAttribute('aria-pressed',String(on))});$('#view-tabs [data-view="dashboard"]').hidden=activeNode!=='console'}
 function setView(view){if(viewKind[activeNode]===view)return;saveActiveView();viewKind[activeNode]=view;switchNode(activeNode,false,false)}
 $('#view-tabs').addEventListener('click',e=>{const b=e.target.closest('[data-view]');if(b)setView(b.dataset.view)});
-function switchNode(id,updateHash=true,save=true){if(!nodeRegistry[id])id='distress';if(save)saveActiveView();activeNode=id;const n=nodeRegistry[id];if(helper){scene.remove(helper);helper=null}sel=null;
+function switchNode(id,updateHash=true,save=true){if(free)setFree(false,true);if(!nodeRegistry[id])id='distress';if(save)saveActiveView();activeNode=id;const n=nodeRegistry[id];if(helper){scene.remove(helper);helper=null}sel=null;
  root.visible=id==='distress';relayRoot.visible=id==='relay';consoleRoot.visible=id==='console';wall.visible=floor.visible=id==='distress';
  stage.classList.toggle('console-mode',id==='console'&&consoleView==='dashboard');$('#app').classList.toggle('dashboard-mode',id==='console'&&consoleView==='dashboard');$('#node-title').textContent=n.title;$('#node-subtitle').textContent=n.subtitle;$('#cap').style.display=id==='console'?'none':'';$('#light-legend').hidden=id!=='distress';$('#relay-status').hidden=id!=='relay';
  $('.setup-tools').style.display=id==='distress'?'flex':'none';$('#lid').style.display=id==='distress'?'':'none';$('#guard').style.display=id==='distress'?'':'none';$('#relay-focus').hidden=$('#pan-control').hidden=$('#nav-hint').hidden=id!=='relay';
@@ -691,14 +713,37 @@ $('#node-tabs').addEventListener('click',e=>{const b=e.target.closest('button[da
 function mode(m){sepT=m==='exp'?1:0;xrT=m==='xray'?1:0;sl.value=sepT*100;if(measuredOn()){Measured.explode();seg.forEach(b=>b.classList.toggle('on',b.dataset.m===m));return}const base=nodeRegistry[activeNode]?.baseR||28;rT=m==='exp'?expR(activeNode,base,1):base;seg.forEach(b=>b.classList.toggle('on',b.dataset.m===m))}
 seg.forEach(b=>b.onclick=()=>mode(b.dataset.m));
 sl.oninput=()=>{sepT=sl.value/100;xrT=0;if(measuredOn())Measured.explode();else rT=expR(activeNode,nodeRegistry[activeNode]?.baseR||28,sepT);seg.forEach(b=>b.classList.remove('on'))};
-$('#lb').onchange=e=>tags.classList.toggle('off',!e.target.checked);
+/* Part labels: one per part. On hover (plus the selected part), on the parts, or in side columns with leader lines. */
+var labelMode='hover',hoverPart=null,tagHover=null,hoverXY=null;try{labelMode=localStorage.getItem('kalasag-labels')||'hover'}catch{}
+$('#lbm').value=labelMode;$('#lbm').onchange=e=>{labelMode=e.target.value;try{localStorage.setItem('kalasag-labels',labelMode)}catch{}};
+var SVGNS='http://www.w3.org/2000/svg',leaders=document.createElementNS(SVGNS,'svg'),leaderPath=document.createElementNS(SVGNS,'path');leaders.id='leaders';leaders.append(leaderPath);
+function partAt(x,y){const b=cv.getBoundingClientRect();mp.set((x-b.left)/b.width*2-1,-((y-b.top)/b.height)*2+1);ray.setFromCamera(mp,cam);const h=ray.intersectObjects(activePick,false).find(i=>!(xr>.5&&i.object.userData.part.shell));return h?h.object.userData.part:null}
+// Parts of the same kind share one label (p.members, set by the Measured view); it points at each of them.
+function placeTags(W,H){const mode=labelMode,focus=tagHover||hoverPart,shown=[];let d='';
+ for(const p of activeParts){if(!p.tag)continue;if(p.groupLead){p.tag.style.display='none';continue}
+  const mem=p.members||[p],at=[];for(const m of mem){tmp.set(...m.anchor);m.obj.localToWorld(tmp);tmp.project(cam);if(tmp.z>-1&&tmp.z<1&&Math.abs(tmp.x)<1&&Math.abs(tmp.y)<1)at.push([(tmp.x*.5+.5)*W,(-tmp.y*.5+.5)*H])}
+  const hot=mem.includes(sel)||mem.includes(focus);p.tag.classList.toggle('open',hot);p.tag.classList.toggle('hot',mem.includes(sel));
+  if(!at.length||mode==='off'||(mode==='hover'&&!hot)){p.tag.style.display='none';continue}
+  p.tag.style.display='';shown.push({p,hot,x:at[0][0],y:at[0][1],at,w:p.tag.offsetWidth,h:p.tag.offsetHeight})}
+ const dot=(x,y)=>`M${x-2.2} ${y}a2.2 2.2 0 1 0 4.4 0a2.2 2.2 0 1 0 -4.4 0`;
+ if(mode==='side'){const r=stage.getBoundingClientRect(),top=Math.max($('#inspection-nav').getBoundingClientRect().bottom-r.top+6,8),bottom=$('#ctl').getBoundingClientRect().top-r.top-6;
+  for(const left of [true,false]){const col=shown.filter(q=>(q.x<W/2)===left).sort((a,b)=>a.y-b.y);let y=top;
+   for(const q of col){q.ty=Math.max(q.y-q.h/2,y);y=q.ty+q.h+3}
+   let lim=Math.max(bottom,top+40);for(let i=col.length-1;i>=0;i--){const q=col[i];q.ty=Math.max(top,Math.min(q.ty,lim-q.h));lim=q.ty-3}
+   for(const q of col){q.tx=left?8:W-8-q.w;for(const [x,y] of q.at)d+=`M${left?q.tx+q.w:q.tx} ${q.ty+q.h/2}L${x} ${y}`+dot(x,y)}}}
+ else{const taken=[];shown.sort((a,b)=>b.hot-a.hot);
+  for(const q of shown){q.tx=q.x-11;q.ty=q.y-q.h/2;const y0=q.ty,hits=yy=>taken.some(t=>q.tx<t[0]+t[2]&&t[0]<q.tx+q.w&&yy<t[1]+t[3]&&t[1]<yy+q.h);
+   for(let s=1;mode==='parts'&&hits(q.ty)&&s<=24;s++)q.ty=y0+(s%2?1:-1)*Math.ceil(s/2)*(q.h+2);taken.push([q.tx,q.ty,q.w,q.h]);
+   q.at.forEach(([x,y],i)=>{if(i||Math.abs(q.ty-y0)>3)d+=`M${q.tx+11} ${q.ty+q.h/2}L${x} ${y}`+dot(x,y)})}}
+ for(const q of shown)q.p.tag.style.transform=`translate(${Math.round(q.tx)}px,${Math.round(q.ty)}px)`;
+ leaderPath.setAttribute('d',d)}
 function relayFit(){const angle=2*Math.atan(Math.tan(cam.fov*Math.PI/360)*Math.min(relayHeightRatio,cam.aspect));return ({box:.9,antenna:antL/2+.6,tower:(relayTipY+14)/2+.8}[relayFraming])/Math.sin(angle/2)}
 function syncHeight(){const height=(focusTargets[relayFraming].y+panYT+14)/7;$('#mast-height').value=height;$('#height-output').textContent=height.toFixed(1)+' m'}
 function setFocus(focus){relayFraming=focus;panYT=0;nodeRegistry.relay.baseR=relayFit();rT=expR('relay',nodeRegistry.relay.baseR,sepT);document.querySelectorAll('[data-focus]').forEach(b=>{b.classList.toggle('on',b.dataset.focus===focus);b.setAttribute('aria-pressed',String(b.dataset.focus===focus))});syncHeight()}
 $('#relay-focus').addEventListener('click',e=>{const b=e.target.closest('[data-focus]');if(b)setFocus(b.dataset.focus)});
 function panHeight(delta){panYT=clamp(focusTargets[relayFraming].y+panYT+delta,-14,relayTipY)-focusTargets[relayFraming].y;syncHeight()}
 $('#mast-height').oninput=e=>{panYT=Number(e.target.value)*7-14-focusTargets[relayFraming].y;syncHeight()};
-$('#rv').onclick=()=>{$('#ar').checked=false;if(measuredOn()){Measured.reset();return}thT=activeNode==='relay'?.38:.32;phT=activeNode==='console'?.95:1.35;panYT=0;if(activeNode==='relay')setFocus('box');else rT=expR(activeNode,nodeRegistry[activeNode].baseR,sepT)};
+$('#rv').onclick=()=>{setFree(false);$('#ar').checked=false;if(measuredOn()){Measured.reset();return}thT=activeNode==='relay'?.38:.32;phT=activeNode==='console'?.95:1.35;panYT=0;if(activeNode==='relay')setFocus('box');else rT=expR(activeNode,nodeRegistry[activeNode].baseR,sepT)};
 /* The view switch row sits just under the title block, whatever its height. */
 function placeNav(){$('#inspection-nav').style.top=stage.classList.contains('console-mode')?'':Math.round($('.ttl').getBoundingClientRect().bottom-stage.getBoundingClientRect().top+6)+'px'}
 function resize(){const w=stage.clientWidth,h=stage.clientHeight;renderer.setSize(w,h,false);cam.aspect=w/h;cam.clearViewOffset();placeNav();if(measuredOn()){Measured.resize(w,h);cam.updateProjectionMatrix();return}if(activeNode==='distress'){const rect=stage.getBoundingClientRect(),top=$('#inspection-nav').getBoundingClientRect().bottom-rect.top+10,bottom=$('#ctl').getBoundingClientRect().top-rect.top-10,ratio=clamp((bottom-top)/h,.25,1),shift=(top+bottom)/2-h/2;cam.setViewOffset(w,h,0,-shift,w,h);const previous=nodeRegistry.distress.baseR;nodeRegistry.distress.baseR=11.5/Math.sin(Math.atan(Math.tan(cam.fov*Math.PI/360)*Math.min(ratio,cam.aspect)));rT=rT*nodeRegistry.distress.baseR/previous}if(activeNode==='relay'){const rect=stage.getBoundingClientRect(),top=$('#inspection-nav').getBoundingClientRect().bottom-rect.top+10,bottom=$('#ctl').getBoundingClientRect().top-rect.top-10;relayHeightRatio=clamp((bottom-top)/h,.25,1);const shift=(top+bottom)/2-h/2;cam.setViewOffset(w,h,0,-shift,w,h)}cam.updateProjectionMatrix();if(activeNode==='relay'){panYT=clamp(focusTargets[relayFraming].y+panYT,-14,relayTipY)-focusTargets[relayFraming].y;syncHeight();const previous=nodeRegistry.relay.baseR,fit=relayFit();rT=clamp(rT*fit/previous,1.2,240);nodeRegistry.relay.baseR=fit}else if(activeNode==='console'){const previous=nodeRegistry.console.baseR;nodeRegistry.console.baseR=40/Math.min(1,cam.aspect);rT=rT*nodeRegistry.console.baseR/previous}}
@@ -717,20 +762,42 @@ function resetFlow(){flowTimers.forEach(clearTimeout);flowTimers=[];flowState=0;
 $('#test-alert').onclick=()=>{resetFlow();$('#incident-title').textContent='KSG-001 · Simulated NEED HELP';$('#incident-spatial').textContent='B3 · 304 · EAST';$('#incident-location').textContent='Building 3 · Floor 3 · Room 304 · East zone (test)';$('#incident-severity').textContent='High · NEED HELP';$('#incident-ack').textContent='In transit';$('#incident-dispatch').textContent='Not dispatched';setFlow(1,'Simulated NEED HELP alert sent from B3 · 304 · EAST');flowTimers.push(setTimeout(()=>setFlow(2,'Relay R-01 received the test packet and returned acknowledgement'),700),setTimeout(()=>setFlow(3,'Console transceiver forwarded test incident KSG-001 over USB; simulated auto-acknowledgement'),1400))};
 ackAlert.onclick=()=>{if(flowState===2)setFlow(3,'Operator acknowledged simulated incident KSG-001')};
 dispatchHelp.onclick=()=>{if(flowState===3)setFlow(4,'Simulated response team dispatched; final status returned through Relay R-01')};$('#reset-flow').onclick=resetFlow;
+/* Free cam: fly anywhere. Drag looks around; W A S D / arrows move, Q / E go down / up, Shift is faster;
+   right-drag, Shift-drag or two fingers slide; the wheel or a pinch moves forward. Esc, Reset view or a tab change return to orbit. */
+let free=false;const fly={pos:new T.Vector3(),yaw:0,pitch:0,speed:5,keys:new Set()},UP=new T.Vector3(0,1,0);
+const flyFwd=()=>new T.Vector3(-Math.sin(fly.yaw)*Math.cos(fly.pitch),Math.sin(fly.pitch),-Math.cos(fly.yaw)*Math.cos(fly.pitch));
+const flyRight=()=>new T.Vector3(Math.cos(fly.yaw),0,-Math.sin(fly.yaw));
+function flyMove(x,y,z){fly.pos.addScaledVector(flyRight(),x).addScaledVector(UP.clone().applyQuaternion(cam.quaternion),y).addScaledVector(flyFwd(),z)}
+function setFree(on,jump=false){if(on===free)return;free=on;fly.keys.clear();const b=$('#fc');b.setAttribute('aria-pressed',String(on));b.textContent=on?'Exit free cam':'Free cam';$('#fc-hint').hidden=!on;
+ if(on){fly.pos.set(cameraTarget.x+r*Math.sin(ph)*Math.sin(th),cameraTarget.y+r*Math.cos(ph),cameraTarget.z+r*Math.sin(ph)*Math.cos(th));const d=cameraTarget.clone().sub(fly.pos).normalize();fly.yaw=Math.atan2(-d.x,-d.z);fly.pitch=Math.asin(clamp(d.y,-1,1));fly.speed=measuredOn()?clamp(Measured.range()[1]*.05,.5,200):activeNode==='relay'?{box:1.3,antenna:3,tower:9}[relayFraming]:activeNode==='console'?8:5;$('#ar').checked=false;cam.near=.02;cam.updateProjectionMatrix();return}
+ cam.near=.1;cam.updateProjectionMatrix();if(jump)return;
+ // Hand back to the orbit camera where the free cam stopped, then glide back to the framed view.
+ const dist=Math.max(r,1);cameraTarget.copy(fly.pos).addScaledVector(flyFwd(),dist);const v=fly.pos.clone().sub(cameraTarget);th=thT=Math.atan2(v.x,v.z);ph=Math.acos(clamp(v.y/dist,-1,1));phT=clamp(ph,.35,2.65);r=dist}
+function flyStep(dt){const K=fly.keys,m=new T.Vector3(),f=flyFwd(),rt=flyRight();
+ if(K.has('w')||K.has('arrowup'))m.add(f);if(K.has('s')||K.has('arrowdown'))m.sub(f);if(K.has('d')||K.has('arrowright'))m.add(rt);if(K.has('a')||K.has('arrowleft'))m.sub(rt);if(K.has('e')||K.has(' '))m.add(UP);if(K.has('q')||K.has('c'))m.sub(UP);
+ if(m.lengthSq())fly.pos.addScaledVector(m.normalize(),fly.speed*(K.has('shift')?3:1)*dt);
+ cam.position.copy(fly.pos);cam.rotation.set(fly.pitch,fly.yaw,0,'YXZ')}
+function flyDrag(p,dx,dy,e){const s=fly.speed*.004;
+ if(pts.size===1){moved+=Math.abs(dx)+Math.abs(dy);if(p.pan||e.shiftKey)flyMove(-dx*s,dy*s,0);else{fly.yaw-=dx*.005;fly.pitch=clamp(fly.pitch-dy*.005,-1.55,1.55)}}
+ else if(pts.size===2){const[a,b]=[...pts.values()],d=Math.hypot(a.x-b.x,a.y-b.y);if(d>2&&pinch0>2)flyMove(0,0,(d-pinch0)*s*2);pinch0=d;flyMove(-dx*s*.5,dy*s*.5,0);moved=99}}
+const FLY_KEYS=['w','a','s','d','q','e','c',' ','arrowup','arrowdown','arrowleft','arrowright','shift'],typing=e=>/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)&&!['range','checkbox'].includes(e.target.type);
+addEventListener('keydown',e=>{if(!free||typing(e))return;const k=e.key.toLowerCase();if(k==='escape'){setFree(false);return}if(FLY_KEYS.includes(k)){fly.keys.add(k);if(k!=='shift')e.preventDefault()}});
+addEventListener('keyup',e=>fly.keys.delete(e.key.toLowerCase()));addEventListener('blur',()=>fly.keys.clear());
+$('#fc').onclick=()=>{setFree(!free);$('#fc').blur()};
 switchNode(location.hash.slice(1)||'distress',false);
 
 /* One pointer orbits; right / Shift drag pans vertically. Two fingers pan and pinch. */
 const pts=new Map();let moved=0,pinch0=0,drag=false;
-cv.addEventListener('contextmenu',e=>e.preventDefault());
+cv.addEventListener('contextmenu',e=>e.preventDefault());cv.addEventListener('pointerleave',()=>{hoverXY=null;hoverPart=null});
 cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);pts.set(e.pointerId,{x:e.clientX,y:e.clientY,pan:e.button===2||e.shiftKey});moved=pts.size>1?99:0;drag=true;if(pts.size===2){const[a,b]=[...pts.values()];pinch0=Math.hypot(a.x-b.x,a.y-b.y)}});
-cv.addEventListener('pointermove',e=>{const p=pts.get(e.pointerId);if(!p)return;const dx=e.clientX-p.x,dy=e.clientY-p.y;p.x=e.clientX;p.y=e.clientY;
+cv.addEventListener('pointermove',e=>{const p=pts.get(e.pointerId);if(!p){hoverXY=[e.clientX,e.clientY];return}const dx=e.clientX-p.x,dy=e.clientY-p.y;p.x=e.clientX;p.y=e.clientY;if(free){flyDrag(p,dx,dy,e);return}
  const scale=2*rT*Math.tan(cam.fov*Math.PI/360)/stage.clientHeight;
  if(pts.size===1){moved+=Math.abs(dx)+Math.abs(dy);if(measuredOn()&&(p.pan||e.shiftKey))Measured.pan(-dy*scale);else if(activeNode==='relay'&&(p.pan||e.shiftKey))panHeight(-dy*scale);else{thT-=dx*.008;phT=clamp(phT-dy*.008,.35,2.65)}}
  else if(pts.size===2){const[a,b]=[...pts.values()],d=Math.hypot(a.x-b.x,a.y-b.y);if(d>2&&pinch0>2)rT=clamp(rT*pinch0/d,...zoomRange());pinch0=d;if(measuredOn())Measured.pan(-dy*.5*scale);else if(activeNode==='relay')panHeight(-dy*.5*scale);moved=99}
 });
 const up=e=>{if(!pts.has(e.pointerId))return;if(pts.size===1&&moved<6&&e.type==='pointerup'&&e.button!==2&&!pts.get(e.pointerId).pan)pickAt(e);pts.delete(e.pointerId);drag=pts.size>0};
 cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);cv.addEventListener('lostpointercapture',up);
-cv.addEventListener('wheel',e=>{e.preventDefault();if(measuredOn()&&e.shiftKey)Measured.pan(-e.deltaY*.01);else if(activeNode==='relay'&&e.shiftKey)panHeight(-e.deltaY*.01);else rT=clamp(rT*Math.exp(e.deltaY*.001),...zoomRange())},{passive:false});
+cv.addEventListener('wheel',e=>{e.preventDefault();if(free){flyMove(0,0,-e.deltaY*fly.speed*.002);return}if(measuredOn()&&e.shiftKey)Measured.pan(-e.deltaY*.01);else if(activeNode==='relay'&&e.shiftKey)panHeight(-e.deltaY*.01);else rT=clamp(rT*Math.exp(e.deltaY*.001),...zoomRange())},{passive:false});
 const zoomRange=()=>measuredOn()?Measured.range():[activeNode==='relay'?1.2:10,activeNode==='relay'?240:100];
 const ray=new T.Raycaster(),mp=new T.Vector2();
 function pickAt(e){const b=cv.getBoundingClientRect();mp.set((e.clientX-b.left)/b.width*2-1,-((e.clientY-b.top)/b.height)*2+1);ray.setFromCamera(mp,cam);
@@ -751,16 +818,17 @@ function loop(now){requestAnimationFrame(loop);const dt=Math.min((now-last)/1000
  grid.position.y=-.5-7*sep-(sep>0?.8:0);
  if(activeNode==='relay'){tg.copy(focusTargets[relayFraming]);tg.y+=panY;if(relayFraming==='box')tg.z+=.25*sep}else if(activeNode==='console')tg.set(2,1.2+2*sep,0);else tg.set(0,1.2+.5*sep,2.6+3*sep);
  if(measuredOn())Measured.target(tg);
- cameraTarget.lerp(tg,k);cam.position.set(cameraTarget.x+r*Math.sin(ph)*Math.sin(th),cameraTarget.y+r*Math.cos(ph),cameraTarget.z+r*Math.sin(ph)*Math.cos(th));cam.lookAt(cameraTarget);
+ if(free)flyStep(dt);else{cameraTarget.lerp(tg,k);cam.position.set(cameraTarget.x+r*Math.sin(ph)*Math.sin(th),cameraTarget.y+r*Math.cos(ph),cameraTarget.z+r*Math.sin(ph)*Math.cos(th));cam.lookAt(cameraTarget)}
  root.updateMatrixWorld(true);relayRoot.updateMatrixWorld(true);consoleRoot.updateMatrixWorld(true);if(activeNode==='distress')updateLeads();if(activeNode==='relay')updateRelayLeads();if(activeNode==='console')updateConsoleLeads();
  const W=stage.clientWidth,H=stage.clientHeight;
- activeParts.forEach(p=>{tmp.set(...p.anchor);p.obj.localToWorld(tmp);tmp.project(cam);const v=tmp.z>-1&&tmp.z<1&&Math.abs(tmp.x)<1&&Math.abs(tmp.y)<1;p.tag.style.display=v?'':'none';p.tag.style.transform=`translate(${(tmp.x*.5+.5)*W}px,${(-tmp.y*.5+.5)*H}px)`});
+ if(hoverXY&&!pts.size){hoverPart=partAt(...hoverXY);hoverXY=null}placeTags(W,H);
  lidAngle+=(lidTarget-lidAngle)*k;lidPivot.rotation.x=-lidAngle;guardAngle+=(guardTarget-guardAngle)*k;trapPivot.rotation.x=-guardAngle;
  if(helper)helper.update();
  if(measuredOn())Measured.frame();
  if(activeNode!=='console'||consoleView!=='dashboard')renderer.render(scene,cam)}
 requestAnimationFrame(loop);
 </script>
+<script src="data/kalasag-drawings.js"></script>
 <script src="measured.js"></script>
 </body>
 </html>

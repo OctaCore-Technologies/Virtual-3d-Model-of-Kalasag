@@ -7,9 +7,11 @@ A self-contained interactive model of the KALASAG LoRa distress system: the surv
 Each device tab has two views:
 
 - **Hardware**: the assembled device with selectable parts, X-ray, exploded view, wires that follow the parts, and (for the node) a part-size editor with OBJ/STL import.
-- **Measured**: the same device at true scale as plain blocks, with dimension lines, the size source of every part (✅ datasheet, ⚠️ shop listing, 📏 still to be measured) and every net drawn and labelled (for example `GPIO33 → U2 RXEN`).
+- **Measured**: the same device at true scale as plain blocks, with dimension lines, the size source of every part (✅ datasheet, ⚠️ shop listing, 📏 still to be measured) and every net drawn. Each part's label lists its wires (for example `GPIO33 → U2 RXEN`); click one to follow that wire. **Layout drawing** opens the team's layout drawing for the device (top view, side sections, device in use, size table), with zoom and pan.
 
-Both views read the same data file, `data/kalasag-layout.js`. It is generated from the team's parts register and layout data (`documents/notes/hardware/layout-data.json`, layout run of 2026-11-27); a copy of the register is in [references/parts-register.csv](references/parts-register.csv). Selecting a part shows its register row and datasheet links.
+**Labels** (in the control bar) can show on hover (default), on the parts, at the sides with leader lines, or not at all. Parts of the same kind, such as the four standoffs, share one label. **Free cam** flies the camera anywhere: drag to look, W A S D or the arrow keys to move, Q / E down / up, Shift faster, Esc to return.
+
+Both views read the same data file, `data/kalasag-layout.js`. The layout drawings are SVG exports of the team's `documents/diagrams/*-layout.drawio` files in `references/drawings/`, indexed by `data/kalasag-drawings.js`. To refresh them after the drawings change, run `node documents/tools/kalasag-layout/serve.mjs` in the team's documents folder and open `http://127.0.0.1:8765/export` (it needs internet for the draw.io viewer). It is generated from the team's parts register and layout data (`documents/notes/hardware/layout-data.json`, layout run of 2026-11-27); a copy of the register is in [references/parts-register.csv](references/parts-register.csv). Selecting a part shows its register row and datasheet links.
 
 ## Design notes
 
@@ -55,6 +57,7 @@ The KALASAG Proposal, §6, gives the system context. Component selection follows
 - `index.html`: 3D viewer, the three Hardware builders and the dashboard simulation
 - `measured.js`: the Measured view
 - `data/kalasag-layout.js`: generated layout data (do not edit by hand; regenerate from the documents)
+- `data/kalasag-drawings.js`, `references/drawings/`: exported layout drawing pages (generated; do not edit by hand)
 - `references/`: parts register copy, documents alignment record and earlier audits
 - `kalasag_distress_node_3d.html`: compatibility redirect for the original URL
 - `tests/browser-check.cjs`: local Chromium interaction and rendering checks
