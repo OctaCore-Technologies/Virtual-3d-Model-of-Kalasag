@@ -89,6 +89,21 @@ aside #info,aside .setup-tools{display:none!important}
 @media(prefers-reduced-motion:reduce){#light-legend i.blink,#light-legend i.blink::after{animation:none}#light-legend i.blink::after{display:none}}
 #light-legend[hidden],#relay-status[hidden]{display:none}
 @media(max-width:760px){#light-legend{grid-template-columns:1fr;gap:3px;font-size:10px}}
+/* Measured view */
+#m-overlay{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+#m-overlay[hidden],#m-legend[hidden],#m-toggles[hidden]{display:none}
+.m-dim,.m-net{position:absolute;left:0;top:0;white-space:nowrap;font:600 11px/1.3 system-ui,sans-serif;border-radius:4px;background:color-mix(in srgb,var(--panel) 88%,transparent)}
+.m-dim{color:#1e88e5;padding:1px 4px}
+.m-net{color:var(--tx);border:0;border-left:4px solid;padding:1px 5px;font-weight:500;pointer-events:auto;cursor:pointer;box-shadow:0 1px 3px rgba(0,0,0,.2)}
+#m-toggles{display:flex;flex-wrap:wrap;gap:8px 12px}
+#m-legend{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:11px}
+#m-legend span{display:flex;align-items:center;gap:5px}
+#m-legend i{display:inline-block;width:10px;height:10px;border-radius:2px}
+#app.measured-mode aside #info{display:block!important;overflow:auto;min-height:0;max-height:55%}
+#app.measured-mode .source-info b{display:block;margin-bottom:2px}
+#app.measured-mode .m-row{border-left:4px solid;padding-left:8px}
+@media(max-width:760px){.m-dim,.m-net{font-size:10px}#m-legend{font-size:10px;gap:2px 8px}#inspection-nav .seg button{padding:5px 8px;font-size:12px}
+#app.measured-mode{grid-template-rows:66% 34%}#app.measured-mode aside #info{max-height:62%}#app.measured-mode #ctl{gap:4px 8px}#app.measured-mode #ctl .sl{display:none}#m-toggles{gap:4px 8px}}
 </style>
 </head>
 <body>
@@ -111,7 +126,7 @@ aside #info,aside .setup-tools{display:none!important}
   <div id="inspection-nav">
    <div class="seg" id="relay-focus" hidden aria-label="Relay camera focus"><button data-focus="box" class="on" aria-pressed="true">Enclosure</button><button data-focus="antenna" aria-pressed="false">Antenna</button><button data-focus="tower" aria-pressed="false">Full tower</button></div>
    <label id="pan-control" hidden>Mast height <input id="mast-height" type="range" min="0" max="4.9" step="0.01" value="0.71" aria-label="Camera height in conceptual metres"><output id="height-output">0.7 m</output></label>
-   <div class="seg" id="console-tabs" hidden aria-label="Console view"><button data-console-view="hardware" class="on" aria-pressed="true">Hardware</button><button data-console-view="dashboard" aria-pressed="false">Dashboard</button></div>
+   <div class="seg" id="view-tabs" aria-label="View"><button data-view="hardware" class="on" aria-pressed="true">Hardware</button><button data-view="measured" aria-pressed="false" hidden>Measured</button><button data-view="dashboard" aria-pressed="false" hidden>Dashboard</button></div>
    <span id="nav-hint" hidden>Drag: orbit · Shift / right-drag: height · Two fingers: pan / zoom</span>
   </div>
   <section id="console-view" aria-label="BDRRMC console dashboard">
@@ -558,13 +573,15 @@ function initSetupControls(){const save=document.querySelector('#save-setup'),lo
 
 /* UI */
 const info=$('#info'),list=$('#list'),tags=$('#tags');let sel=null,helper=null,activeNode='distress',activeParts=parts,activePick=pick;
-function showInfo(p){info.innerHTML='';const h=document.createElement('h2'),c=document.createElement('div'),d=document.createElement('p');c.className='c';
+/* Which view each tab shows. The Measured view itself is in measured.js. */
+const viewKind={distress:'hardware',relay:'hardware',console:'hardware'},measuredOn=()=>viewKind[activeNode]==='measured';
+function showInfo(p){if(measuredOn()){Measured.info(p);return}info.innerHTML='';const h=document.createElement('h2'),c=document.createElement('div'),d=document.createElement('p');c.className='c';
  if(p){h.textContent=p.name;c.textContent=p.cat;d.textContent=p.spec}else if(activeNode==='relay'){h.textContent='Mobile LoRa relay tower';c.textContent='3 m tripod · conceptual geometry';d.textContent='Relay ready · 915–918 MHz · 18 dBm maximum transmit power. Select a component or expose the low-mounted field enclosure with X-ray / exploded views. The 3.2 m mast candidate does not meet the 4 m requirement; the 8 dBi antenna listing conflicts with the 8 dBi BOM name.'}else if(activeNode==='console'){h.textContent='Console node';c.textContent=consoleView==='dashboard'?'SIMULATION · Incident operations':'USB LoRa transceiver · conceptual';d.textContent=consoleView==='dashboard'?'Test incident data is generated locally. Send a test alert, acknowledge its receipt and dispatch a simulated response. Switch to Hardware to inspect the transceiver.':'Select hardware, expose the case with X-ray or explode the assembly. Dashboard shows simulated incidents; no live devices are connected.'}else{h.textContent='Distress node';c.textContent='Hardware BOM · 2026-10-03 snapshot';d.textContent='Sheet components are shown with representative geometry. Three backup cells are shown. Pack topology, regulated load supply, GPIO allocation and passive values remain unspecified. Select a part for its BOM details.'}
  info.append(h,c,d);if(p){if(activeNode==='distress')editInfo(p)}}
 function select(p){sel=(sel===p)?null:p;if(helper){scene.remove(helper);helper=null}
  if(sel){helper=new T.BoxHelper(sel.obj,0xff7a2f);helper.material.depthTest=false;helper.renderOrder=10;scene.add(helper)}
  activeParts.forEach(q=>{q.li?.classList.toggle('sel',q===sel);q.tag?.classList.toggle('sel',q===sel)});showInfo(sel)}
-function renderPartList(nodeParts){list.innerHTML='';tags.innerHTML='';for(const p of nodeParts){const li=document.createElement('button');li.innerHTML='<i></i><span></span><em></em>';li.children[0].textContent=p.id;li.children[1].textContent=p.name;li.children[2].textContent=modelSources[p.name]?.kind==='missing'?'Custom':'';li.children[2].className='quiet-status';li.onclick=()=>{if(activeNode==='console')setConsoleView('hardware');select(p)};const w=document.createElement('li');w.append(li);list.append(w);p.li=li;const t=document.createElement('button');t.className='tag';t.textContent=p.id;t.title=p.name;t.onclick=()=>select(p);tags.append(t);p.tag=t}}
+function renderPartList(nodeParts){list.innerHTML='';tags.innerHTML='';for(const p of nodeParts){const li=document.createElement('button');li.innerHTML='<i></i><span></span><em></em>';li.children[0].textContent=p.id;li.children[1].textContent=p.name;li.children[2].textContent=modelSources[p.name]?.kind==='missing'?'Custom':'';li.children[2].className='quiet-status';li.onclick=()=>{if(activeNode==='console'&&consoleView==='dashboard')setView('hardware');select(p)};const w=document.createElement('li');w.append(li);list.append(w);p.li=li;const t=document.createElement('button');t.className='tag';t.textContent=p.id;t.title=p.name;t.onclick=()=>select(p);tags.append(t);p.tag=t}}
 renderPartList(parts);showInfo(null);initSetupControls();
 
 let sep=0,sepT=0,xr=0,xrT=0,th=.32,thT=.32,ph=1.35,phT=1.35,r=28,rT=28;
@@ -573,22 +590,25 @@ let relayFraming='box',consoleView='hardware',panY=0,panYT=0,relayHeightRatio=1;
 const focusTargets={box:new T.Vector3(0,-9,1.8),antenna:new T.Vector3(0,17.2,0),tower:new T.Vector3(0,3,0)};
 const cameraTarget=new T.Vector3(0,0,1.5);
 const nodeRegistry={distress:{root,parts,pick,title:'KALASAG Survivor Distress Node',subtitle:'Wall-mounted installation · drag to inspect · scroll to zoom',baseR:28,view:{th:.32,ph:1.35,r:28}},relay:{root:relayRoot,parts:relayParts,pick:relayPick,title:'KALASAG Mobile Relay Tower',subtitle:'4 m design target · 8 dBi LoRa · conceptual dimensions',baseR:16,view:{th:.38,ph:1.35,r:16,pan:0}},console:{root:consoleRoot,parts:consoleParts,pick:consolePick,title:'KALASAG Console Node',subtitle:'USB LoRa transceiver · conceptual geometry · drag to inspect',baseR:32,view:{th:.32,ph:1.25,r:32}}};
-function saveActiveView(){const n=nodeRegistry[activeNode];if(n?.view)n.view={th:thT,ph:phT,r:rT,pan:panYT,focus:activeNode==='relay'?relayFraming:undefined}}
-function setConsoleView(view){consoleView=view;stage.classList.toggle('console-mode',activeNode==='console'&&view==='dashboard');$('#app').classList.toggle('dashboard-mode',activeNode==='console'&&view==='dashboard');document.querySelectorAll('[data-console-view]').forEach(b=>{b.classList.toggle('on',b.dataset.consoleView===view);b.setAttribute('aria-pressed',String(b.dataset.consoleView===view))});$('#node-subtitle').textContent=view==='dashboard'?'SIMULATION · Offline incident operations · no live devices connected':nodeRegistry.console.subtitle;showInfo(view==='dashboard'?null:sel)}
-$('#console-tabs').addEventListener('click',e=>{const b=e.target.closest('[data-console-view]');if(b)setConsoleView(b.dataset.consoleView)});
-function switchNode(id,updateHash=true){if(!nodeRegistry[id])id='distress';saveActiveView();activeNode=id;const n=nodeRegistry[id];if(helper){scene.remove(helper);helper=null}sel=null;
+function saveActiveView(){if(measuredOn()){Measured.save();return}const n=nodeRegistry[activeNode];if(n?.view)n.view={th:thT,ph:phT,r:rT,pan:panYT,focus:activeNode==='relay'?relayFraming:undefined}}
+function setConsoleView(view){consoleView=view;stage.classList.toggle('console-mode',activeNode==='console'&&view==='dashboard');$('#app').classList.toggle('dashboard-mode',activeNode==='console'&&view==='dashboard');$('#node-subtitle').textContent=view==='dashboard'?'SIMULATION · Offline incident operations · no live devices connected':nodeRegistry.console.subtitle;showInfo(view==='dashboard'?null:sel)}
+function syncViewButtons(){document.querySelectorAll('#view-tabs button').forEach(b=>{const on=b.dataset.view===viewKind[activeNode];b.classList.toggle('on',on);b.setAttribute('aria-pressed',String(on))});$('#view-tabs [data-view="dashboard"]').hidden=activeNode!=='console'}
+function setView(view){if(viewKind[activeNode]===view)return;saveActiveView();viewKind[activeNode]=view;switchNode(activeNode,false,false)}
+$('#view-tabs').addEventListener('click',e=>{const b=e.target.closest('[data-view]');if(b)setView(b.dataset.view)});
+function switchNode(id,updateHash=true,save=true){if(!nodeRegistry[id])id='distress';if(save)saveActiveView();activeNode=id;const n=nodeRegistry[id];if(helper){scene.remove(helper);helper=null}sel=null;
  root.visible=id==='distress';relayRoot.visible=id==='relay';consoleRoot.visible=id==='console';wall.visible=floor.visible=id==='distress';
  stage.classList.toggle('console-mode',id==='console'&&consoleView==='dashboard');$('#app').classList.toggle('dashboard-mode',id==='console'&&consoleView==='dashboard');$('#node-title').textContent=n.title;$('#node-subtitle').textContent=n.subtitle;$('#cap').style.display=id==='console'?'none':'';$('#light-legend').hidden=id!=='distress';$('#relay-status').hidden=id!=='relay';
- $('.setup-tools').style.display=id==='distress'?'flex':'none';$('#lid').style.display=id==='distress'?'':'none';$('#guard').style.display=id==='distress'?'':'none';$('#relay-focus').hidden=$('#pan-control').hidden=$('#nav-hint').hidden=id!=='relay';$('#console-tabs').hidden=id!=='console';
+ $('.setup-tools').style.display=id==='distress'?'flex':'none';$('#lid').style.display=id==='distress'?'':'none';$('#guard').style.display=id==='distress'?'':'none';$('#relay-focus').hidden=$('#pan-control').hidden=$('#nav-hint').hidden=id!=='relay';
  document.querySelectorAll('#node-tabs button').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.node===id)));
  activeParts=n.parts;activePick=n.pick;renderPartList(activeParts);const v=n.view;if(id==='relay'&&focusTargets[v.focus])relayFraming=v.focus;thT=v.th;phT=v.ph;rT=v.r;panYT=v.pan||0;sepT=xrT=0;sl.value=0;seg.forEach(b=>b.classList.toggle('on',b.dataset.m==='asm'));
- showInfo(null);if(id==='relay'){document.querySelectorAll('[data-focus]').forEach(b=>{b.classList.toggle('on',b.dataset.focus===relayFraming);b.setAttribute('aria-pressed',String(b.dataset.focus===relayFraming))});$('#capt').textContent='Relay ready · Automatic alert forwarding';$('#dot').style.background='#2aff6a';syncHeight()}if(id==='console')setConsoleView(consoleView);
+ showInfo(null);if(id==='relay'){document.querySelectorAll('[data-focus]').forEach(b=>{b.classList.toggle('on',b.dataset.focus===relayFraming);b.setAttribute('aria-pressed',String(b.dataset.focus===relayFraming))});$('#capt').textContent='Relay ready · Automatic alert forwarding';$('#dot').style.background='#2aff6a';syncHeight()}if(id==='console')setConsoleView(viewKind.console);
+ syncViewButtons();window.Measured?.apply(id);
  if(updateHash)history.replaceState(null,'','#'+id);resize();
 }
 $('#node-tabs').addEventListener('click',e=>{const b=e.target.closest('button[data-node]');if(b)switchNode(b.dataset.node)});window.addEventListener('hashchange',()=>switchNode(location.hash.slice(1),false));
-function mode(m){sepT=m==='exp'?1:0;xrT=m==='xray'?1:0;sl.value=sepT*100;const base=nodeRegistry[activeNode]?.baseR||28;rT=m==='exp'?base+(activeNode==='relay'?8:activeNode==='console'?25:13):base;seg.forEach(b=>b.classList.toggle('on',b.dataset.m===m))}
+function mode(m){sepT=m==='exp'?1:0;xrT=m==='xray'?1:0;sl.value=sepT*100;if(measuredOn()){Measured.explode();seg.forEach(b=>b.classList.toggle('on',b.dataset.m===m));return}const base=nodeRegistry[activeNode]?.baseR||28;rT=m==='exp'?base+(activeNode==='relay'?8:activeNode==='console'?25:13):base;seg.forEach(b=>b.classList.toggle('on',b.dataset.m===m))}
 seg.forEach(b=>b.onclick=()=>mode(b.dataset.m));
-sl.oninput=()=>{sepT=sl.value/100;xrT=0;rT=(nodeRegistry[activeNode]?.baseR||28)+(activeNode==='relay'?8:activeNode==='console'?25:13)*sepT;seg.forEach(b=>b.classList.remove('on'))};
+sl.oninput=()=>{sepT=sl.value/100;xrT=0;if(measuredOn())Measured.explode();else rT=(nodeRegistry[activeNode]?.baseR||28)+(activeNode==='relay'?8:activeNode==='console'?25:13)*sepT;seg.forEach(b=>b.classList.remove('on'))};
 $('#lb').onchange=e=>tags.classList.toggle('off',!e.target.checked);
 function relayFit(){const angle=2*Math.atan(Math.tan(cam.fov*Math.PI/360)*Math.min(relayHeightRatio,cam.aspect));return ({box:5,antenna:4.3,tower:21}[relayFraming])/Math.sin(angle/2)}
 function syncHeight(){const height=(focusTargets[relayFraming].y+panYT+14)/7;$('#mast-height').value=height;$('#height-output').textContent=height.toFixed(1)+' m'}
@@ -596,8 +616,10 @@ function setFocus(focus){relayFraming=focus;panYT=0;nodeRegistry.relay.baseR=rel
 $('#relay-focus').addEventListener('click',e=>{const b=e.target.closest('[data-focus]');if(b)setFocus(b.dataset.focus)});
 function panHeight(delta){panYT=clamp(focusTargets[relayFraming].y+panYT+delta,-14,20.3)-focusTargets[relayFraming].y;syncHeight()}
 $('#mast-height').oninput=e=>{panYT=Number(e.target.value)*7-14-focusTargets[relayFraming].y;syncHeight()};
-$('#rv').onclick=()=>{$('#ar').checked=false;thT=activeNode==='relay'?.38:.32;phT=activeNode==='console'?1.25:1.35;panYT=0;if(activeNode==='relay')setFocus('box');else rT=nodeRegistry[activeNode].baseR+(activeNode==='console'?25:13)*sepT};
-function resize(){const w=stage.clientWidth,h=stage.clientHeight;renderer.setSize(w,h,false);cam.aspect=w/h;cam.clearViewOffset();if(activeNode==='distress'){const rect=stage.getBoundingClientRect(),top=$('.ttl').getBoundingClientRect().bottom-rect.top+10,bottom=$('#ctl').getBoundingClientRect().top-rect.top-10,ratio=clamp((bottom-top)/h,.25,1),shift=(top+bottom)/2-h/2;cam.setViewOffset(w,h,0,-shift,w,h);const previous=nodeRegistry.distress.baseR;nodeRegistry.distress.baseR=10/Math.sin(Math.atan(Math.tan(cam.fov*Math.PI/360)*Math.min(ratio,cam.aspect)));rT=rT*nodeRegistry.distress.baseR/previous}if(activeNode==='relay'){const rect=stage.getBoundingClientRect(),top=$('#inspection-nav').getBoundingClientRect().bottom-rect.top+10,bottom=$('#ctl').getBoundingClientRect().top-rect.top-10;relayHeightRatio=clamp((bottom-top)/h,.25,1);const shift=(top+bottom)/2-h/2;cam.setViewOffset(w,h,0,-shift,w,h)}cam.updateProjectionMatrix();if(activeNode==='relay'){panYT=clamp(focusTargets[relayFraming].y+panYT,-14,20.3)-focusTargets[relayFraming].y;syncHeight();const previous=nodeRegistry.relay.baseR,fit=relayFit();rT=clamp(rT*fit/previous,10,240);nodeRegistry.relay.baseR=fit}else if(activeNode==='console'){const previous=nodeRegistry.console.baseR;nodeRegistry.console.baseR=32/Math.min(1,cam.aspect);rT=rT*nodeRegistry.console.baseR/previous}}
+$('#rv').onclick=()=>{$('#ar').checked=false;if(measuredOn()){Measured.reset();return}thT=activeNode==='relay'?.38:.32;phT=activeNode==='console'?1.25:1.35;panYT=0;if(activeNode==='relay')setFocus('box');else rT=nodeRegistry[activeNode].baseR+(activeNode==='console'?25:13)*sepT};
+/* The view switch row sits just under the title block, whatever its height. */
+function placeNav(){$('#inspection-nav').style.top=stage.classList.contains('console-mode')?'':Math.round($('.ttl').getBoundingClientRect().bottom-stage.getBoundingClientRect().top+6)+'px'}
+function resize(){const w=stage.clientWidth,h=stage.clientHeight;renderer.setSize(w,h,false);cam.aspect=w/h;cam.clearViewOffset();placeNav();if(measuredOn()){Measured.resize(w,h);cam.updateProjectionMatrix();return}if(activeNode==='distress'){const rect=stage.getBoundingClientRect(),top=$('#inspection-nav').getBoundingClientRect().bottom-rect.top+10,bottom=$('#ctl').getBoundingClientRect().top-rect.top-10,ratio=clamp((bottom-top)/h,.25,1),shift=(top+bottom)/2-h/2;cam.setViewOffset(w,h,0,-shift,w,h);const previous=nodeRegistry.distress.baseR;nodeRegistry.distress.baseR=10/Math.sin(Math.atan(Math.tan(cam.fov*Math.PI/360)*Math.min(ratio,cam.aspect)));rT=rT*nodeRegistry.distress.baseR/previous}if(activeNode==='relay'){const rect=stage.getBoundingClientRect(),top=$('#inspection-nav').getBoundingClientRect().bottom-rect.top+10,bottom=$('#ctl').getBoundingClientRect().top-rect.top-10;relayHeightRatio=clamp((bottom-top)/h,.25,1);const shift=(top+bottom)/2-h/2;cam.setViewOffset(w,h,0,-shift,w,h)}cam.updateProjectionMatrix();if(activeNode==='relay'){panYT=clamp(focusTargets[relayFraming].y+panYT,-14,20.3)-focusTargets[relayFraming].y;syncHeight();const previous=nodeRegistry.relay.baseR,fit=relayFit();rT=clamp(rT*fit/previous,10,240);nodeRegistry.relay.baseR=fit}else if(activeNode==='console'){const previous=nodeRegistry.console.baseR;nodeRegistry.console.baseR=32/Math.min(1,cam.aspect);rT=rT*nodeRegistry.console.baseR/previous}}
 new ResizeObserver(resize).observe(stage);resize();
 
 /* Console alert simulation. */
@@ -621,12 +643,13 @@ cv.addEventListener('contextmenu',e=>e.preventDefault());
 cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);pts.set(e.pointerId,{x:e.clientX,y:e.clientY,pan:e.button===2||e.shiftKey});moved=pts.size>1?99:0;drag=true;if(pts.size===2){const[a,b]=[...pts.values()];pinch0=Math.hypot(a.x-b.x,a.y-b.y)}});
 cv.addEventListener('pointermove',e=>{const p=pts.get(e.pointerId);if(!p)return;const dx=e.clientX-p.x,dy=e.clientY-p.y;p.x=e.clientX;p.y=e.clientY;
  const scale=2*rT*Math.tan(cam.fov*Math.PI/360)/stage.clientHeight;
- if(pts.size===1){moved+=Math.abs(dx)+Math.abs(dy);if(activeNode==='relay'&&(p.pan||e.shiftKey))panHeight(-dy*scale);else{thT-=dx*.008;phT=clamp(phT-dy*.008,.35,2.65)}}
- else if(pts.size===2){const[a,b]=[...pts.values()],d=Math.hypot(a.x-b.x,a.y-b.y);if(d>2&&pinch0>2)rT=clamp(rT*pinch0/d,10,activeNode==='relay'?240:100);pinch0=d;if(activeNode==='relay')panHeight(-dy*.5*scale);moved=99}
+ if(pts.size===1){moved+=Math.abs(dx)+Math.abs(dy);if(measuredOn()&&(p.pan||e.shiftKey))Measured.pan(-dy*scale);else if(activeNode==='relay'&&(p.pan||e.shiftKey))panHeight(-dy*scale);else{thT-=dx*.008;phT=clamp(phT-dy*.008,.35,2.65)}}
+ else if(pts.size===2){const[a,b]=[...pts.values()],d=Math.hypot(a.x-b.x,a.y-b.y);if(d>2&&pinch0>2)rT=clamp(rT*pinch0/d,...zoomRange());pinch0=d;if(measuredOn())Measured.pan(-dy*.5*scale);else if(activeNode==='relay')panHeight(-dy*.5*scale);moved=99}
 });
 const up=e=>{if(!pts.has(e.pointerId))return;if(pts.size===1&&moved<6&&e.type==='pointerup'&&e.button!==2&&!pts.get(e.pointerId).pan)pickAt(e);pts.delete(e.pointerId);drag=pts.size>0};
 cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);cv.addEventListener('lostpointercapture',up);
-cv.addEventListener('wheel',e=>{e.preventDefault();if(activeNode==='relay'&&e.shiftKey)panHeight(-e.deltaY*.01);else rT=clamp(rT*Math.exp(e.deltaY*.001),10,activeNode==='relay'?240:100)},{passive:false});
+cv.addEventListener('wheel',e=>{e.preventDefault();if(measuredOn()&&e.shiftKey)Measured.pan(-e.deltaY*.01);else if(activeNode==='relay'&&e.shiftKey)panHeight(-e.deltaY*.01);else rT=clamp(rT*Math.exp(e.deltaY*.001),...zoomRange())},{passive:false});
+const zoomRange=()=>measuredOn()?Measured.range():[10,activeNode==='relay'?240:100];
 const ray=new T.Raycaster(),mp=new T.Vector2();
 function pickAt(e){const b=cv.getBoundingClientRect();mp.set((e.clientX-b.left)/b.width*2-1,-((e.clientY-b.top)/b.height)*2+1);ray.setFromCamera(mp,cam);
  const h=ray.intersectObjects(activePick,false).find(i=>!(xr>.5&&i.object.userData.part.shell));if(h)select(h.object.userData.part)}
@@ -645,14 +668,18 @@ function loop(now){requestAnimationFrame(loop);const dt=Math.min((now-last)/1000
  labelMats.forEach(m=>m.opacity=1-.7*xr);edgeMat.opacity=.9*xr;
  grid.position.y=-.5-7*sep-(sep>0?.8:0);
  if(activeNode==='relay'){tg.copy(focusTargets[relayFraming]);tg.y+=panY;if(relayFraming==='box'){tg.x-=.9*sep;tg.z+=1.5*sep}}else if(activeNode==='console')tg.set(0,1,1.5+1.5*sep);else tg.set(0,-1.2+.5*sep,1.5+3*sep);
+ if(measuredOn())Measured.target(tg);
  cameraTarget.lerp(tg,k);cam.position.set(cameraTarget.x+r*Math.sin(ph)*Math.sin(th),cameraTarget.y+r*Math.cos(ph),cameraTarget.z+r*Math.sin(ph)*Math.cos(th));cam.lookAt(cameraTarget);
  root.updateMatrixWorld(true);relayRoot.updateMatrixWorld(true);consoleRoot.updateMatrixWorld(true);if(activeNode==='distress')updateLeads();if(activeNode==='relay')updateRelayLeads();if(activeNode==='console')updateConsoleLeads();
  const W=stage.clientWidth,H=stage.clientHeight;
  activeParts.forEach(p=>{tmp.set(...p.anchor);p.obj.localToWorld(tmp);tmp.project(cam);const v=tmp.z>-1&&tmp.z<1&&Math.abs(tmp.x)<1&&Math.abs(tmp.y)<1;p.tag.style.display=v?'':'none';p.tag.style.transform=`translate(${(tmp.x*.5+.5)*W}px,${(-tmp.y*.5+.5)*H}px)`});
  lidAngle+=(lidTarget-lidAngle)*k;lidPivot.rotation.x=-lidAngle;guardAngle+=(guardTarget-guardAngle)*k;trapPivot.rotation.x=-guardAngle;
  if(helper)helper.update();
- if(activeNode!=='console'||consoleView==='hardware')renderer.render(scene,cam)}
+ if(measuredOn())Measured.frame();
+ if(activeNode!=='console'||consoleView!=='dashboard')renderer.render(scene,cam)}
 requestAnimationFrame(loop);
 </script>
+<script src="data/kalasag-layout.js"></script>
+<script src="measured.js"></script>
 </body>
 </html>
