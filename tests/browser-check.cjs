@@ -40,7 +40,7 @@ await page.keyboard.down('Shift');await page.mouse.down();await page.mouse.move(
 await check('shift drag raises the orbit target while keeping the zoom',r1=>panYT>0&&rT===r1,radius);
 const th0=await page.evaluate(()=>thT);await page.mouse.move(x,y);await page.mouse.down();await page.mouse.move(x+60,y+10,{steps:5});await page.mouse.up();await check('mouse orbit',t0=>thT!==t0,th0);
 await page.getByRole('button',{name:'Reset view',exact:true}).click();await settle();await check('reset returns to the first viewpoint',()=>currentVp()==='box'&&panYT===0&&!free);
-await page.getByRole('tab',{name:'Console Node',exact:true}).click();await settle();
+await page.getByRole('tab',{name:'Console',exact:true}).click();await settle();
 await check('a tab switch returns to free cam',()=>free&&$('#orbit').getAttribute('aria-pressed')==='false'&&$('#ar-wrap').hidden&&currentVp()==='desk');
 await check('console has eleven selectable 3D components',()=>activeParts===consoleParts&&consoleParts.length===11&&activePick.length>100&&!stage.classList.contains('console-mode'));
 for(let i=0;i<11;i++){await page.locator('#list button').nth(i).click();await check('console selection '+(i+1),()=>sel&&info.querySelector('h2').textContent===sel.name)}
@@ -53,12 +53,12 @@ await page.getByRole('button',{name:'Exploded',exact:true}).click();await settle
 await check('console exploded: lid clear to the right, modules lifted, wires attached',()=>consoleLid.position.x>10&&cpEsp.obj.position.z>4&&wiresAttached());
 await check('console exploded view is framed',framed);await noOverlap('parts');await noOverlap('side');
 await snapshot('kalasag-console-exploded');
-await page.getByRole('button',{name:'Dashboard',exact:true}).click();await page.getByRole('button',{name:'Send test alert'}).click();await page.waitForTimeout(4000);
+await page.getByRole('tab',{name:'Interfaces',exact:true}).click();await page.getByRole('button',{name:'Dashboard',exact:true}).click();await page.getByRole('button',{name:'Send test alert'}).click();await page.waitForTimeout(4000);
 await check('test incident metadata and automatic acknowledgement',()=>flowState===3&&!dispatchHelp.disabled&&$('#incident-spatial').textContent.includes('304')&&$('#incident-ack').textContent.includes('Acknowledged')&&$('#incident-received').textContent!=='—');
 await snapshot('kalasag-dashboard');
 await page.getByRole('button',{name:'Dispatch response'}).click();await check('dispatch final state',()=>flowState===4&&dispatchHelp.disabled&&$('#incident-count').textContent==='0'&&$('#incident-dispatch').textContent.startsWith('Dispatched'));
 await page.getByRole('button',{name:'Send test alert'}).click();await page.getByRole('button',{name:'Reset',exact:true}).click();await page.waitForTimeout(1600);await check('reset cancels pending timers',()=>flowState===0&&$('#incident-spatial').textContent==='—');
-await check('Drawings is hidden on the Dashboard',()=>$('#drawings').hidden);
+await check('the drawing viewer is closed on the Dashboard',()=>$('#drawing-view').hidden);await page.getByRole('tab',{name:'Devices',exact:true}).click();await settle();
 await page.setViewportSize({width:390,height:844});await page.getByRole('tab',{name:'Relay Tower',exact:true}).click();await settle();
 await page.getByRole('button',{name:'Whole tower',exact:true}).click();await settle();await check('whole tower fits the mobile viewport',framed);
 await snapshot('kalasag-relay-mobile');
@@ -70,15 +70,15 @@ await check('two fingers move the free cam on mobile',p0=>free&&fly.pos.distance
 await page.getByRole('button',{name:'Orbit',exact:true}).click();await settle();const r2=await page.evaluate(()=>rT);await touch();
 await check('two-finger pan and pinch in orbit on mobile',r1=>panYT>0&&rT<r1&&pts.size===0,r2);
 await page.locator('#mast-height').fill('4');await page.locator('#mast-height').dispatchEvent('input');await check('height slider reaches the mast top',()=>Math.abs(vpLook.y+panYT-14)<.01);
-await page.getByRole('button',{name:'Antenna',exact:true}).click();await settle();await page.getByRole('tab',{name:'Console Node',exact:true}).click();await page.getByRole('tab',{name:'Relay Tower',exact:true}).click();await settle();
+await page.getByRole('button',{name:'Antenna',exact:true}).click();await settle();await page.getByRole('tab',{name:'Console',exact:true}).click();await page.getByRole('tab',{name:'Relay Tower',exact:true}).click();await settle();
 await check('each tab keeps its viewpoint, in free cam',()=>currentVp()==='antenna'&&free);
 await page.getByRole('button',{name:'Reset view',exact:true}).click();await settle();await page.getByRole('button',{name:'X-ray',exact:true}).click();await settle();
 await check('relay dynamic wiring is preserved',wiresAttached);
 await page.getByRole('button',{name:'Exploded',exact:true}).click();await settle();
 await check('relay exploded: J2 out through the top wall with the coax still on it, wires attached',()=>{const j2=relayRef.J2.obj.localToWorld(new T.Vector3(...coaxJ2));return relayRef.J2.obj.position.y>2&&j2.distanceTo(coaxPts[0])<1e-4&&wiresAttached()});
 await noOverlap('parts');
-await page.getByRole('tab',{name:'Console Node',exact:true}).click();await page.getByRole('button',{name:'Hardware',exact:true}).click();await page.getByRole('button',{name:'Exploded',exact:true}).click();await settle();await snapshot('kalasag-console-mobile-exploded');
-await page.getByRole('button',{name:'Dashboard',exact:true}).click();assert(!(await page.locator('aside').isVisible()),'Dashboard uses the full workspace');await page.getByRole('button',{name:'Hardware',exact:true}).click();await page.locator('#list button').nth(0).click();
+await page.getByRole('tab',{name:'Console',exact:true}).click();await page.getByRole('button',{name:'3D model',exact:true}).click();await page.getByRole('button',{name:'Exploded',exact:true}).click();await settle();await snapshot('kalasag-console-mobile-exploded');
+await page.getByRole('tab',{name:'Interfaces',exact:true}).click();await page.getByRole('button',{name:'Dashboard',exact:true}).click();assert(!(await page.locator('aside').isVisible()),'Dashboard uses the full workspace');await page.getByRole('tab',{name:'Devices',exact:true}).click();await page.getByRole('button',{name:'3D model',exact:true}).click();await page.locator('#list button').nth(0).click();
 await page.getByRole('tab',{name:'Distress Node',exact:true}).click();await settle();await check('distress BOM components and removed additions',()=>{
  const names=parts.map(p=>p.name);
  return parts.length===26&&['ESP32-S3 N16R8 DevKit','ICM-20948 9-axis IMU board (Adafruit 4554 or same)','3 dBi 915 MHz whip antenna','SMA bulkhead J2','Power switch SW4','DC jack J1','TP5000 LiFePO4 charger','5 V wall adapter','1/4 W 1% resistors','Electrolytic supply capacitors','DS3231 RTC module'].every(n=>names.includes(n))&&
@@ -114,7 +114,7 @@ await snapshot('kalasag-distress-bom-xray');
 await check('relay battery sits outside the mast box',()=>relayParts.some(p=>p.name==='Battery case at the tripod foot')&&relayParts.find(p=>p.name==='12 V 7 Ah battery').obj.parent===relayRoot&&relayParts.find(p=>p.name==='Inline 2 A fuse F1'));
 await check('every register-backed part shows its register row',()=>[...parts,...relayParts,...consoleParts].filter(p=>p.reg).length>=50);
 await page.setViewportSize({width:1440,height:1000});
-for(const tab of ['Distress Node','Relay Tower','Console Node']){await page.getByRole('tab',{name:tab,exact:true}).click();await page.getByRole('button',{name:'Measured',exact:true}).click();await settle();
+for(const tab of ['Distress Node','Relay Tower','Console']){await page.getByRole('tab',{name:tab,exact:true}).click();await page.getByRole('button',{name:'Measured',exact:true}).click();await settle();
  await check('a view switch returns to free cam: '+tab,()=>measuredOn()&&free);
  await check('measured part labels list their wires: '+tab,()=>measuredOn()&&activeParts.some(p=>(p.chips||[]).some(c=>/GPIO\d+ →/.test(c.textContent))));
  for(const id of ['m-dims','m-links','m-power']){await page.locator('#'+id).click();await page.locator('#'+id).click()}
@@ -122,22 +122,49 @@ for(const tab of ['Distress Node','Relay Tower','Console Node']){await page.getB
  for(const b of await page.locator('#viewpoints button').all()){await b.click();await settle();await check('measured viewpoint lands on the device: '+tab+' '+await b.textContent(),framed)}
  await page.locator('#viewpoints button').first().click();await page.getByRole('button',{name:'Exploded',exact:true}).click();await settle();
  await check('measured parts use the packed exploded offsets: '+tab,()=>activeParts.some(p=>p.offset&&p.offset.length()>1)&&activeParts.every(p=>!p.offset||p.obj.position.distanceTo(p.offset)<.01));await noOverlap('parts');
- await page.getByRole('button',{name:'Hardware',exact:true}).click()}
+ await page.getByRole('button',{name:'3D model',exact:true}).click()}
 await page.getByRole('tab',{name:'Distress Node',exact:true}).click();await page.getByRole('button',{name:'Measured',exact:true}).click();await page.waitForTimeout(500);
 await check('same-kind parts share one label',()=>activeParts.some(p=>p.members&&p.members.length===4)&&activeParts.some(p=>p.members&&p.members.length===3));
 await page.locator('#lbm').selectOption('side');await page.waitForTimeout(400);
 await check('side labels sit at the edges with leader lines',()=>activeParts.filter(p=>p.tag.style.display!=='none').length>10&&$('#leaders path').getAttribute('d').length>100);
 await page.locator('#lbm').selectOption('hover');await page.mouse.move(1,1);await page.waitForTimeout(300);
 await check('hover mode hides labels until a part is pointed at',()=>activeParts.every(p=>p.tag.style.display==='none'||p===sel));
-for(const view of ['Measured','Hardware']){await page.getByRole('button',{name:view,exact:true}).click();await page.getByRole('button',{name:'Drawings',exact:true}).click();
- for(const [doc,kind] of [['Schematic (Rev C)','schematic'],['Layout','layout']]){await page.getByRole('button',{name:doc,exact:true}).click();
-  await page.waitForFunction(k=>{const i=document.querySelector('#drawing-view img'),s=i&&i.getAttribute('src')||'';return i.complete&&i.naturalWidth>100&&!document.querySelector('#drawing-view .dv-stage').hidden&&(k==='schematic')===s.includes('-revc-')},kind,{timeout:15000});
-  await check(`Drawings (${view}) shows every ${kind} page`,k=>!$('#drawing-view').hidden&&$('#drawing-view .dv-pages').children.length===KALASAG_DRAWINGS.devices.node[k].length,kind)}
- await page.getByRole('button',{name:'Simulation',exact:true}).click();
- await check(`Drawings (${view}) shows the seven Multisim sub-circuits`,()=>$('#drawing-view .dv-pages').children.length===7&&!$('#drawing-view .dv-doc').hidden&&$('#drawing-view .dv-doc h3').textContent.startsWith('Sub-circuit 1')&&$('#drawing-view .dv-doc').querySelectorAll('figure').length>=2&&(KALASAG_SIMULATION.circuits[0].images.length>0||!!$('#drawing-view .dv-doc .ph')));
- await snapshot('kalasag-drawings-'+view.toLowerCase());
- await page.keyboard.press('Escape');await check('Esc closes the drawings',()=>$('#drawing-view').hidden)}
-await page.getByRole('tab',{name:'Relay Tower',exact:true}).click();await settle();
+for(const [doc,kind] of [['Schematic','schematic'],['Layout','layout']]){await page.getByRole('button',{name:doc,exact:true}).click();
+  await page.waitForFunction(k=>{const i=document.querySelector('#drawing-view img'),s=i&&i.getAttribute('src')||'';return i.complete&&i.naturalWidth>100&&!document.querySelector('#drawing-view .dv-stage').hidden&&(k==='schematic')===s.includes('-revc-')},kind);
+  await check(`${doc} opens as a page with every ${kind} page tab`,k=>!$('#drawing-view').hidden&&$('#drawing-view').classList.contains('docked')&&$('#drawing-view .dv-pages').children.length===KALASAG_DRAWINGS.devices.node[k].length&&location.hash===`#/devices/distress/${k}`,kind)}
+await page.locator('#drawing-view .dv-pages button').nth(1).click();await check('a page tab updates the route',()=>location.hash==='#/devices/distress/layout/2');
+await page.getByRole('tab',{name:'Relay Tower',exact:true}).click();await check('the view stays picked across devices',()=>activeNode==='relay'&&location.hash==='#/devices/relay/layout'&&!$('#drawing-view').hidden);
+await page.goBack();await check('Back returns to the previous route',()=>location.hash==='#/devices/distress/layout/2'&&activeNode==='distress');await page.goForward();await check('Forward works',()=>location.hash==='#/devices/relay/layout');
+await snapshot('kalasag-layout-page');
+await page.getByRole('tab',{name:'Multisim',exact:true}).click();await check('Multisim opens sub-circuit 1 as a page',()=>location.hash==='#/multisim/1'&&!$('#drawing-view .dv-doc').hidden&&$('#drawing-view .dv-doc h3').textContent.startsWith('Sub-circuit 1')&&$('#app').classList.contains('page-full'));
+await page.locator('.nav-set[data-for="multisim"] button').nth(2).click();await check('the second row picks the sub-circuit',()=>location.hash==='#/multisim/3'&&$('#drawing-view .dv-doc h3').textContent.startsWith('Sub-circuit 3'));
+for(const route of ['#/devices/console/schematic/2','#/multisim/5','#/interfaces/dashboard','#/simulation/control','#relay']){await page.goto(baseURL+route);await settle();
+ await check('route opens directly: '+route,r=>{const want=r==='#relay'?'#/devices/relay/3d':r;return location.hash===want&&(r.includes('dashboard')?stage.classList.contains('console-mode'):r.includes('simulation')?Site.on:true)},route)}
+// Real-world simulation: placement, the Auto relay rule, a full run, a lost packet and retry, Data flow and the Survivor UI.
+await page.goto(baseURL+'#/simulation/placement');await settle();
+await check('the site shows three houses, four relay spots and the hall',()=>Site.on&&document.querySelectorAll('.site-label.house').length===4&&document.querySelectorAll('.site-label.spot').length===4&&Site.relaySpot().key==='P1');
+await check('the site viewpoints replace the device ones',()=>[...document.querySelectorAll('#viewpoints button')].map(b=>b.textContent).join()==='Whole site,Houses,House A,House B,House C,Relay,Barangay hall');
+await page.evaluate(()=>{const d=Site.links().A.d;const e=document.querySelector('#site-panel [data-house="A"]');e.value='back';e.dispatchEvent(new Event('change',{bubbles:true}));window.__moved=Site.links().A.d!==d});await check('a house spot switch moves its node',()=>window.__moved);
+for(const [k,want] of [['P1','P2'],['P2','H'],['H','E']]){await page.locator(`#site-panel [data-access="${k}"]`).uncheck();await check(`Auto moves the relay to ${want} when ${k} is not accessible`,w=>Site.relaySpot().key===w,want)}
+for(const k of ['P1','P2','H'])await page.locator(`#site-panel [data-access="${k}"]`).check();
+await page.getByRole('button',{name:'Simulation control',exact:true}).click();await page.locator('#site-panel [data-act="play"]').click();
+await page.evaluate(()=>{let n=0;while(Site.state.playing&&n++<400)Site.update(.25)});
+await check('a full run reaches green',()=>Site.state.result==='done'&&Site.state.nodes.B.led==='green'&&Site.state.hops.every(h=>h.state==='ack'));
+await page.locator('#site-panel [data-set="relayPick"]').selectOption('E');await page.locator('#site-panel [data-set="house"]').selectOption('C');await page.locator('#site-panel [data-act="reset"]').click();await page.locator('#site-panel [data-act="play"]').click();
+await page.evaluate(()=>{let n=0;while(Site.state.playing&&n++<600)Site.update(.25)});
+await check('spot E and the far house: negative margin, lost packets and retries',()=>Site.links().C.margin<0&&Site.state.log.some(([,x])=>/lost/.test(x))&&Site.state.log.some(([,x])=>/retry/.test(x)));
+await page.getByRole('button',{name:'Data flow',exact:true}).click();await page.waitForTimeout(400);
+await check('Data flow shows the hops, the packet and the log in step with the run',()=>!$('#site-flow').hidden&&$('#site-flow').querySelectorAll('.badge-st').length===4&&$('#site-flow .badge-st').textContent==='lost'&&$('#site-flow li').length>5);
+await snapshot('kalasag-data-flow');
+await page.locator('#site-panel [data-set="relayPick"]').selectOption('auto');await page.locator('#site-panel [data-act="reset"]').click();
+await page.getByRole('tab',{name:'Interfaces',exact:true}).click();await page.getByRole('button',{name:'Survivor UI',exact:true}).click();await page.locator('#sv-house').selectOption('A');
+await page.locator('#survivor-ui [data-btn="NEED HELP"]').focus();await page.keyboard.down(' ');await page.waitForTimeout(3300);await page.keyboard.up(' ');
+await check('a 3 s hold on the Survivor UI sends from that house and runs the rest',()=>Site.state.alertK==='A'&&Site.state.nodes.A.led!=='off'&&Site.state.playing);
+await page.evaluate(()=>{let n=0;while(Site.state.playing&&n++<400)Site.update(.25)});await page.waitForTimeout(300);
+await check('the Survivor UI LED follows the run to green',()=>$('#sv-rgb').classList.contains('green'));
+await check('TRAPPED needs the guard lifted',()=>$('#survivor-ui [data-btn="TRAPPED"]').disabled);
+await snapshot('kalasag-survivor-ui');
+await page.goto(baseURL+'#/devices/relay/3d');await settle();
 const flyStart=await page.evaluate(()=>cam.position.toArray());await page.keyboard.down('w');await page.waitForTimeout(500);await page.keyboard.up('w');
 assert(await page.evaluate(p0=>free&&cam.position.distanceTo(new T.Vector3(...p0))>.05,flyStart),'free cam flies forward');console.log('PASS free cam flies forward with W');
 await page.getByRole('button',{name:'Orbit',exact:true}).click();await check('the Orbit toggle switches back to the orbit camera',()=>!free&&$('#orbit').getAttribute('aria-pressed')==='true');
