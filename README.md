@@ -4,7 +4,16 @@ A self-contained interactive model of the KALASAG LoRa distress system: the surv
 
 **Survivor node → Mobile relay tower → Console transceiver → Offline console**
 
-Each device tab has two views:
+**Navigation.** The top row picks a section; the second row depends on it. Every place has its own address, so Back / Forward work and links can be shared (old `#distress`, `#relay` and `#console` links still open that device):
+
+| Section | Second row | Address |
+| --- | --- | --- |
+| **Devices** | Distress Node · Relay Tower · Console, then 3D model · Measured · Schematic · Layout (the device stays picked across the four views) | `#/devices/relay/schematic/2` |
+| **Real-world simulation** | Placement scene · Simulation control · Data flow | `#/simulation/control` |
+| **Multisim** | the seven sub-circuits, 1–7 | `#/multisim/3` |
+| **Interfaces** | Survivor UI · Dashboard | `#/interfaces/dashboard` |
+
+Each device has two 3D views:
 
 - **Hardware**: the assembled device with selectable parts, X-ray, exploded view, wires that follow the parts (routed like a laced harness: up from each pin, straight runs along the board with rounded bends; no two wires overlap, with at least 0.2 mm between them, assembled or exploded), and (for the node) a part-size editor with OBJ/STL import.
 - **Measured**: the same device at true scale as plain blocks, with dimension lines, the size source of every part (✅ datasheet, ⚠️ shop listing, 📏 still to be measured) and every net drawn. Each part's label lists its wires (for example `GPIO17 → U2 RXEN`); click one to follow that wire.
@@ -17,9 +26,11 @@ Each device tab has two views:
 
 Inside switches a closed case to X-ray. The **Orbit** toggle in the control bar switches to the orbit camera, which turns around the current viewpoint; auto-rotate and the relay's mast-height slider show only in Orbit mode.
 
+**Real-world simulation** (`deployment.js`). Three two-storey concrete houses with one node each (spots: an inner concrete wall by the exit, recommended; a column; another wall), four relay mast spots (P1 and P2 predetermined, H a high spot used when P1 and P2 cannot be reached, E a temporary ground spot when there is no high spot; **Auto** picks P1 → P2 → H → E from the accessibility toggles) and the console beside the BDRRMC laptop at the barangay hall. The nodes, relay and console are copies of the assembled 3D models (nodes drawn 3×, console 2× size so they can be found). Gaps between the groups are shortened on screen; each link is coloured and labelled by its margin from an illustrative budget (915 MHz log-distance, n = 2 raised / 3 at ground level, 12 dB per concrete wall, SX1262 SF9 BW125 ≈ −129 dBm) using the real distances. **Simulation control** runs the scenario in simulated time (Play, Pause, Step, Reset, 0.5–2×): earthquake at the chosen intensity → the nodes' ICM-20948 wake them → a survivor holds TRAPPED / NEED HELP / SAFE 3 s (blinking red) → node → relay (lost and retried when the margin and fade fall below 0) → ACK (blinking blue) → relay → console → laptop → console ACK (steady blue) → help dispatched (green). **Data flow** shows each hop's state, the packet fields and the event log. The laptop screen is drawn from the dashboard's text; clicking it opens Interfaces → Dashboard. **Survivor UI** is the node's front panel: hold a button 3 s (mouse, touch, or Space / Enter) to send from that house's node; it shares the run with the simulation. The Dashboard itself is unchanged.
+
 **Exploded view.** Parts move apart in height layers (floor, under the board, board, modules), each layer toward the lid by its own step, about twice the earlier separation. Inside a layer the parts are packed side by side in rows with gaps, from their bounding boxes, so none hides another. Wall parts move out through their wall, outside parts (antennas, adapter, laptop cable) follow the wall part they plug into, and the lid moves well clear to the right. Wires stay attached. The Measured view uses the same packing.
 
-**Drawings** (both views) opens the device's documents with a switch: **Schematic (Rev C)** (Schematic, Pin map, Parts and datasheets), **Layout** (top view, side sections, device in use, size table) and **Simulation** (the seven Multisim sub-circuits: what each checks, the expected numbers, the result and its circuit and graph images; "Not run yet" until they are run). Zoom and pan the drawings; Esc closes. The pages carry only the drawing: the build checklists, the firmware pin header and the design and layout notes are in `documents/notes/hardware/build-plan.md` (documents repo).
+**Schematic** and **Layout** open the device's drawings as pages: Schematic (Rev C) has Schematic, Pin map, Parts and datasheets; Layout has top view, side sections, device in use and size table. **Multisim** shows the seven sub-circuits (what each checks, the expected numbers, the result and its circuit and graph images; "Not run yet" until they are run). Zoom and pan the drawings. The pages carry only the drawing: the build checklists, the firmware pin header and the design and layout notes are in `documents/notes/hardware/build-plan.md` (documents repo).
 
 **Labels** (in the control bar) can show on hover (default), on the parts, at the sides with leader lines, or not at all. Parts of the same kind, such as the four standoffs, share one label. On a crowded phone screen, labels that have no room show as their number badge (the part list gives the names; pointing at one shows its name).
 
@@ -52,9 +63,9 @@ If your browser restricts local files, serve this folder with any static server,
 npx http-server -p 8000 -a 127.0.0.1
 ```
 
-Then open `http://127.0.0.1:8000/index.html#relay`.
+Then open `http://127.0.0.1:8000/index.html#/devices/relay/3d`.
 
-Check all three tabs in both views, at desktop and phone widths. Free cam is on after load and after every tab or view switch; each viewpoint lands on the device; the Orbit toggle shows auto-rotate (and the relay's mast-height slider) and hides them again. Hardware: 26 node parts, 18 relay parts and 11 console parts, labels, X-ray and Exploded (no labels overlapping in On parts or Side mode, wires attached), the node's button cover and TRAPPED guard. Measured: Dimensions, Connections and Power nets toggles. Drawings: Schematic (Rev C), Layout and Simulation pages. In Dashboard, send a test alert, acknowledge it and dispatch a response. The browser console should stay free of errors.
+Check all three tabs in both views, at desktop and phone widths. Free cam is on after load and after every tab or view switch; each viewpoint lands on the device; the Orbit toggle shows auto-rotate (and the relay's mast-height slider) and hides them again. Hardware: 26 node parts, 18 relay parts and 11 console parts, labels, X-ray and Exploded (no labels overlapping in On parts or Side mode, wires attached), the node's button cover and TRAPPED guard. Measured: Dimensions, Connections and Power nets toggles. Schematic and Layout pages for each device, the seven Multisim pages, Back / Forward. Real-world simulation: spot pickers, the Auto relay rule, a full run to green, spot E with House C (lost packets and retries), Data flow, and the Survivor UI hold. In Interfaces → Dashboard, send a test alert, acknowledge it and dispatch a response. The browser console should stay free of errors.
 
 ## Repeatable browser verification
 
@@ -64,7 +75,7 @@ With the local server running and Playwright available to Node, run:
 MODEL_URL=http://127.0.0.1:8000/index.html node tests/browser-check.cjs
 ```
 
-The checks use Chromium with WebGL software rendering at desktop and mobile sizes: free cam by default, every viewpoint framing its device, the Orbit toggle, real mouse and touch input, part selection, X-ray, exploded layout (no overlapping labels, wire endpoints attached), the Drawings switch, the Measured view and its toggles, incident acknowledgement, dispatch and reset, and browser error capture. Set `ARTIFACT_DIR` to a local folder to save screenshots. Playwright is a test dependency only; the viewer stays offline and self-contained.
+The checks use Chromium with WebGL software rendering at desktop and mobile sizes: free cam by default, every viewpoint framing its device, the Orbit toggle, real mouse and touch input, part selection, X-ray, exploded layout (no overlapping labels, wire endpoints attached), the routes and Back / Forward, the Schematic, Layout and Multisim pages, the real-world simulation (Auto relay rule, a full run, a lost packet and retry, Data flow, Survivor UI), the Measured view and its toggles, incident acknowledgement, dispatch and reset, and browser error capture. Set `ARTIFACT_DIR` to a local folder to save screenshots. Playwright is a test dependency only; the viewer stays offline and self-contained.
 
 ## Sources
 
@@ -73,7 +84,9 @@ The KALASAG Proposal, §6, gives the system context. Component selection follows
 ## Repository layout
 
 - `index.html`: 3D viewer, the three Hardware builders and the dashboard simulation
-- `measured.js`: the Measured view and the Drawings viewer
+- `measured.js`: the Measured view and the drawing pages (Schematic, Layout, Multisim)
+- `nav.js`: grouped navigation and the router (hash routes)
+- `deployment.js`: the real-world simulation, its Data flow page and the Survivor UI
 - `data/kalasag-layout.js`: generated layout data (do not edit by hand; regenerate from the documents)
 - `data/kalasag-drawings.js`, `references/drawings/`: exported Rev C schematic and layout drawing pages (generated; do not edit by hand)
 - `data/kalasag-simulation.js`, `references/simulation/`: the Multisim sub-circuits, their netlists and result images (generated; do not edit by hand)

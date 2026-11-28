@@ -140,13 +140,41 @@ aside #info,aside .setup-tools{display:none!important}
 @media(max-width:760px){#drawing-view .dv-pages{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}#drawing-view .dv-pages button{flex:none}#drawing-view .dv-doc{padding:10px 12px}.sim dl{grid-template-columns:1fr}.sim dt{margin-top:4px}}
 /* Phones: the viewpoints, views and Drawings share one row that scrolls sideways, so the 3D area keeps its height. */
 @media(max-width:760px){#app{grid-template-rows:64% 36%}#fc-hint{display:none}#inspection-nav{flex-wrap:nowrap;overflow-x:auto;pointer-events:auto;scrollbar-width:none;-webkit-mask-image:linear-gradient(to right,#000 88%,transparent);mask-image:linear-gradient(to right,#000 88%,transparent);padding-right:24px}#inspection-nav::-webkit-scrollbar{display:none}#inspection-nav>*{flex:none}#viewpoints{overflow:visible}#nav-hint{flex-basis:auto}#light-legend{grid-template-columns:1fr 1fr;gap:2px 8px;font-size:9.5px}}
+/* Grouped navigation (nav.js): section tabs, then the second row for the section. Both rows scroll sideways on phones. */
+#site-nav{flex:none;background:var(--panel);border-bottom:1px solid var(--line)}
+#site-nav .nav-row{display:flex;align-items:center;gap:6px;padding:6px 10px;overflow-x:auto;scrollbar-width:none;white-space:nowrap}
+#site-nav .nav-row::-webkit-scrollbar{display:none}
+#site-nav .nav-sub{padding-top:0;gap:10px}
+#site-nav .nav-set{display:flex;gap:4px;flex:none}#site-nav .nav-set[hidden]{display:none}
+#site-nav #node-tabs{height:auto;padding:0;border:0;background:none;overflow:visible}
+#nav-groups button{border:0;background:none;color:var(--mut);border-radius:8px;padding:8px 14px;font:600 13px/1 system-ui;cursor:pointer;white-space:nowrap}
+#nav-groups button[aria-selected="true"]{background:var(--acc);color:#fff}
+#site-nav .nav-sub button{border:1px solid var(--line);background:none;color:var(--tx);border-radius:8px;padding:5px 11px;font:500 12px/1.2 system-ui;cursor:pointer;white-space:nowrap}
+#site-nav .nav-sub button[aria-selected="true"],#site-nav .nav-sub button.on{background:var(--acc);border-color:var(--acc);color:#fff}
+#site-nav .nav-views{padding-left:10px;border-left:1px solid var(--line)}
+#site-nav .nav-sub button[hidden]{display:none}
+@media(max-width:760px){#site-nav .nav-row{padding:5px 24px 5px 7px;-webkit-mask-image:linear-gradient(to right,#000 88%,transparent);mask-image:linear-gradient(to right,#000 88%,transparent)}#site-nav .nav-sub{padding-top:0}#nav-groups button{padding:7px 10px}}
+/* Schematic, Layout and Multisim open as pages: the drawing viewer docked over the stage, no close button. */
+#drawing-view.docked{border:0;z-index:25}#drawing-view.docked .dv-docs{display:none}#drawing-view.docked.multisim .dv-pages{display:none}
+#app.page-full{grid-template-columns:1fr}#app.page-full aside{display:none}
+@media(max-width:760px){#app.page-full{grid-template-rows:1fr}}
+/* Real-world simulation (deployment.js): the hardware controls that do not apply are hidden. */
+#app.site-mode #seg,#app.site-mode .sl,#app.site-mode #lid,#app.site-mode #guard,#app.site-mode #m-toggles,#app.site-mode #lbm-wrap{display:none!important}
+#app.site-mode aside #info,#app.site-mode aside #list,#app.site-mode aside .setup-tools{display:none!important}
 </style>
 </head>
 <body>
-<nav id="node-tabs" role="tablist" aria-label="KALASAG node views">
- <button type="button" role="tab" aria-selected="true" data-node="distress">Distress Node</button>
- <button type="button" role="tab" aria-selected="false" data-node="relay">Relay Tower</button>
- <button type="button" role="tab" aria-selected="false" data-node="console">Console Node</button>
+<nav id="site-nav" aria-label="KALASAG site">
+ <div class="nav-row" id="nav-groups" role="tablist" aria-label="Sections">
+  <button type="button" role="tab" aria-selected="true" data-group="devices">Devices</button><button type="button" role="tab" aria-selected="false" data-group="simulation">Real-world simulation</button><button type="button" role="tab" aria-selected="false" data-group="multisim">Multisim</button><button type="button" role="tab" aria-selected="false" data-group="interfaces">Interfaces</button>
+ </div>
+ <div class="nav-row nav-sub" id="nav-sub">
+  <div class="nav-set" data-for="devices" id="node-tabs" role="tablist" aria-label="Device"><button type="button" role="tab" aria-selected="true" data-node="distress">Distress Node</button><button type="button" role="tab" aria-selected="false" data-node="relay">Relay Tower</button><button type="button" role="tab" aria-selected="false" data-node="console">Console</button></div>
+  <div class="nav-set nav-views" data-for="devices" role="group" aria-label="View"><button type="button" data-view="3d">3D model</button><button type="button" data-view="measured" hidden>Measured</button><button type="button" data-view="schematic">Schematic</button><button type="button" data-view="layout">Layout</button></div>
+  <div class="nav-set" data-for="simulation" role="group" aria-label="Simulation"><button type="button" data-view="placement">Placement scene</button><button type="button" data-view="control">Simulation control</button><button type="button" data-view="dataflow">Data flow</button></div>
+  <div class="nav-set" data-for="multisim" role="group" aria-label="Multisim sub-circuit"></div>
+  <div class="nav-set" data-for="interfaces" role="group" aria-label="Interface"><button type="button" data-view="survivor">Survivor UI</button><button type="button" data-view="dashboard">Dashboard</button></div>
+ </div>
 </nav>
 <div id="app">
  <div id="stage">
@@ -162,7 +190,6 @@ aside #info,aside .setup-tools{display:none!important}
   <div id="inspection-nav">
    <div class="seg" id="viewpoints" role="group" aria-label="Viewpoints"></div>
    <label id="pan-control" hidden>Mast height <input id="mast-height" type="range" min="0" max="4.1" step="0.01" value="1.25" aria-label="Camera height in metres"><output id="height-output">0.7 m</output></label>
-   <div class="seg" id="view-tabs" aria-label="View"><button data-view="hardware" class="on" aria-pressed="true">Hardware</button><button data-view="measured" aria-pressed="false" hidden>Measured</button><button data-view="dashboard" aria-pressed="false" hidden>Dashboard</button></div>
    <span id="nav-hint" hidden>Orbit · drag: turn · Shift / right-drag: up / down · wheel or pinch: zoom</span>
   </div>
   <section id="console-view" aria-label="BDRRMC console dashboard">
@@ -180,7 +207,7 @@ aside #info,aside .setup-tools{display:none!important}
   <div id="ctl">
    <div class="seg" id="seg"><button data-m="asm" class="on">Assembled</button><button data-m="xray">X-ray</button><button data-m="exp">Exploded</button></div>
    <label class="sl">Separation <input id="sl" type="range" min="0" max="100" value="0"></label>
-   <label class="chk">Labels <select id="lbm" aria-label="Part labels"><option value="hover">On hover</option><option value="parts">On parts</option><option value="side">Side, with lines</option><option value="off">Off</option></select></label>
+   <label class="chk" id="lbm-wrap">Labels <select id="lbm" aria-label="Part labels"><option value="hover">On hover</option><option value="parts">On parts</option><option value="side">Side, with lines</option><option value="off">Off</option></select></label>
    <label class="chk" id="ar-wrap" hidden><input id="ar" type="checkbox">Auto-rotate</label>
    <button class="ghost" id="lid">Open button cover</button><button class="ghost" id="guard">Lift TRAPPED guard</button><button class="ghost" id="rv">Reset view</button><button class="ghost" id="orbit" aria-pressed="false" title="Orbit camera: drag turns around the viewpoint. Off: free cam">Orbit</button>
    <span id="fc-hint"><span class="keys">Free cam · drag: look · W A S D / arrows: move · Q / E: down / up · Shift: faster · right-drag: slide · wheel: forward</span><span class="touch">Free cam · drag: look · two fingers: slide · pinch: forward</span></span>
@@ -784,9 +811,8 @@ $('#mast-height').max=((relayTipY+14)/7).toFixed(2);
 const cameraTarget=new T.Vector3(0,0,1.5),UP=new T.Vector3(0,1,0);
 const nodeRegistry={distress:{root,parts,pick,title:'KALASAG Survivor Distress Node',subtitle:'Wall-mounted · 158 × 90 × 60 case · ESP32-S3 N16R8'},relay:{root:relayRoot,parts:relayParts,pick:relayPick,title:'KALASAG Mobile Relay Tower',subtitle:'3.2 m C-stand · tip ≈ 4.1 m · 915–918 MHz · ESP32-S3 N16R8 · true scale'},console:{root:consoleRoot,parts:consoleParts,pick:consolePick,title:'KALASAG Console Node',subtitle:'USB LoRa transceiver on a desk · ESP32-S3 N16R8'}};
 function setConsoleView(view){consoleView=view;stage.classList.toggle('console-mode',activeNode==='console'&&view==='dashboard');$('#app').classList.toggle('dashboard-mode',activeNode==='console'&&view==='dashboard');$('#node-subtitle').textContent=view==='dashboard'?'SIMULATION · Offline incident operations · no live devices connected':nodeRegistry.console.subtitle;showInfo(view==='dashboard'?null:sel)}
-function syncViewButtons(){document.querySelectorAll('#view-tabs button').forEach(b=>{const on=b.dataset.view===viewKind[activeNode];b.classList.toggle('on',on);b.setAttribute('aria-pressed',String(on))});$('#view-tabs [data-view="dashboard"]').hidden=activeNode!=='console'}
+function syncViewButtons(){window.Nav?.sync()}
 function setView(view){if(viewKind[activeNode]===view)return;viewKind[activeNode]=view;switchNode(activeNode,false)}
-$('#view-tabs').addEventListener('click',e=>{const b=e.target.closest('[data-view]');if(b)setView(b.dataset.view)});
 function switchNode(id,updateHash=true){if(!nodeRegistry[id])id='distress';activeNode=id;const n=nodeRegistry[id];if(helper){scene.remove(helper);helper=null}sel=null;
  root.visible=id==='distress';relayRoot.visible=id==='relay';consoleRoot.visible=id==='console';wall.visible=floor.visible=id==='distress';
  stage.classList.toggle('console-mode',id==='console'&&consoleView==='dashboard');$('#app').classList.toggle('dashboard-mode',id==='console'&&consoleView==='dashboard');$('#node-title').textContent=n.title;$('#node-subtitle').textContent=n.subtitle;$('#cap').style.display=id==='console'?'none':'';$('#light-legend').hidden=id!=='distress';$('#relay-status').hidden=id!=='relay';
@@ -799,7 +825,7 @@ function switchNode(id,updateHash=true){if(!nodeRegistry[id])id='distress';activ
  // Free cam after every tab or view switch, at the viewpoint this tab and view used last.
  setFree(true);buildViewpoints();goTo(currentVp(),true)
 }
-$('#node-tabs').addEventListener('click',e=>{const b=e.target.closest('button[data-node]');if(b)switchNode(b.dataset.node)});window.addEventListener('hashchange',()=>switchNode(location.hash.slice(1),false));
+// Tab clicks, Back / Forward and the address bar go through the router in nav.js.
 // Assembled / X-ray / Exploded; the camera then glides to the current viewpoint worked out for the new layout.
 function mode(m,keepCam){sepT=m==='exp'?1:0;xrT=m==='xray'?1:0;sl.value=sepT*100;seg.forEach(b=>b.classList.toggle('on',b.dataset.m===m));if(!keepCam)goTo(currentVp())}
 seg.forEach(b=>b.onclick=()=>mode(b.dataset.m));
@@ -846,7 +872,7 @@ const VIEWPOINTS={
  distress:[['front','Front','device',[0,.15,1]],['top','Top','case',[0,1,.55]],['inside','Inside','inside',[.1,.15,1],1],['left','Left','device',[-1,.2,.35]],['back','Back','device',[.35,.2,-1]]],
  relay:[['box','Box','case',[.35,.15,1]],['inside','Inside the box','inside',[.12,.18,1],1],['antenna','Antenna','antenna',[.4,-.05,1]],['battery','Battery case','battery',[.6,.55,1]],['tower','Whole tower','whole',[.45,.1,1]]],
  console:[['desk','Desk','whole',[0,.8,1]],['top','Top','case',[0,1,.1]],['inside','Inside','inside',[0,.95,.6],1],['antenna','Antenna','antenna',[-.4,.35,1]]]};
-const vpKey={},vpId=()=>activeNode+':'+viewKind[activeNode],currentVp=()=>vpKey[vpId()]||VIEWPOINTS[activeNode][0][0];
+const vpKey={},siteOn=()=>!!window.Site?.on,vpList=()=>siteOn()?Site.viewpoints:VIEWPOINTS[activeNode],vpId=()=>siteOn()?'site':activeNode+':'+viewKind[activeNode],currentVp=()=>vpKey[vpId()]||vpList()[0][0];
 let vpLook=new T.Vector3(),vpDist=20,panRange=[-1e9,1e9];
 // What a part is, for framing: its layout kind (floor, under, board, onboard, lid, wall, cutout, external, site), 'shell' for
 // the case, 'ghost' for the adapter and laptop drawn as ghosts, 'cable' for wiring, and 'mount' for stands and brackets.
@@ -864,20 +890,20 @@ function framing(region,dir,s){placeParts(s);const b=regionBox(region),wb=region
  for(let i=0;i<8;i++){const q=new T.Vector3(i&1?b.max.x:b.min.x,i&2?b.max.y:b.min.y,i&4?b.max.z:b.min.z).sub(c);hw=Math.max(hw,Math.abs(q.dot(rt)));hh=Math.max(hh,Math.abs(q.dot(up)));hd=Math.max(hd,q.dot(d))}
  const t=Math.tan(cam.fov*Math.PI/360),dist=Math.max(hw/(t*cam.aspect),hh/(t*frameRatio))*1.12+hd;
  return {pos:c.clone().addScaledVector(d,dist),look:c,dist,range:[wb.min.y,wb.max.y]}}
-function buildViewpoints(){const bar=$('#viewpoints');bar.innerHTML='';for(const [key,label] of VIEWPOINTS[activeNode]){const b=document.createElement('button');b.type='button';b.dataset.vp=key;b.textContent=label;bar.append(b)}syncViewpoints()}
+function buildViewpoints(){const bar=$('#viewpoints');bar.innerHTML='';for(const [key,label] of vpList()){const b=document.createElement('button');b.type='button';b.dataset.vp=key;b.textContent=label;bar.append(b)}syncViewpoints()}
 function syncViewpoints(){const k=currentVp();document.querySelectorAll('#viewpoints button').forEach(b=>{const on=b.dataset.vp===k;b.classList.toggle('on',on);b.setAttribute('aria-pressed',String(on))})}
 $('#viewpoints').addEventListener('click',e=>{const b=e.target.closest('[data-vp]');if(b){goTo(b.dataset.vp,false,true);b.blur()}});
-function goTo(key,instant=false,asked=false){const list=VIEWPOINTS[activeNode],v=list.find(x=>x[0]===key)||list[0];vpKey[vpId()]=v[0];
+function goTo(key,instant=false,asked=false){const list=vpList(),v=list.find(x=>x[0]===key)||list[0];vpKey[vpId()]=v[0];
  if(asked&&v[4]&&!sepT&&!xrT)mode('xray',true); // a closed case shows its inside through X-ray
- const f=framing(v[2],v[3],sepT);syncViewpoints();if(!f)return;vpLook.copy(f.look);vpDist=f.dist;panRange=f.range;panYT=0;
+ const f=siteOn()?Site.frame(v):framing(v[2],v[3],sepT);syncViewpoints();if(!f)return;vpLook.copy(f.look);vpDist=f.dist;panRange=f.range;panYT=0;
  cam.near=clamp(f.dist*.004,.01,.5);cam.far=Math.max(300,f.dist*40);cam.updateProjectionMatrix();fly.speed=clamp(f.dist*.15,.1,200);window.Measured?.stale();
  if(free)glideTo(f.pos,f.look,instant);else{const o=f.pos.clone().sub(f.look);rT=o.length();thT=Math.atan2(o.x,o.z);phT=clamp(Math.acos(clamp(o.y/rT,-1,1)),.06,3.08);if(instant){r=rT;th=thT;ph=phT;panY=0;cameraTarget.copy(f.look)}}
  syncHeight()}
 // Orbit mode only: the relay's mast-height slider moves the orbit target up and down the tower.
-function syncHeight(){const on=!free&&activeNode==='relay'&&!measuredOn();$('#pan-control').hidden=!on;if(!on)return;const height=(vpLook.y+panYT+14)/7;$('#mast-height').value=height;$('#height-output').textContent=height.toFixed(1)+' m'}
+function syncHeight(){const on=!free&&activeNode==='relay'&&!measuredOn()&&!siteOn();$('#pan-control').hidden=!on;if(!on)return;const height=(vpLook.y+panYT+14)/7;$('#mast-height').value=height;$('#height-output').textContent=height.toFixed(1)+' m'}
 function panHeight(delta){panYT=clamp(vpLook.y+panYT+delta,...panRange)-vpLook.y;syncHeight()}
 $('#mast-height').oninput=e=>{panYT=clamp(Number(e.target.value)*7-14,...panRange)-vpLook.y;syncHeight()};
-$('#rv').onclick=()=>{$('#ar').checked=false;goTo(VIEWPOINTS[activeNode][0][0])};
+$('#rv').onclick=()=>{$('#ar').checked=false;goTo(vpList()[0][0])};
 /* The view switch row sits just under the title block, whatever its height. */
 function placeNav(){$('#inspection-nav').style.top=stage.classList.contains('console-mode')?'':Math.round($('.ttl').getBoundingClientRect().bottom-stage.getBoundingClientRect().top+6)+'px'}
 // The device is framed in the free part of the stage, between the view switch row and the control bar.
@@ -973,6 +999,7 @@ function loop(now){requestAnimationFrame(loop);const dt=clamp((now-last)/1000,0,
  if(hoverXY&&!pts.size){hoverPart=partAt(...hoverXY);hoverXY=null}placeTags(W,H);
  lidAngle+=(lidTarget-lidAngle)*k;lidPivot.rotation.x=-lidAngle;guardAngle+=(guardTarget-guardAngle)*k;trapPivot.rotation.x=-guardAngle;
  if(helper)helper.update();
+ window.Site?.update(dt);
  if(measuredOn())Measured.frame();
  if(activeNode!=='console'||consoleView!=='dashboard')renderer.render(scene,cam)}
 requestAnimationFrame(loop);
@@ -980,5 +1007,7 @@ requestAnimationFrame(loop);
 <script src="data/kalasag-drawings.js"></script>
 <script src="data/kalasag-simulation.js"></script>
 <script src="measured.js"></script>
+<script src="deployment.js"></script>
+<script src="nav.js"></script>
 </body>
 </html>

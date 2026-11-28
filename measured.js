@@ -32,19 +32,16 @@ ctl.insertBefore(toggles, $('#rv'));
 const legend = el('div'); legend.id = 'm-legend'; legend.hidden = true; legend.setAttribute('aria-label', 'Size source colours');
 for (const [mark, s] of Object.entries(SOURCE)) { const item = el('span'), dot = el('i'); dot.style.background = hex(s.color); item.append(dot, document.createTextNode(`${mark === 'est.' ? '' : mark + ' '}${s.label}`)); legend.append(item); }
 $('#cap').append(legend);
-$('#view-tabs [data-view="measured"]').hidden = false;
 
 /* ---------- Drawings viewer: the Rev C schematics, the layout drawings and the Multisim sub-circuits ----------
    Schematic and layout pages are the team's draw.io pages exported to references/drawings (data/kalasag-drawings.js);
    simulation pages come from data/kalasag-simulation.js (documents/notes/hardware/simulation-plan.md and its netlists).
-   Shown in the Hardware and Measured views; works offline. */
+   Opened as a page by the router (nav.js): Devices → Schematic / Layout and Multisim → 1–7. Works offline. */
 const drawings = window.KALASAG_DRAWINGS?.devices || {}, sim = window.KALASAG_SIMULATION;
 const DOCS = [['schematic', 'Schematic (Rev C)'], ['layout', 'Layout'], ['simulation', 'Simulation']];
 const DEVICE_NAME = { node: 'Survivor node', relay: 'Relay tower', console: 'Console', all: 'All three devices' };
-const drawBtn = el('button', 'ghost', 'Drawings'); drawBtn.type = 'button'; drawBtn.id = 'drawings'; drawBtn.hidden = true; drawBtn.title = 'Rev C schematic, layout drawings and circuit simulation for this device';
-nav.insertBefore(drawBtn, $('#nav-hint'));
-const dv = el('div'); dv.id = 'drawing-view'; dv.hidden = true; dv.setAttribute('role', 'dialog'); dv.setAttribute('aria-modal', 'true'); dv.setAttribute('aria-label', 'Drawings');
-dv.innerHTML = '<div class="dv-bar"><b></b><div class="seg dv-docs" role="group" aria-label="Document"></div><div class="dv-tools"><button type="button" data-z="out" aria-label="Zoom out">−</button><button type="button" data-z="fit">Fit</button><button type="button" data-z="in" aria-label="Zoom in">+</button><a target="_blank" rel="noopener">Open full size</a><button type="button" class="dv-close" aria-label="Close drawings">×</button></div><div class="dv-pages"></div></div><div class="dv-stage"><img alt="" draggable="false"></div><div class="dv-doc" hidden></div><p class="dv-src"></p>';
+const dv = el('div'); dv.id = 'drawing-view'; dv.hidden = true; dv.setAttribute('role', 'region'); dv.setAttribute('aria-label', 'Drawings');
+dv.innerHTML = '<div class="dv-bar"><b></b><div class="seg dv-docs" role="group" aria-label="Document"></div><div class="dv-tools"><button type="button" data-z="out" aria-label="Zoom out">−</button><button type="button" data-z="fit">Fit</button><button type="button" data-z="in" aria-label="Zoom in">+</button><a target="_blank" rel="noopener">Open full size</a></div><div class="dv-pages"></div></div><div class="dv-stage"><img alt="" draggable="false"></div><div class="dv-doc" hidden></div><p class="dv-src"></p>';
 stage.append(dv);
 const dvImg = dv.querySelector('img'), dvStage = dv.querySelector('.dv-stage'), dvDoc = dv.querySelector('.dv-doc'), dvSrc = dv.querySelector('.dv-src'), dz = { s: 1, x: 0, y: 0 }, dvPts = new Map();
 let dvList = [], dvPinch = 0, dvKind = null;
@@ -65,7 +62,7 @@ function dvShow(i) {
   if (isSim) { simPage(d.sim); dvSrc.textContent = `${sim.plan} · netlist ${d.sim.file.replace('references/', '')} · ${sim.status}. Multisim runs on a PC or at multisim.com, not in this page.`; }
   else {
     dvImg.onload = dvFit; dvImg.src = d.file; dvImg.alt = d.title; dv.querySelector('a').href = d.file;
-    dvSrc.textContent = `${d.source} · page ${d.page}, “${d.title}” · exported ${window.KALASAG_DRAWINGS.generated}. Drag to move, wheel or pinch to zoom, Esc to close.`;
+    dvSrc.textContent = `${d.source} · page ${d.page}, “${d.title}” · exported ${window.KALASAG_DRAWINGS.generated}. Drag to move, wheel or pinch to zoom.`;
   }
   dv.querySelectorAll('.dv-pages button').forEach((b, j) => { b.classList.toggle('on', j === i); b.setAttribute('aria-pressed', String(j === i)); });
 }
@@ -74,7 +71,7 @@ function showDoc(kind) {
   dv.querySelector('b').textContent = `${data.devices[key].name} · ${DOCS.find(d => d[0] === kind)[1]}`;
   dv.querySelectorAll('.dv-docs button').forEach(b => { const on = b.dataset.doc === kind; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); b.disabled = !pagesOf(key, b.dataset.doc).length; });
   const pages = dv.querySelector('.dv-pages'); pages.innerHTML = '';
-  dvList.forEach((d, i) => { const b = el('button', '', kind === 'simulation' ? d.title : `${i + 1}. ${d.title}`); b.type = 'button'; b.onclick = () => dvShow(i); if (d.sim && d.sim.device !== key && d.sim.device !== 'all') b.title = DEVICE_NAME[d.sim.device]; pages.append(b); });
+  dvList.forEach((d, i) => { const b = el('button', '', kind === 'simulation' ? d.title : `${i + 1}. ${d.title}`); b.type = 'button'; b.onclick = () => { dvShow(i); onPage?.(i); }; if (d.sim && d.sim.device !== key && d.sim.device !== 'all') b.title = DEVICE_NAME[d.sim.device]; pages.append(b); });
   // Simulation opens on this device's first sub-circuit (the shared one if it has none).
   if (dvList.length) dvShow(kind === 'simulation' ? Math.max(0, ...[key, 'all'].map(k => dvList.findIndex(d => d.sim.device === k)).filter(i => i >= 0).slice(0, 1)) : 0);
 }
@@ -106,16 +103,21 @@ function figure(src, label, expected) {
   else f.append(el('div', 'ph', `Not run yet. Save the Multisim ${label.toLowerCase()} as simulation/results/${expected}, then run export-3d.mjs to copy it here.`));
   f.append(el('figcaption', '', label)); return f;
 }
-function openDrawing() {
-  const key = KEY[activeNode], first = DOCS.map(d => d[0]).filter(k => pagesOf(key, k).length);
-  if (!first.length) return;
-  const want = dvKind && first.includes(dvKind) ? dvKind : measuredOn() && first.includes('layout') ? 'layout' : first[0];
-  dv.hidden = false; showDoc(want); dv.querySelector('.dv-close').focus();
+// Page mode: the viewer docked over the stage for one document (kind) at page index; null closes it.
+// The router's second row picks the document, so its switch is hidden; a page tab click reports back through onPage.
+let onPage = null;
+function setPage(kind, index = 0, report = null) {
+  if (!kind) { dv.hidden = true; dv.classList.remove('docked', 'multisim'); onPage = null; return; }
+  const key = KEY[activeNode];
+  if (!pagesOf(key, kind).length) { setPage(null); return; }
+  onPage = null; dv.classList.add('docked'); dv.classList.toggle('multisim', kind === 'simulation'); dv.hidden = false;
+  if (dvKind !== kind || dv.dataset.key !== key) showDoc(kind);
+  dv.dataset.key = key;
+  if (kind === 'simulation') dv.querySelector('b').textContent = `Multisim · sub-circuit ${index + 1} of ${dvList.length}`;
+  dvShow(clamp(index, 0, dvList.length - 1));
+  onPage = report;
 }
-const closeDrawing = () => { dv.hidden = true; drawBtn.focus(); };
-drawBtn.onclick = openDrawing; dv.querySelector('.dv-close').onclick = closeDrawing;
 dv.querySelector('.dv-tools').addEventListener('click', e => { const z = e.target.closest('[data-z]')?.dataset.z; if (z === 'fit') dvFit(); else if (z) dvZoom(z === 'in' ? 1.25 : .8); });
-addEventListener('keydown', e => { if (!dv.hidden && e.key === 'Escape') { e.stopPropagation(); closeDrawing(); } }, true);
 dvStage.addEventListener('wheel', e => { e.preventDefault(); const r = dvStage.getBoundingClientRect(); dvZoom(Math.exp(-e.deltaY * .0015), e.clientX - r.left, e.clientY - r.top); }, { passive: false });
 dvStage.addEventListener('pointerdown', e => { dvStage.setPointerCapture(e.pointerId); dvPts.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (dvPts.size === 2) { const [a, b] = [...dvPts.values()]; dvPinch = Math.hypot(a.x - b.x, a.y - b.y); } });
 dvStage.addEventListener('pointermove', e => {
@@ -126,8 +128,6 @@ dvStage.addEventListener('pointermove', e => {
 });
 for (const t of ['pointerup', 'pointercancel']) dvStage.addEventListener(t, e => dvPts.delete(e.pointerId));
 addEventListener('resize', () => { if (!dv.hidden && dvStage.hidden === false) dvFit(); });
-// The Drawings button shows in the Hardware and Measured views of every tab (not on the Dashboard).
-function syncDrawBtn(id) { const key = KEY[id]; drawBtn.hidden = viewKind[id] === 'dashboard' || !DOCS.some(([k]) => pagesOf(key, k).length); dv.hidden = true; }
 
 /* ---------- scene building ---------- */
 const views = {};
@@ -364,7 +364,6 @@ window.Measured = {
     Object.values(views).forEach(v => { v.group.visible = false; });
     app.classList.toggle('measured-mode', on);
     overlay.hidden = toggles.hidden = legend.hidden = !on;
-    syncDrawBtn(id);
     if (!on) { current = null; cam.far = 300; return; }
     const v = current = view(id);
     v.group.visible = true; v.stale = true; v.net = null; v.sel = undefined;
@@ -400,6 +399,8 @@ window.Measured = {
   shell() { return current ? current.outerBox.clone() : new T.Box3(); },
   stale() { if (current) current.stale = true; },
   info: showMeasuredInfo,
+  page: setPage,
+  pages: (id, kind) => pagesOf(KEY[id] || id, kind),
   frame() {
     const v = current; if (!v) return;
     if (v.sel !== sel) { v.sel = sel; if (sel) v.net = null; v.stale = true; }
@@ -431,5 +432,4 @@ window.Measured = {
     for (const n of v.nets) n.label.style.display = 'none';
   }
 };
-syncDrawBtn(activeNode);
 })();
