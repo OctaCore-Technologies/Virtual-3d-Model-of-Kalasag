@@ -10,14 +10,14 @@ window.KALASAG_DRAWINGS = {
      "source": "documents/diagrams/kalasag-survivor-node-layout.drawio",
      "page": 1,
      "width": 1291,
-     "height": 738
+     "height": 577
     },
     {
      "title": "Under the board",
      "file": "references/drawings/node-2-under-the-board.svg",
      "source": "documents/diagrams/kalasag-survivor-node-layout.drawio",
      "page": 2,
-     "width": 1289,
+     "width": 1024,
      "height": 577
     },
     {
@@ -25,7 +25,7 @@ window.KALASAG_DRAWINGS = {
      "file": "references/drawings/node-3-side-sections.svg",
      "source": "documents/diagrams/kalasag-survivor-node-layout.drawio",
      "page": 3,
-     "width": 1155,
+     "width": 1124,
      "height": 725
     },
     {
@@ -33,8 +33,8 @@ window.KALASAG_DRAWINGS = {
      "file": "references/drawings/node-4-device-in-use.svg",
      "source": "documents/diagrams/kalasag-survivor-node-layout.drawio",
      "page": 4,
-     "width": 1312,
-     "height": 878
+     "width": 1302,
+     "height": 1002
     },
     {
      "title": "Size table",
@@ -42,7 +42,7 @@ window.KALASAG_DRAWINGS = {
      "source": "documents/diagrams/kalasag-survivor-node-layout.drawio",
      "page": 5,
      "width": 925,
-     "height": 734
+     "height": 511
     }
    ],
    "schematic": [
@@ -51,7 +51,7 @@ window.KALASAG_DRAWINGS = {
      "file": "references/drawings/node-revc-1-schematic.svg",
      "source": "documents/diagrams/kalasag-survivor-node-revC.drawio",
      "page": 1,
-     "width": 1537,
+     "width": 1506,
      "height": 1149
     },
     {
@@ -59,8 +59,8 @@ window.KALASAG_DRAWINGS = {
      "file": "references/drawings/node-revc-2-pin-map.svg",
      "source": "documents/diagrams/kalasag-survivor-node-revC.drawio",
      "page": 2,
-     "width": 1447,
-     "height": 881
+     "width": 925,
+     "height": 595
     },
     {
      "title": "Parts and datasheets",
@@ -80,14 +80,14 @@ window.KALASAG_DRAWINGS = {
      "source": "documents/diagrams/kalasag-relay-tower-layout.drawio",
      "page": 1,
      "width": 1291,
-     "height": 714
+     "height": 577
     },
     {
      "title": "Side sections",
      "file": "references/drawings/relay-2-side-sections.svg",
      "source": "documents/diagrams/kalasag-relay-tower-layout.drawio",
      "page": 2,
-     "width": 1155,
+     "width": 1124,
      "height": 725
     },
     {
@@ -96,7 +96,7 @@ window.KALASAG_DRAWINGS = {
      "source": "documents/diagrams/kalasag-relay-tower-layout.drawio",
      "page": 3,
      "width": 1124,
-     "height": 1056
+     "height": 1019
     },
     {
      "title": "Size table",
@@ -104,7 +104,7 @@ window.KALASAG_DRAWINGS = {
      "source": "documents/diagrams/kalasag-relay-tower-layout.drawio",
      "page": 4,
      "width": 925,
-     "height": 552
+     "height": 329
     }
    ],
    "schematic": [
@@ -121,8 +121,8 @@ window.KALASAG_DRAWINGS = {
      "file": "references/drawings/relay-revc-2-pin-map.svg",
      "source": "documents/diagrams/kalasag-relay-tower-revC.drawio",
      "page": 2,
-     "width": 1447,
-     "height": 655
+     "width": 925,
+     "height": 429
     },
     {
      "title": "Parts and datasheets",
@@ -142,7 +142,7 @@ window.KALASAG_DRAWINGS = {
      "source": "documents/diagrams/kalasag-console-transceiver-layout.drawio",
      "page": 1,
      "width": 1082,
-     "height": 714
+     "height": 462
     },
     {
      "title": "Side sections",
@@ -158,7 +158,7 @@ window.KALASAG_DRAWINGS = {
      "source": "documents/diagrams/kalasag-console-transceiver-layout.drawio",
      "page": 3,
      "width": 1206,
-     "height": 624
+     "height": 581
     },
     {
      "title": "Size table",
@@ -166,7 +166,7 @@ window.KALASAG_DRAWINGS = {
      "source": "documents/diagrams/kalasag-console-transceiver-layout.drawio",
      "page": 4,
      "width": 925,
-     "height": 552
+     "height": 329
     }
    ],
    "schematic": [
@@ -183,8 +183,8 @@ window.KALASAG_DRAWINGS = {
      "file": "references/drawings/console-revc-2-pin-map.svg",
      "source": "documents/diagrams/kalasag-console-transceiver-revC.drawio",
      "page": 2,
-     "width": 1447,
-     "height": 655
+     "width": 925,
+     "height": 420
     },
     {
      "title": "Parts and datasheets",
