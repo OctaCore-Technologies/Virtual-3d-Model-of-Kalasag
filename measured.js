@@ -12,7 +12,6 @@ const NET_COLORS = [0x4363d8, 0xf58231, 0x911eb4, 0x0f9d8a, 0xd63fb5, 0x9a6324, 
 const POWER_COLORS = { '12V': 0x8e0000, '5V': 0xff6f00, VBAT: 0xe53935, '3V3': 0xe53935, GND: 0x555d66 };
 const RF_COLOR = 0x1e6fff;
 const KIND = { board: 'Perfboard', onboard: 'Module on the perfboard', floor: 'On the floor of the base', under: 'Under the perfboard', wall: 'Mounted through a wall', lid: 'Hangs from the lid', cutout: 'Wall cut-out', external: 'Outside the case', site: 'On the tripod or the ground' };
-const ANGLES = { wall: [.42, 1.2], mast: [.5, 1.3], desk: [.45, .82] };
 
 const V = (a) => new T.Vector3(...a);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
@@ -22,9 +21,6 @@ const hex = c => '#' + c.toString(16).padStart(6, '0');
 /* ---------- interface ---------- */
 const app = $('#app'), nav = $('#inspection-nav'), ctl = $('#ctl');
 const overlay = el('div'); overlay.id = 'm-overlay'; overlay.hidden = true; stage.insertBefore(overlay, $('#tags'));
-const focusSeg = el('div', 'seg'); focusSeg.id = 'm-focus'; focusSeg.hidden = true; focusSeg.setAttribute('aria-label', 'Measured view framing');
-for (const [id, text] of [['box', 'Box'], ['all', 'Whole device']]) { const b = el('button', '', text); b.type = 'button'; b.dataset.mfocus = id; focusSeg.append(b); }
-nav.insertBefore(focusSeg, $('#nav-hint'));
 const toggles = el('span'); toggles.id = 'm-toggles'; toggles.hidden = true;
 const options = { dims: true, links: true, power: false };
 for (const [key, text] of [['dims', 'Dimensions'], ['links', 'Connections'], ['power', 'Power nets']]) {
@@ -38,29 +34,83 @@ for (const [mark, s] of Object.entries(SOURCE)) { const item = el('span'), dot =
 $('#cap').append(legend);
 $('#view-tabs [data-view="measured"]').hidden = false;
 
-/* ---------- layout drawing viewer: the team's *-layout.drawio pages, exported to references/drawings ---------- */
-const drawings = window.KALASAG_DRAWINGS?.devices || {};
-const drawBtn = el('button', 'ghost', 'Layout drawing'); drawBtn.type = 'button'; drawBtn.id = 'm-drawing'; drawBtn.hidden = true; drawBtn.title = 'Show the layout drawing this view is built from';
+/* ---------- Drawings viewer: the Rev C schematics, the layout drawings and the Multisim sub-circuits ----------
+   Schematic and layout pages are the team's draw.io pages exported to references/drawings (data/kalasag-drawings.js);
+   simulation pages come from data/kalasag-simulation.js (documents/notes/hardware/simulation-plan.md and its netlists).
+   Shown in the Hardware and Measured views; works offline. */
+const drawings = window.KALASAG_DRAWINGS?.devices || {}, sim = window.KALASAG_SIMULATION;
+const DOCS = [['schematic', 'Schematic (Rev C)'], ['layout', 'Layout'], ['simulation', 'Simulation']];
+const DEVICE_NAME = { node: 'Survivor node', relay: 'Relay tower', console: 'Console', all: 'All three devices' };
+const drawBtn = el('button', 'ghost', 'Drawings'); drawBtn.type = 'button'; drawBtn.id = 'drawings'; drawBtn.hidden = true; drawBtn.title = 'Rev C schematic, layout drawings and circuit simulation for this device';
 nav.insertBefore(drawBtn, $('#nav-hint'));
-const dv = el('div'); dv.id = 'drawing-view'; dv.hidden = true; dv.setAttribute('role', 'dialog'); dv.setAttribute('aria-modal', 'true'); dv.setAttribute('aria-label', 'Layout drawing');
-dv.innerHTML = '<div class="dv-bar"><b></b><div class="dv-pages"></div><div class="dv-tools"><button type="button" data-z="out" aria-label="Zoom out">−</button><button type="button" data-z="fit">Fit</button><button type="button" data-z="in" aria-label="Zoom in">+</button><a target="_blank" rel="noopener">Open full size</a><button type="button" class="dv-close" aria-label="Close drawing">×</button></div></div><div class="dv-stage"><img alt="" draggable="false"></div><p class="dv-src"></p>';
+const dv = el('div'); dv.id = 'drawing-view'; dv.hidden = true; dv.setAttribute('role', 'dialog'); dv.setAttribute('aria-modal', 'true'); dv.setAttribute('aria-label', 'Drawings');
+dv.innerHTML = '<div class="dv-bar"><b></b><div class="seg dv-docs" role="group" aria-label="Document"></div><div class="dv-tools"><button type="button" data-z="out" aria-label="Zoom out">−</button><button type="button" data-z="fit">Fit</button><button type="button" data-z="in" aria-label="Zoom in">+</button><a target="_blank" rel="noopener">Open full size</a><button type="button" class="dv-close" aria-label="Close drawings">×</button></div><div class="dv-pages"></div></div><div class="dv-stage"><img alt="" draggable="false"></div><div class="dv-doc" hidden></div><p class="dv-src"></p>';
 stage.append(dv);
-const dvImg = dv.querySelector('img'), dvStage = dv.querySelector('.dv-stage'), dz = { s: 1, x: 0, y: 0 }, dvPts = new Map();
-let dvList = [], dvPinch = 0;
+const dvImg = dv.querySelector('img'), dvStage = dv.querySelector('.dv-stage'), dvDoc = dv.querySelector('.dv-doc'), dvSrc = dv.querySelector('.dv-src'), dz = { s: 1, x: 0, y: 0 }, dvPts = new Map();
+let dvList = [], dvPinch = 0, dvKind = null;
+for (const [kind, text] of DOCS) { const b = el('button', '', text); b.type = 'button'; b.dataset.doc = kind; b.onclick = () => showDoc(kind); dv.querySelector('.dv-docs').append(b); }
 const dvApply = () => { dvImg.style.transform = `translate(${dz.x}px,${dz.y}px) scale(${dz.s})`; };
 function dvFit() { const W = dvStage.clientWidth, H = dvStage.clientHeight, w = dvImg.naturalWidth || 1, h = dvImg.naturalHeight || 1; dz.s = Math.min(W / w, H / h) * .96; dz.x = (W - w * dz.s) / 2; dz.y = (H - h * dz.s) / 2; dvApply(); }
 function dvZoom(f, cx = dvStage.clientWidth / 2, cy = dvStage.clientHeight / 2) { const s = clamp(dz.s * f, .1, 8); dz.x = cx - (cx - dz.x) * s / dz.s; dz.y = cy - (cy - dz.y) * s / dz.s; dz.s = s; dvApply(); }
+const pretty = id => id.replace(/^\d+-/, '').replace(/-/g, ' ').replace(/\bleds\b/, 'LEDs').replace(/\b3v3\b/, '3V3').replace(/\b12v\b/, '12 V').replace(/^./, c => c.toUpperCase());
+// Pages of one document for this device. Simulation lists all seven sub-circuits.
+function pagesOf(key, kind) {
+  if (kind === 'simulation') return (sim?.circuits || []).map(c => ({ title: `${c.n}. ${pretty(c.id)}`, sim: c }));
+  return drawings[key]?.[kind] || [];
+}
 function dvShow(i) {
-  const d = dvList[i]; dvImg.onload = dvFit; dvImg.src = d.file; dvImg.alt = d.title; dv.querySelector('a').href = d.file;
-  dv.querySelector('.dv-src').textContent = `${d.source} · page ${d.page}, “${d.title}” · exported ${window.KALASAG_DRAWINGS.generated}. Drag to move, wheel or pinch to zoom, Esc to close.`;
+  const d = dvList[i], isSim = !!d.sim;
+  dvStage.hidden = isSim; dvDoc.hidden = !isSim;
+  dv.querySelectorAll('.dv-tools [data-z], .dv-tools a').forEach(x => { x.hidden = isSim; });
+  if (isSim) { simPage(d.sim); dvSrc.textContent = `${sim.plan} · netlist ${d.sim.file.replace('references/', '')} · ${sim.status}. Multisim runs on a PC or at multisim.com, not in this page.`; }
+  else {
+    dvImg.onload = dvFit; dvImg.src = d.file; dvImg.alt = d.title; dv.querySelector('a').href = d.file;
+    dvSrc.textContent = `${d.source} · page ${d.page}, “${d.title}” · exported ${window.KALASAG_DRAWINGS.generated}. Drag to move, wheel or pinch to zoom, Esc to close.`;
+  }
   dv.querySelectorAll('.dv-pages button').forEach((b, j) => { b.classList.toggle('on', j === i); b.setAttribute('aria-pressed', String(j === i)); });
 }
-function openDrawing() {
-  const key = KEY[activeNode]; dvList = drawings[key] || []; if (!dvList.length) return;
-  dv.querySelector('b').textContent = `${data.devices[key].name} · layout drawing`;
+function showDoc(kind) {
+  const key = KEY[activeNode]; dvKind = kind; dvList = pagesOf(key, kind);
+  dv.querySelector('b').textContent = `${data.devices[key].name} · ${DOCS.find(d => d[0] === kind)[1]}`;
+  dv.querySelectorAll('.dv-docs button').forEach(b => { const on = b.dataset.doc === kind; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); b.disabled = !pagesOf(key, b.dataset.doc).length; });
   const pages = dv.querySelector('.dv-pages'); pages.innerHTML = '';
-  dvList.forEach((d, i) => { const b = el('button', '', `${i + 1}. ${d.title}`); b.type = 'button'; b.onclick = () => dvShow(i); pages.append(b); });
-  dv.hidden = false; dvShow(current?.focus === 'all' ? Math.max(0, dvList.findIndex(d => /in use/i.test(d.title))) : 0); dv.querySelector('.dv-close').focus();
+  dvList.forEach((d, i) => { const b = el('button', '', kind === 'simulation' ? d.title : `${i + 1}. ${d.title}`); b.type = 'button'; b.onclick = () => dvShow(i); if (d.sim && d.sim.device !== key && d.sim.device !== 'all') b.title = DEVICE_NAME[d.sim.device]; pages.append(b); });
+  // Simulation opens on this device's first sub-circuit (the shared one if it has none).
+  if (dvList.length) dvShow(kind === 'simulation' ? Math.max(0, ...[key, 'all'].map(k => dvList.findIndex(d => d.sim.device === k)).filter(i => i >= 0).slice(0, 1)) : 0);
+}
+// One sub-circuit: what it checks, the expected numbers, the result, and the circuit and graph images once they exist.
+function simPage(c) {
+  const page = el('article', 'sim'), ran = !!c.result;
+  page.append(el('h3', '', `Sub-circuit ${c.n} · ${c.title.replace(/^./, x => x.toUpperCase())}`), el('p', 'sub', `${DEVICE_NAME[c.device] || c.device} · ${c.analysis}`));
+  page.append(el('span', 'status ' + (!ran ? 'todo' : /fail/i.test(c.result) ? 'fail' : 'pass'), ran ? 'Result filled in' : 'Not run yet'));
+  const dl = el('dl');
+  for (const [k, v] of [['What it checks', c.checks], ['Read', c.read], ['Expected', c.expected], ['Pass if', c.pass], ['Result', ran ? [c.result, c.date, c.by].filter(Boolean).join(' · ') : 'Not run yet. Run it in Multisim and fill in the results table in simulation-plan.md.']]) dl.append(el('dt', '', k), el('dd', '', v));
+  page.append(dl);
+  const watch = (sim.watch || []).filter(w => w.includes(`sub-circuit ${c.n})`));
+  for (const w of watch) page.append(el('p', 'watch', w));
+  const imgs = el('div', 'imgs');
+  for (const [part, label] of [['circuit', 'Circuit'], ['graph', 'Graph']]) imgs.append(figure(c.images.find(f => f.split('/').pop().startsWith(`${c.id}-${part}.`)), label, `${c.id}-${part}.png`));
+  for (const f of c.images.filter(f => !/-(circuit|graph)\.[a-z]+$/i.test(f))) imgs.append(figure(f, f.split('/').pop()));
+  page.append(imgs);
+  const links = el('p');
+  const net = el('a', '', `Netlist ${c.file.split('/').pop()}`); net.href = c.file; net.target = '_blank'; net.rel = 'noopener'; links.append(net);
+  if (c.link) { const a = el('a', '', 'Open the shared circuit on Multisim Live'); a.href = c.link; a.target = '_blank'; a.rel = 'noopener noreferrer'; links.append(document.createTextNode(' · '), a); }
+  page.append(links);
+  const det = el('details'); det.append(el('summary', '', 'Netlist text (SPICE)'), el('pre', '', c.netlist)); page.append(det);
+  dvDoc.replaceChildren(page); dvDoc.scrollTop = 0;
+}
+// A result image, or a "not run yet" placeholder until export-3d.mjs copies the image from simulation/results/.
+function figure(src, label, expected) {
+  const f = el('figure');
+  if (src) { const a = el('a'); a.href = src; a.target = '_blank'; a.rel = 'noopener'; const img = el('img'); img.src = src; img.alt = `${label}`; img.loading = 'lazy'; a.append(img); f.append(a); }
+  else f.append(el('div', 'ph', `Not run yet. Save the Multisim ${label.toLowerCase()} as simulation/results/${expected}, then run export-3d.mjs to copy it here.`));
+  f.append(el('figcaption', '', label)); return f;
+}
+function openDrawing() {
+  const key = KEY[activeNode], first = DOCS.map(d => d[0]).filter(k => pagesOf(key, k).length);
+  if (!first.length) return;
+  const want = dvKind && first.includes(dvKind) ? dvKind : measuredOn() && first.includes('layout') ? 'layout' : first[0];
+  dv.hidden = false; showDoc(want); dv.querySelector('.dv-close').focus();
 }
 const closeDrawing = () => { dv.hidden = true; drawBtn.focus(); };
 drawBtn.onclick = openDrawing; dv.querySelector('.dv-close').onclick = closeDrawing;
@@ -75,7 +125,9 @@ dvStage.addEventListener('pointermove', e => {
   dvApply();
 });
 for (const t of ['pointerup', 'pointercancel']) dvStage.addEventListener(t, e => dvPts.delete(e.pointerId));
-addEventListener('resize', () => { if (!dv.hidden) dvFit(); });
+addEventListener('resize', () => { if (!dv.hidden && dvStage.hidden === false) dvFit(); });
+// The Drawings button shows in the Hardware and Measured views of every tab (not on the Dashboard).
+function syncDrawBtn(id) { const key = KEY[id]; drawBtn.hidden = viewKind[id] === 'dashboard' || !DOCS.some(([k]) => pagesOf(key, k).length); dv.hidden = true; }
 
 /* ---------- scene building ---------- */
 const views = {};
@@ -85,7 +137,7 @@ function build(id) {
   const d = data.devices[KEY[id]];
   const [IL, IW, IH] = d.box.inside, { wall, floor, lid } = d.box;
   const group = new T.Group(); group.visible = false; scene.add(group);
-  const v = { id, d, group, parts: [], pick: [], byRef: new Map(), nets: [], dims: [], state: {}, focus: 'box', base: null, pan: 0, stale: true, sel: undefined, net: null, drawnSep: -1 };
+  const v = { id, d, group, parts: [], pick: [], byRef: new Map(), nets: [], dims: [], stale: true, sel: undefined, net: null, drawnSep: -1 };
 
   // Box coordinates: x left to right, y top wall to bottom wall, z floor to lid. Wall and mast boxes stand
   // upright with the lid toward the viewer; the console lies on the desk with the lid up.
@@ -95,7 +147,7 @@ function build(id) {
   const fromSite = p => new T.Vector3((p[0] - centre[0]) * S, (p[1] - centre[1]) * S, (p[2] - centre[2]) * S);
   const dirOf = q => fromBox(q).sub(fromBox([0, 0, 0])).normalize();
   const lidDir = dirOf([0, 0, 1]);
-  const WALL = { top: [0, -1, 0], bottom: [0, 1, 0], left: [-1, 0, 0], right: [1, 0, 0] };
+  const ex = explodeOffsets(d);
   v.fromBox = fromBox; v.fromSite = fromSite;
 
   const material = (color, opacity = 1) => new T.MeshStandardMaterial({ color, roughness: .6, metalness: .05, transparent: opacity < 1, opacity, depthWrite: opacity >= .5 });
@@ -135,11 +187,8 @@ function build(id) {
     else if (p.look === 'case') add(boxBetween(lo, hi, material(color)), .14, color);
     else add(boxBetween(lo, hi, material(color)), p.kind === 'board' ? .42 : p.kind === 'wall' || p.kind === 'cutout' ? .8 : 1);
 
-    // Where the part goes when the view is exploded.
-    const offset = new T.Vector3();
-    if (p.kind === 'lid') offset.copy(lidDir).multiplyScalar(11);
-    else if (p.kind === 'board' || p.kind === 'onboard') offset.copy(lidDir).multiplyScalar(5.5);
-    else if (p.kind === 'wall' || p.kind === 'cutout') offset.copy(dirOf(WALL[p.wallSide])).multiplyScalar(2.5);
+    // Where the part goes when the view is exploded: the same packed layout as the Hardware view (explodeOffsets in index.html).
+    const offset = space === 'site' ? new T.Vector3() : fromBox(ex.of(p.ref)).sub(fromBox([0, 0, 0]));
 
     const top = desk && space !== 'site' ? new T.Vector3(centreAt.x, centreAt.y + size.y / 2, centreAt.z) : new T.Vector3(centreAt.x, centreAt.y, centreAt.z + size.z / 2);
     const title = p.name && p.name !== p.ref ? `${p.ref} · ${p.name}` : p.ref;
@@ -201,14 +250,14 @@ function build(id) {
     }
     v.nets.push(n);
   });
-  v.IH = IH; v.IL = IL; v.IW = IW; v.lidDir = lidDir;
+  v.IH = IH; v.IL = IL; v.IW = IW; v.lidDir = lidDir; v.board = v.parts.find(p => p.measured.kind === 'board');
   return v;
 }
 const view = id => views[id] || (views[id] = build(id));
 
 /* ---------- connections: routed above the parts, following them when exploded ---------- */
 const endOf = (v, key) => { const cut = key.indexOf('.'), part = v.byRef.get(key.slice(0, cut)), name = key.slice(cut + 1); return { part, at: part.terminals.get(name), raw: part.raw[name], moved: part.entry.offset.clone().multiplyScalar(sep) }; };
-function route(v, n) {
+function route(v, n, inner) {
   let longest = -1;
   for (const t of n.tubes) {
     const a = endOf(v, t.from), b = endOf(v, t.to);
@@ -217,16 +266,15 @@ function route(v, n) {
     if (t.via) {
       const conv = v.d.site ? v.fromSite : v.fromBox;
       points = [A, ...t.via.map(conv), B];
-      radius = v.d.site ? (v.focus === 'box' ? .3 : .9) : .12; // cables drawn thicker in the tower framing
+      radius = v.d.site ? (farView() ? .9 : .3) : .12; // cables drawn thicker when the whole tower is in view
     } else if (a.part.space === 'site') {
       points = [A, A.clone().lerp(B, .5).add(new T.Vector3(0, 1.5, 0)), B]; // a short lead on the ground
     } else {
-      // Rise above both ends, cross, and drop. The small step per net keeps parallel wires apart.
-      const za = a.raw[2], zb = b.raw[2], under = Math.max(za, zb) < 15;
-      const top = under ? Math.max(za, zb) + 2 + (n.index % 4) * .5 : Math.min(v.IH - 1, Math.max(za, zb) + 2.5 + (n.index % 9) * 1.1);
-      const lift = (p, raw) => p.clone().addScaledVector(v.lidDir, (top - raw) * S);
-      const A2 = lift(A, za), B2 = lift(B, zb);
-      points = [A, A2, A2.clone().lerp(B2, .5), B2, B];
+      // Inside the case: routed together with every other wire by routeHarness (index.html), so none overlap.
+      // Wires between parts under the board stay below its underside, wherever the board has moved.
+      const ceil = v.board ? v.fromBox([0, 0, v.board.measured.pos[2]]).dot(v.lidDir) + v.board.offset.dot(v.lidDir) * sep : Infinity;
+      inner.push({ t, a: A, b: B, net: n.index, ceil, radius, r: radius });
+      continue;
     }
     const curve = new T.CatmullRomCurve3(points, false, 'centripetal');
     t.tube.geometry.dispose();
@@ -261,7 +309,7 @@ function showMeasuredInfo(p) {
   if (!p) {
     panel(`${d.name} · measured`, `${d.box.ip ? d.box.ip + ' · ' : ''}true scale · ${data.generated}`,
       para(`Case ${d.box.outside.join(' × ')} mm outside, ${d.box.inside.join(' × ')} mm inside (${d.box.note}).`),
-      para('Select a part to see its size, where the size came from, its datasheet and its connections. Point at a part (or pick a label mode in the control bar) to see its label with its wires; click a wire to follow it. Layout drawing shows the team’s drawing this view is built from.'),
+      para('Select a part to see its size, where the size came from, its datasheet and its connections. Point at a part (or pick a label mode in the control bar) to see its label with its wires; click a wire to follow it. Drawings shows the Rev C schematic, the layout drawing this view is built from, and the circuit simulation.'),
       netList('Design notes', []), notes(d.notes));
     return;
   }
@@ -290,26 +338,8 @@ function netInfo(n) {
     para('Wire routes are illustrative. Terminal positions are not footprints: follow each board’s silkscreen.'));
 }
 
-/* ---------- camera ---------- */
-function bounds(v, focus) {
-  if (focus === 'box') return v.outerBox.clone().expandByScalar(1.6);
-  const b = v.outerBox.clone();
-  v.parts.forEach(p => b.union(new T.Box3().setFromObject(p.obj)));
-  v.dims.filter(x => x.site).forEach(x => b.union(new T.Box3().setFromObject(x.g)));
-  return b.expandByScalar(v.d.site ? 4 : 1.2);
-}
-// Distance that fits the bounds into the free part of the stage at the default viewing angle.
-function fit(v) {
-  const [th0, ph0] = ANGLES[v.d.mount], size = bounds(v, v.focus).getSize(new T.Vector3()), tan = Math.tan(cam.fov * Math.PI / 360);
-  const halfH = (size.y * Math.sin(ph0) + size.z * Math.abs(Math.cos(ph0))) / 2, halfW = (size.x * Math.cos(th0) + size.z * Math.sin(th0)) / 2;
-  return Math.max(halfH / (tan * (v.ratio || .7)), halfW / (tan * cam.aspect)) * 1.04 + size.z / 2;
-}
-function setFocus(focus) {
-  const v = current; v.focus = focus; v.pan = 0; v.base = fit(v); rT = v.base * (1 + .35 * sepT);
-  [thT, phT] = ANGLES[v.d.mount]; v.stale = true; syncFocus();
-}
-const syncFocus = () => focusSeg.querySelectorAll('button').forEach(b => { b.classList.toggle('on', b.dataset.mfocus === current.focus); b.setAttribute('aria-pressed', String(b.dataset.mfocus === current.focus)); });
-focusSeg.addEventListener('click', e => { const b = e.target.closest('[data-mfocus]'); if (b) setFocus(b.dataset.mfocus); });
+// Relay viewpoints away from the box (antenna, battery case, whole tower) show the tower's dimensions and thicker cables.
+const farView = () => !!current?.d.site && !['box', 'inside'].includes(currentVp());
 
 /* ---------- screen labels ---------- */
 const projected = new T.Vector3();
@@ -333,8 +363,8 @@ window.Measured = {
     const on = viewKind[id] === 'measured';
     Object.values(views).forEach(v => { v.group.visible = false; });
     app.classList.toggle('measured-mode', on);
-    overlay.hidden = focusSeg.hidden = toggles.hidden = legend.hidden = !on;
-    drawBtn.hidden = !on || !(drawings[KEY[id]] || []).length; dv.hidden = true;
+    overlay.hidden = toggles.hidden = legend.hidden = !on;
+    syncDrawBtn(id);
     if (!on) { current = null; cam.far = 300; return; }
     const v = current = view(id);
     v.group.visible = true; v.stale = true; v.net = null; v.sel = undefined;
@@ -361,33 +391,15 @@ window.Measured = {
       if (p.chips.length) p.tag.append(more);
     }
     $('#lid').style.display = $('#guard').style.display = 'none';
-    $('#relay-focus').hidden = $('#pan-control').hidden = $('#nav-hint').hidden = true;
-    focusSeg.querySelector('[data-mfocus="all"]').textContent = v.d.site ? 'Whole tower' : 'Whole device';
     $('#cap').style.display = ''; $('#light-legend').hidden = $('#relay-status').hidden = true;
     $('#node-subtitle').textContent = `Measured view · true scale (1 unit = 10 mm) · case ${v.d.box.outside.join(' × ')} mm outside`;
-    const s = v.state; v.focus = s.focus || 'box'; v.pan = s.pan || 0; v.zoom = s.zoom || 1; v.base = null;
-    [thT, phT] = s.th === undefined ? ANGLES[v.d.mount] : [s.th, s.ph];
-    syncFocus(); showMeasuredInfo(null);
+    cam.far = 4000; showMeasuredInfo(null);
   },
-  save() { if (current && current.base) current.state = { th: thT, ph: phT, zoom: rT / current.base, focus: current.focus, pan: current.pan }; },
-  resize(w, h) {
-    const v = current; if (!v) return;
-    cam.far = 4000;
-    const rect = stage.getBoundingClientRect(), top = Math.max($('.ttl').getBoundingClientRect().bottom, nav.getBoundingClientRect().bottom) - rect.top + 6, bottom = ctl.getBoundingClientRect().top - rect.top - 6;
-    v.ratio = clamp((bottom - top) / h, .25, 1);
-    cam.setViewOffset(w, h, 0, -((top + bottom) / 2 - h / 2), w, h);
-    cam.updateProjectionMatrix();
-    const previous = v.base; v.base = fit(v);
-    rT = previous ? rT * v.base / previous : v.base * v.zoom;
-    if (!previous) r = rT;
-  },
-  // Turn a little to the side while separating, so the layers are seen apart.
-  explode() { if (current && current.base) { rT = current.base * (1 + .35 * sepT); thT = ANGLES[current.d.mount][0] + .55 * sepT; } },
-  reset() { setFocus('box'); },
-  range() { const base = current?.base || 30; return [Math.max(3, base * .2), base * 4]; },
-  pan(delta) { if (current) { const b = bounds(current, 'all'), c = bounds(current, current.focus).getCenter(new T.Vector3()); current.pan = clamp(current.pan + delta, b.min.y - c.y, b.max.y - c.y); } },
+  // Parts at a separation (for framing a viewpoint), the case outline, and a redraw after a viewpoint change.
+  place(s) { if (current) { current.parts.forEach(p => p.obj.position.copy(p.offset).multiplyScalar(s)); current.group.updateMatrixWorld(true); } },
+  shell() { return current ? current.outerBox.clone() : new T.Box3(); },
+  stale() { if (current) current.stale = true; },
   info: showMeasuredInfo,
-  target(out) { const v = current; if (!v) return; bounds(v, v.focus).getCenter(out); out.y += v.pan; if (v.focus === 'box') out.addScaledVector(v.lidDir, 4 * sep); },
   frame() {
     const v = current; if (!v) return;
     if (v.sel !== sel) { v.sel = sel; if (sel) v.net = null; v.stale = true; }
@@ -395,27 +407,29 @@ window.Measured = {
     if (moved) { v.parts.forEach(p => p.obj.position.copy(p.offset).multiplyScalar(sep)); v.drawnSep = sep; }
     const ref = sel?.measured?.ref;
     if (moved || v.stale) {
+      const inner = [];
       for (const n of v.nets) {
         n.on = n.net.kind === 'power' ? options.power : options.links;
         n.focus = v.net ? v.net === n : ref ? touches(n, ref) : true;
         n.g.visible = n.on;
-        if (n.on) route(v, n);
+        if (n.on) route(v, n, inner);
       }
+      if (inner.length) routeHarness(inner, v.lidDir, Math.max(...inner.map(w => w.radius))).forEach((w, i) => { const t = inner[i].t; t.tube.geometry.dispose(); t.tube.geometry = wireTube(w, inner[i].radius, 6); });
       for (const p of v.parts) for (const c of p.chips || []) c.hidden = c.dataset.kind === 'power' ? !options.power : !options.links;
       v.stale = false;
     }
     // Up close, the mast behind the box is faded so the inside of the box stays readable.
-    v.mast?.traverse(o => { if (!o.isMesh) return; const solid = v.focus !== 'box'; if (o.material.transparent === solid) { o.material.transparent = !solid; o.material.depthWrite = solid; o.material.needsUpdate = true; } o.material.opacity = solid ? 1 : .14; });
+    v.mast?.traverse(o => { if (!o.isMesh) return; const solid = farView(); if (o.material.transparent === solid) { o.material.transparent = !solid; o.material.depthWrite = solid; o.material.needsUpdate = true; } o.material.opacity = solid ? 1 : .14; });
     // X-ray: parts turn glassy and the wires show through them.
     for (const p of v.parts) for (const mesh of p.fills) { const o = mesh.userData.base * (1 - .65 * xr), tr = o < 1; if (mesh.material.transparent !== tr) { mesh.material.transparent = tr; mesh.material.needsUpdate = true; } mesh.material.opacity = o; mesh.material.depthWrite = o >= .5; }
     for (const n of v.nets) for (const t of n.tubes) { t.tube.material.opacity = n.focus ? 1 : .08; t.tube.material.depthTest = xr < .5 || !n.focus; }
     cam.updateMatrixWorld();
     const W = stage.clientWidth, H = stage.clientHeight, taken = [], narrow = W < 620;
-    const tower = v.d.site && v.focus === 'all', wide = v.focus === 'all';
-    for (const x of v.dims) { x.g.visible = options.dims && (v.focus === 'all' || !x.site); const show = options.dims && (x.site ? tower : !tower); x.label.style.display = show ? '' : 'none'; if (show) place(x.label, x.at, W, H, taken); }
-    // In the whole-device framing, or on a narrow screen, wire labels appear only for what is selected.
+    const tower = farView();
+    for (const x of v.dims) { x.g.visible = options.dims && (tower || !x.site); const show = options.dims && (x.site ? tower : !tower); x.label.style.display = show ? '' : 'none'; if (show) place(x.label, x.at, W, H, taken); }
     // Wire labels now sit inside each part's label (see apply), so the old floating ones stay hidden.
     for (const n of v.nets) n.label.style.display = 'none';
   }
 };
+syncDrawBtn(activeNode);
 })();
