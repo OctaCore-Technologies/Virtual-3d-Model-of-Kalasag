@@ -1,0 +1,10 @@
+* KALASAG relay tower · sub-circuit 5 · battery sense R1 100k / R2 20k -> GPIO1 (ADC1_CH0) · Rev C, 2026-11-27
+* Checks the ADC voltage from a flat (11 V) to a charging (14.4 V) lead-acid battery, and the divider's drain.
+VBAT vbat 0 DC 12.6
+R1 vbat adc 100k
+R2 adc 0 20k
+* ESP32-S3 ADC input, modelled as about 10 MOhm (assumed)
+RADC adc 0 10Meg
+* DC sweep: plot V(adc) and the current in VBAT.
+.dc VBAT 11 14.4 0.1
+.end

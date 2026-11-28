@@ -1,0 +1,16 @@
+* KALASAG console · sub-circuit 7 · buzzer module on 3V3, active-low on GPIO18 · Rev C, 2026-11-27
+* A low-level-trigger buzzer module: a PNP transistor (S8550 type) with a 1k base resistor switches the buzzer.
+* Checks the buzzer current, the current GPIO18 must sink, and that the buzzer is fully off when GPIO18 is HIGH.
+V33 v33 0 DC 3.3
+Q1 buz bas v33 QPNP
+RB io bas 1k
+* active buzzer, about 110 Ohm (about 30 mA at 3.3 V, assumed)
+RBUZ buz 0 110
+* GPIO18: HIGH (quiet), LOW for 2 ms (sound), repeating
+VIO io 0 PULSE(3.3 0 1m 1u 1u 2m 4m)
+.model QPNP PNP(BF=150 IS=1e-14 VAF=100)
+* Transient: plot I(RBUZ) and I(VIO).
+* Run 2: set V33 to 5.0 V. With GPIO18 HIGH at only 3.3 V the PNP stays on, so the buzzer never stops:
+* this is why the module runs from 3V3.
+.tran 10u 8m
+.end
