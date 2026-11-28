@@ -60,7 +60,7 @@ window.KALASAG_DRAWINGS = {
      "source": "documents/diagrams/kalasag-survivor-node-revC.drawio",
      "page": 2,
      "width": 1447,
-     "height": 855
+     "height": 881
     },
     {
      "title": "Parts and datasheets",
