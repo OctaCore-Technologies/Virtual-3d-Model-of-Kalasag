@@ -124,7 +124,22 @@ aside #info,aside .setup-tools{display:none!important}
 #app.measured-mode .m-row{border-left:4px solid;padding-left:8px}
 @media(max-width:760px){.m-dim,.m-net{font-size:10px}#m-legend{font-size:10px;gap:2px 8px}#inspection-nav .seg button{padding:5px 8px;font-size:12px}
 #app.measured-mode{grid-template-rows:66% 34%}#app.measured-mode aside #info{max-height:62%}#app.measured-mode #ctl{gap:4px 8px}#app.measured-mode #ctl .sl{display:none}#m-toggles{gap:4px 8px}}
-#fc[aria-pressed="true"]{background:var(--acc);border-color:var(--acc);color:#fff}#fc-hint{flex-basis:100%;text-align:center;font-size:11px;color:var(--mut)}
+#orbit[aria-pressed="true"]{background:var(--acc);border-color:var(--acc);color:#fff}#fc-hint{flex-basis:100%;text-align:center;font-size:11px;color:var(--mut)}
+#fc-hint .touch{display:none}@media (hover:none){#fc-hint .keys{display:none}#fc-hint .touch{display:inline}}
+#ar-wrap[hidden],#drawings[hidden]{display:none}.tag.compact{padding:2px}.tag.compact:not(.open)>.nm{display:none}#viewpoints{max-width:100%;overflow-x:auto;scrollbar-width:none}#viewpoints button{white-space:nowrap}#viewpoints::-webkit-scrollbar{display:none}
+#drawing-view .dv-docs{flex:none}#drawing-view .dv-docs button{padding:5px 10px;font-size:12px}#drawing-view .dv-docs button:disabled{opacity:.4;cursor:default}
+#drawing-view .dv-doc{flex:1;overflow:auto;padding:14px 18px;font-size:13px;background:var(--panel)}
+#drawing-view .dv-doc[hidden],#drawing-view .dv-stage[hidden],#drawing-view .dv-tools [hidden]{display:none}
+.sim{max-width:980px}.sim h3{margin:0 0 2px;font-size:15px}.sim .sub{margin:0 0 8px;color:var(--mut);font-size:12px}
+.sim .status{display:inline-block;margin-bottom:10px;font-size:11px;font-weight:700;border:1px solid;border-radius:10px;padding:2px 9px}.sim .todo{color:#b87811}.sim .pass{color:#219565}.sim .fail{color:#dd524a}
+.sim dl{display:grid;grid-template-columns:max-content 1fr;gap:5px 14px;margin:0 0 12px}.sim dt{color:var(--mut);font-size:12px}.sim dd{margin:0}
+.sim .imgs{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px;margin:0 0 12px}
+.sim figure{margin:0;border:1px solid var(--line);border-radius:8px;overflow:hidden}.sim figure img{display:block;width:100%;height:auto;background:#fff}
+.sim figcaption{padding:4px 8px;font-size:11px;color:var(--mut)}.sim .ph{display:flex;align-items:center;justify-content:center;min-height:120px;padding:12px;text-align:center;font-size:12px;color:var(--mut);background:repeating-linear-gradient(45deg,var(--bg) 0 8px,var(--panel) 8px 16px)}
+.sim pre{margin:6px 0 0;padding:8px;max-height:260px;overflow:auto;font-size:11px;background:var(--bg);border:1px solid var(--line);border-radius:6px}.sim a{color:var(--acc)}.sim .watch{border-left:3px solid #b87811;padding-left:8px}
+@media(max-width:760px){#drawing-view .dv-pages{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}#drawing-view .dv-pages button{flex:none}#drawing-view .dv-doc{padding:10px 12px}.sim dl{grid-template-columns:1fr}.sim dt{margin-top:4px}}
+/* Phones: the viewpoints, views and Drawings share one row that scrolls sideways, so the 3D area keeps its height. */
+@media(max-width:760px){#app{grid-template-rows:64% 36%}#fc-hint{display:none}#inspection-nav{flex-wrap:nowrap;overflow-x:auto;pointer-events:auto;scrollbar-width:none;-webkit-mask-image:linear-gradient(to right,#000 88%,transparent);mask-image:linear-gradient(to right,#000 88%,transparent);padding-right:24px}#inspection-nav::-webkit-scrollbar{display:none}#inspection-nav>*{flex:none}#viewpoints{overflow:visible}#nav-hint{flex-basis:auto}#light-legend{grid-template-columns:1fr 1fr;gap:2px 8px;font-size:9.5px}}
 </style>
 </head>
 <body>
@@ -137,7 +152,7 @@ aside #info,aside .setup-tools{display:none!important}
  <div id="stage">
   <canvas id="cv"></canvas>
   <div id="tags"></div>
-  <div class="ttl"><b id="node-title">KALASAG Survivor Distress Node</b><div id="node-subtitle">Wall-mounted installation · drag to inspect · scroll to zoom</div><div id="cap"><div id="light-legend" aria-label="Status light legend">
+  <div class="ttl"><b id="node-title">KALASAG Survivor Distress Node</b><div id="node-subtitle">Wall-mounted · 158 × 90 × 60 case · ESP32-S3 N16R8</div><div id="cap"><div id="light-legend" aria-label="Status light legend">
 <span><i class="blink" style="background:#ff2a2a;color:#ff2a2a"></i>Blinking red: waiting for relay</span>
 <span><i class="blink" style="background:#2a6bff;color:#2a6bff"></i>Blinking blue: relay acknowledged</span>
 <span><i style="background:#2a6bff"></i>Steady blue: console acknowledged</span>
@@ -145,10 +160,10 @@ aside #info,aside .setup-tools{display:none!important}
 <span><i style="background:#b62626"></i>Separate red LED: low battery</span>
 </div><span id="relay-status" hidden><span id="dot"></span><span id="capt"></span></span></div></div>
   <div id="inspection-nav">
-   <div class="seg" id="relay-focus" hidden aria-label="Relay camera focus"><button data-focus="box" class="on" aria-pressed="true">Enclosure</button><button data-focus="antenna" aria-pressed="false">Antenna</button><button data-focus="tower" aria-pressed="false">Full tower</button></div>
+   <div class="seg" id="viewpoints" role="group" aria-label="Viewpoints"></div>
    <label id="pan-control" hidden>Mast height <input id="mast-height" type="range" min="0" max="4.1" step="0.01" value="1.25" aria-label="Camera height in metres"><output id="height-output">0.7 m</output></label>
    <div class="seg" id="view-tabs" aria-label="View"><button data-view="hardware" class="on" aria-pressed="true">Hardware</button><button data-view="measured" aria-pressed="false" hidden>Measured</button><button data-view="dashboard" aria-pressed="false" hidden>Dashboard</button></div>
-   <span id="nav-hint" hidden>Drag: orbit · Shift / right-drag: height · Two fingers: pan / zoom</span>
+   <span id="nav-hint" hidden>Orbit · drag: turn · Shift / right-drag: up / down · wheel or pinch: zoom</span>
   </div>
   <section id="console-view" aria-label="BDRRMC console dashboard">
    <div class="console-grid">
@@ -166,9 +181,9 @@ aside #info,aside .setup-tools{display:none!important}
    <div class="seg" id="seg"><button data-m="asm" class="on">Assembled</button><button data-m="xray">X-ray</button><button data-m="exp">Exploded</button></div>
    <label class="sl">Separation <input id="sl" type="range" min="0" max="100" value="0"></label>
    <label class="chk">Labels <select id="lbm" aria-label="Part labels"><option value="hover">On hover</option><option value="parts">On parts</option><option value="side">Side, with lines</option><option value="off">Off</option></select></label>
-   <label class="chk"><input id="ar" type="checkbox">Auto-rotate</label>
-   <button class="ghost" id="lid">Open button cover</button><button class="ghost" id="guard">Lift TRAPPED guard</button><button class="ghost" id="rv">Reset view</button><button class="ghost" id="fc" aria-pressed="false" title="Fly anywhere: drag to look, W A S D or arrows to move">Free cam</button>
-   <span id="fc-hint" hidden>Drag: look · W A S D / arrows: move · Q / E: down / up · Shift: faster · Right-drag or two fingers: slide · Wheel or pinch: forward · Esc: back to orbit</span>
+   <label class="chk" id="ar-wrap" hidden><input id="ar" type="checkbox">Auto-rotate</label>
+   <button class="ghost" id="lid">Open button cover</button><button class="ghost" id="guard">Lift TRAPPED guard</button><button class="ghost" id="rv">Reset view</button><button class="ghost" id="orbit" aria-pressed="false" title="Orbit camera: drag turns around the viewpoint. Off: free cam">Orbit</button>
+   <span id="fc-hint"><span class="keys">Free cam · drag: look · W A S D / arrows: move · Q / E: down / up · Shift: faster · right-drag: slide · wheel: forward</span><span class="touch">Free cam · drag: look · two fingers: slide · pinch: forward</span></span>
   </div>
  </div>
  <aside><div id="info"></div><ul id="list"></ul><div class="setup-tools"><button class="ghost" id="save-setup">Save setup</button><label class="ghost">Load setup<input id="load-setup" type="file" accept=".json" hidden></label></div></aside>
@@ -210,7 +225,7 @@ const metal=()=>mat(0xc3c9d0,{metalness:.85,roughness:.3}),gold=()=>mat(0xd9b24a
 const root=new T.Group();scene.add(root);
 const parts=[],pick=[],movers=[],shellMats=[],labelMats=[];
 const edgeMat=new T.LineBasicMaterial({color:0x2aa6e0,transparent:true,opacity:0});
-function mov(o,ez,ey=0,ex=0){movers.push({o,ez,ey,ex})}
+function mov(o,v){movers.push({o,v})} // exploded offset at full separation (see explodeOffsets)
 function part(name,cat,spec,obj,anchor,parent=root){parent.add(obj);const p={id:parts.length+1,name,cat,spec,obj,anchor,shell:cat==='Outer shell'};
  obj.traverse(c=>{if(c.isMesh){c.userData.part=p;c.castShadow=!c.material.transparent;c.receiveShadow=true;pick.push(c)}});parts.push(p);return p}
 function shellMesh(m,g){shellMats.push(m.material);m.add(new T.LineSegments(new T.EdgesGeometry(m.geometry,30),edgeMat));g.add(m)}
@@ -247,13 +262,15 @@ function layoutFrame(key){const d=LAY.devices[key],[IL,IW,IH]=d.box.inside,all=[
   s:ref=>get(ref).dim.map(v=>v/10),z0:ref=>get(ref).pos[2]/10,z1:ref=>(get(ref).pos[2]+get(ref).dim[2])/10};
  // Wire end on a terminal; modules drawn with their pads lower than the data box set f.pad[ref].
  f.t=(ref,name)=>{const v=P(get(ref).terminals[name]);if(f.pad[ref]!==undefined)v[2]=f.pad[ref];return v};
+ // Exploded offsets in model units (y flips: the data's y runs down the top view). '@lid' is the lid.
+ f.ex=explodeOffsets(d);f.xo=ref=>{const o=ref==='@lid'?f.ex.lid:f.ex.of(ref);return new T.Vector3(o[0]/10,-o[1]/10,o[2]/10)};
  return f}
 const endOf=s=>{const i=s.indexOf('.');return [s.slice(0,i),s.slice(i+1)]};
 const NET_SIG=[0xe1ae32,0x5d8cca,0x5ba56b,0xa26dd4,0xe5c87c,0xd47b45,0x8dbfbe,0x8b73be,0x4c8dbe,0xc77fb0,0x7fae4f,0xd2ad42,0x6fb3d9];
 const netColor=(n,i)=>n.kind==='rf'?0x393127:n.kind==='power'?(/GND|−|-$/.test(n.id)?0x292d34:n.id==='5V'?0xe0782a:n.id==='12V'?0x9e1b1b:0xc3422c):NET_SIG[i%NET_SIG.length];
 // Register rows and datasheet links for a part (shown under its description).
 function regInfo(f,refs){const rows=[],ds=[];for(const r of refs){const p=typeof r==='string'?f.get(r):r;for(const row of p.register||[])if(!rows.some(x=>x.ref===row.ref&&x.item===row.item))rows.push(row);for(const u of p.datasheets||[])if(!ds.includes(u))ds.push(u)}return {rows,ds}}
-const withReg=(p,f,...refs)=>{p.reg=regInfo(f,refs);return p};
+const withReg=(p,f,...refs)=>{p.reg=regInfo(f,refs);p.refs=refs.filter(r=>typeof r==='string');p.frame=f;return p};
 const host=u=>{try{return new URL(u).hostname.replace(/^www\./,'')}catch{return u}};
 function regBlock(p){if(!p?.reg)return null;const w=document.createElement('div');w.className='source-info';
  for(const r of p.reg.rows){const q=document.createElement('p');q.textContent=`Register ${r.ref}: ${r.item} · ${r.size} (${r.sizeSource})`;w.append(q)}
@@ -278,15 +295,91 @@ function radioModule(f,ref,g){const [x,y]=f.c(ref),[w,h]=f.s(ref),zt=f.z1(ref),[
  g.add(box(w,h,.12,mat(0x28643d,{roughness:.6}),x,y,zt-.06));
  const sx=x+(ax<x?.12:-.12),sy=y+(ay>y?-.1:.1);g.add(box(w*.72,h*.6,.22,metal(),sx,sy,zt+.11),small('SX1262',1.1,.26,sx,sy+.18,zt+.225,'#36434c'),small('915–918 MHz',1.2,.16,sx,sy-.18,zt+.225,'#52616a'));
  g.add(cylZ(.1,.07,gold(),ax,ay,zt+.035),ring(.13,.022,metal(),ax,ay,zt+.07));pinMarks(g,f,ref,zt+.002,{skip:['ANT']})}
-function devkitModule(f,ref,g){const [x,y]=f.c(ref),[w,h]=f.s(ref),z0=f.z0(ref),zt=f.z1(ref)-.35,[ux]=f.P(f.get(ref).terminals.USB),us=Math.sign(ux-x);f.pad[ref]=zt;
- g.add(box(w,h*.92,.14,mat(0x1d2b33,{roughness:.6}),x,y,zt-.07));
- const mx=x-us*(w/2-1.05);g.add(box(1.8,1.6,.3,metal(),mx+us*.25,y,zt+.15),box(.6,1.75,.06,mat(0x15303c),mx-us*.75,y,zt+.03),small('ESP32-WROOM-32',1.5,.2,mx+us*.25,y,zt+.305,'#3c4650'));
- g.add(box(.6,.75,.28,metal(),x+us*(w/2-.3),y,zt+.14),box(.08,.5,.1,blk(),x+us*(w/2-.02),y,zt+.16));          // micro-USB
- for(const dy of [-.45,.45])g.add(box(.3,.3,.12,metal(),x+us*(w/2-1),y+dy,zt+.06),cylZ(.08,.05,blk(),x+us*(w/2-1),y+dy,zt+.14)); // EN / BOOT
- ic(g,x+us*(w/2-1.8),y,zt+.065,.5,.5,8);const [lx,ly]=f.P(f.get(ref).terminals.LED);g.add(box(.12,.08,.06,mat(0xff5252,{emissive:0x401010}),lx,ly,zt+.03));
- const rows=[...new Set(termList(f,ref).filter(([n])=>!['USB','LED'].includes(n)).map(([,p])=>p[1].toFixed(2)))].map(Number);
- for(const ry of rows){const xs=termList(f,ref).filter(([n,p])=>!['USB','LED'].includes(n)&&Math.abs(p[1]-ry)<.05).map(([,p])=>p[0]),a=Math.min(...xs),b=Math.max(...xs);g.add(box(b-a+.25,.25,zt-.14-z0,blk(),(a+b)/2,ry,(zt-.14+z0)/2))}
+// ESP32-S3 N16R8 DevKit, 40 pins in two rows of 20. Stand-in until the bought board is known: Espressif's
+// ESP32-S3-DevKitC-1 v1.1 (≈ 64 × 26, ⚠️). Sized and pinned from the data box: the long side runs along x (relay, console)
+// or y (the node's upright board). The two USB-C ports sit at the data's USB end, the WROOM-1 module with its PCB antenna at
+// the other end, and the pin headers drop from both rows to the perfboard.
+function s3Module(f,ref,g){const p=f.get(ref),[x,y]=f.c(ref),[w,h]=f.s(ref),z0=f.z0(ref),zt=f.z1(ref)-.35,ax=w>=h,L=ax?w:h,B=ax?h:w,[ux,uy]=f.P(p.terminals.USB),us=Math.sign(ax?ux-x:uy-y)||-1;f.pad[ref]=zt;
+ const at=(a,b)=>ax?[x+a,y+b]:[x+b,y+a],bx=(a,b,la,lb,d,m,z)=>{const [px,py]=at(a,b);return ax?box(la,lb,d,m,px,py,z):box(lb,la,d,m,px,py,z)};
+ g.add(bx(0,0,L,B*.98,.16,mat(0x1b1f24,{roughness:.6}),zt-.08));
+ const m=-us*(L/2-1.25);g.add(bx(m,0,2.55,1.8,.08,mat(0x1d3a2e,{roughness:.6}),zt+.04),bx(m+us*.33,0,1.85,1.6,.26,metal(),zt+.21));      // WROOM-1 module
+ for(let i=0;i<4;i++)g.add(bx(m-us*(.95-i*.12),0,.05,1.3,.012,gold(),zt+.086));                                                          // PCB antenna
+ {const [lx,ly]=at(m+us*.33,0);g.add(small('ESP32-S3',1.3,.22,lx,ly+.14,zt+.345,'#3c4650'),small('N16R8',1.1,.18,lx,ly-.16,zt+.345,'#52616a'))}
+ for(const b of [-.55,.55])g.add(bx(us*(L/2-.3),b,.73,.9,.32,metal(),zt+.16),bx(us*(L/2+.04),b,.02,.62,.12,blk(),zt+.17));               // two USB-C
+ for(const b of [-.72,.72]){const [px,py]=at(us*(L/2-1.15),b);g.add(box(.35,.3,.12,metal(),px,py,zt+.06),cylZ(.08,.05,blk(),px,py,zt+.14))} // BOOT / RST
+ {const [ix,iy]=at(us*(L/2-2.5),0);ic(g,ix,iy,zt+.065,.5,.5,8)}
+ {const [lx,ly]=f.P(p.terminals.LED);g.add(box(.3,.3,.1,mat(0xf2f2ee,{emissive:0x1a1a1a}),lx,ly,zt+.05))}                                  // RGB LED
+ const pins=termList(f,ref).filter(([n])=>!['USB','LED'].includes(n)),acr=q=>ax?q[1]:q[0],alg=q=>ax?q[0]:q[1];
+ for(const rw of [...new Set(pins.map(([,q])=>acr(q).toFixed(2)))].map(Number)){const a=pins.filter(([,q])=>Math.abs(acr(q)-rw)<.05).map(([,q])=>alg(q)),lo=Math.min(...a),hi=Math.max(...a),d=zt-.16-z0;
+  g.add(ax?box(hi-lo+.25,.25,d,blk(),(lo+hi)/2,rw,z0+d/2):box(.25,hi-lo+.25,d,blk(),rw,(lo+hi)/2,z0+d/2))}
  pinMarks(g,f,ref,zt+.002,{skip:['USB','LED']})}
+/* Exploded layout, shared with the Measured view (measured.js). Parts are grouped into height layers (floor, under the
+   board, board, modules); each layer moves toward the lid by its own step, and inside a layer the parts are packed side
+   by side in rows with gaps, from their bounding boxes, so none hides another. Standoffs go with the board and the three
+   cell holders stay together. Wall parts move out through their wall, outside parts follow the wall part they plug into,
+   and the lid, with what hangs from it, moves well clear to the right. Offsets are in mm in the box frame of the layout
+   data: x left to right, y down the top view, z up from the floor. */
+const XLAYER={floor:0,under:1,board:2,onboard:3},XSTEP=[.5,1.05,1.7,2.45],XGAP=12,XWALL=30;
+function explodeOffsets(d){const IH=d.box.inside[2],out=new Map(),units=new Map(),board=d.parts.find(p=>p.kind==='board')?.ref;
+ const unitOf=p=>p.look==='standoff'&&board?board:p.ref.replace(/-[A-Z]$/,'');
+ for(const p of d.parts){if(!(p.kind in XLAYER))continue;const k=unitOf(p);if(!units.has(k))units.set(k,{refs:[],layer:0,x0:1e9,x1:-1e9,y0:1e9,y1:-1e9});const u=units.get(k);
+  u.refs.push(p.ref);u.layer=Math.max(u.layer,XLAYER[p.kind]);u.x0=Math.min(u.x0,p.pos[0]);u.x1=Math.max(u.x1,p.pos[0]+p.dim[0]);u.y0=Math.min(u.y0,p.pos[1]);u.y1=Math.max(u.y1,p.pos[1]+p.dim[1])}
+ for(let L=0;L<XSTEP.length;L++){const us=[...units.values()].filter(u=>u.layer===L),rows=[];if(!us.length)continue;
+  const cx=(Math.min(...us.map(u=>u.x0))+Math.max(...us.map(u=>u.x1)))/2,cy=(Math.min(...us.map(u=>u.y0))+Math.max(...us.map(u=>u.y1)))/2;
+  // Rows: a part joins the row above when its centre lies within that row's height.
+  for(const u of us.sort((a,b)=>a.y0+a.y1-b.y0-b.y1)){const yc=(u.y0+u.y1)/2,row=rows[rows.length-1];if(row&&yc>=row.y0&&yc<=row.y1){row.us.push(u);row.y0=Math.min(row.y0,u.y0);row.y1=Math.max(row.y1,u.y1)}else rows.push({us:[u],y0:u.y0,y1:u.y1})}
+  for(const r of rows){r.us.sort((a,b)=>a.x0+a.x1-b.x0-b.x1);r.w=r.us.reduce((s,u)=>s+u.x1-u.x0,0)+XGAP*(r.us.length-1);r.h=Math.max(...r.us.map(u=>u.y1-u.y0))}
+  let y=cy-(rows.reduce((s,r)=>s+r.h,0)+XGAP*(rows.length-1))/2;
+  for(const r of rows){let x=cx-r.w/2;for(const u of r.us){const w=u.x1-u.x0,o=[x+w/2-(u.x0+u.x1)/2,y+r.h/2-(u.y0+u.y1)/2,XSTEP[L]*IH];u.offset=o;for(const ref of u.refs)out.set(ref,o);x+=w+XGAP}y+=r.h+XGAP}}
+ const lid=[d.box.outside[0]+XWALL+20,0,XSTEP[XSTEP.length-1]*IH],WALL={top:[0,-XWALL,0],bottom:[0,XWALL,0],left:[-XWALL,0,0],right:[XWALL,0,0]};
+ for(const p of d.parts){if(p.kind==='lid')out.set(p.ref,lid);else if(p.kind==='wall'||p.kind==='cutout')out.set(p.ref,WALL[p.wallSide]||[0,0,0])}
+ for(const p of d.external||[]){const l=d.nets.flatMap(n=>n.links).find(l=>l[0].startsWith(p.ref+'.')||l[1].startsWith(p.ref+'.')),to=l&&[l[0],l[1]].map(s=>s.slice(0,s.indexOf('.'))).find(r=>r!==p.ref&&out.has(r));out.set(p.ref,to?out.get(to):[0,0,0])}
+ return {of:ref=>out.get(ref)||[0,0,0],lid,units}}
+/* Wiring without overlaps, shared with the Measured view. Wires run like a laced harness: up from each pin toward the lid,
+   straight runs along the board (x then y, or y then x, with a short jog off the pin line when needed) with rounded bends,
+   and down onto the other pin. They are placed one at a time, shortest first; each takes the lowest height and the shape
+   at which it keeps clear of every wire already placed (both thicknesses plus a 0.2 mm gap) and never runs over another
+   wire's pin, so no two wires touch, except where branches of one net leave the same pin. routeStats counts any wire that
+   found no clear route (it stays 0 for all three devices).
+   Wires with both ends under the board stay under it when there is room (ceil). ws: [{a, b, net, ceil}] in the harness
+   frame; up: unit vector toward the lid; r: wire radius. Units of 10 mm. */
+class WirePath extends T.Curve{constructor(p){super();this.p=p}
+ getPoint(t,o=new T.Vector3()){const n=this.p.length-1,f=clamp(t,0,1)*n,i=Math.min(Math.floor(f),n-1);return o.copy(this.p[i]).lerp(this.p[i+1],f-i)}
+ getPointAt(u,o){return this.getPoint(u,o)}getTangentAt(u,o){return this.getTangent(u,o)}}
+const Z_UP=new T.Vector3(0,0,1);let wireLane=0,wireExt=false;
+// Rounded bends on a corner path (a small radius, so a bend stays inside the gap kept around each wire).
+function filleted(pts,rb=.05){const out=[pts[0]];
+ for(let i=1;i<pts.length-1;i++){const p=pts[i],da=pts[i-1].clone().sub(p),db=pts[i+1].clone().sub(p),r=Math.min(rb,da.length()/2,db.length()/2),p1=p.clone().addScaledVector(da.normalize(),r),p2=p.clone().addScaledVector(db.normalize(),r);
+  for(let k=0;k<=6;k++){const t=k/6;out.push(p1.clone().multiplyScalar((1-t)*(1-t)).addScaledVector(p,2*t*(1-t)).addScaledVector(p2,t*t))}}
+ out.push(pts[pts.length-1]);return new WirePath(out.filter((p,i,s)=>!i||p.distanceTo(s[i-1])>1e-5))}
+// Jogs (sideways steps off the pin line into the channel between pin rows), smallest first.
+const JOGS=[];for(const x of [0,.14,-.14,.28,-.28,.45,-.45])for(const y of [0,.14,-.14,.28,-.28,.45,-.45])JOGS.push([x,y]);JOGS.sort((p,q)=>Math.abs(p[0])+Math.abs(p[1])-Math.abs(q[0])-Math.abs(q[1]));
+function routeHarness(ws,up,r){const e1=new T.Vector3(1,0,0).addScaledVector(up,-up.x).normalize(),e2=new T.Vector3().crossVectors(up,e1),half=w=>(w.r??r)+.01,cmax=Math.max(...ws.map(half),r+.01),dh=2*cmax+.004,placed=[],out=[];let fallbacks=0;
+ const loc=v=>[v.dot(e1),v.dot(e2),v.dot(up)],world=q=>e1.clone().multiplyScalar(q[0]).addScaledVector(e2,q[1]).addScaledVector(up,q[2]),same=(E,F)=>Math.abs(E[0]-F[0])+Math.abs(E[1]-F[1])+Math.abs(E[2]-F[2])<1e-3;
+ // Each straight piece as a box grown by c (the wire's radius plus half the gap); two wires are clear when no boxes meet.
+ const boxes=(pts,c)=>{const bx=[];for(let i=1;i<pts.length;i++){const p=pts[i-1],q=pts[i];if(same(p,q))continue;bx.push([Math.min(p[0],q[0])-c,Math.max(p[0],q[0])+c,Math.min(p[1],q[1])-c,Math.max(p[1],q[1])+c,Math.min(p[2],q[2])-c,Math.max(p[2],q[2])+c])}return bx};
+ const order=ws.map((w,i)=>{const A=loc(w.a),B=loc(w.b);return {w,i,A,B,c:half(w),len:Math.abs(A[0]-B[0])+Math.abs(A[1]-B[1])+Math.abs(A[2]-B[2])}}).sort((p,q)=>p.len-q.len),pins=order.flatMap(o=>[[...o.A,o.c],[...o.B,o.c]]);
+ for(const {w,i,A,B,c} of order){const hi=Math.max(A[2],B[2]),ceil=w.ceil??Infinity,under=Number.isFinite(ceil)&&hi<ceil,lo=hi+2*cmax,levels=[];
+  // Only what lies near this wire: other pins (each wire rises from its pin, so no run may pass over one below it) and placed wires.
+  const m=.45+2*cmax,x0=Math.min(A[0],B[0])-m,x1=Math.max(A[0],B[0])+m,y0=Math.min(A[1],B[1])-m,y1=Math.max(A[1],B[1])+m;
+  const pinsR=pins.filter(q=>!same(q,A)&&!same(q,B)&&q[0]>x0&&q[0]<x1&&q[1]>y0&&q[1]<y1).map(q=>[q[0]-q[3],q[0]+q[3],q[1]-q[3],q[1]+q[3],q[2]-q[3]]),boxesR=[];
+  for(const p of placed)for(const b of p.bx)if(b[0]<x1&&b[1]>x0&&b[2]<y1&&b[3]>y0)boxesR.push([b,p]);
+  // Allowed contact: branches of one net, inside the column above the pin they share.
+  const shared=(p,s,b)=>p.net===w.net&&[A,B].some(E=>p.pins.some(F=>same(E,F))&&Math.max(s[0],b[0])>=E[0]-c*1.01&&Math.min(s[1],b[1])<=E[0]+c*1.01&&Math.max(s[2],b[2])>=E[1]-c*1.01&&Math.min(s[3],b[3])<=E[1]+c*1.01);
+  const clear=pts=>{const bx=boxes(pts,c);for(const s of bx){if(s[5]-s[4]<=2*c+1e-9)for(const q of pinsR)if(s[0]<q[1]&&q[0]<s[1]&&s[2]<q[3]&&q[2]<s[3]&&s[5]>q[4])return null;
+    for(const [b,p] of boxesR)if(s[0]<b[1]&&b[0]<s[1]&&s[2]<b[3]&&b[2]<s[3]&&s[4]<b[5]&&b[4]<s[5]&&!shared(p,s,b))return null}return bx};
+  if(under)for(let L=lo;L<=ceil-c;L+=dh)levels.push(L);
+  for(let k=0,L0=under?Math.max(lo,ceil+.3):lo;k<80;k++)levels.push(L0+k*dh);
+  let best=null,bx=null;
+  search:for(const L of levels)for(const [dx,dy] of JOGS)for(const pts of [
+    [A,[A[0],A[1],L],[A[0],A[1]+dy,L],[B[0]+dx,A[1]+dy,L],[B[0]+dx,B[1],L],[B[0],B[1],L],B],   // along x, then y
+    [A,[A[0],A[1],L],[A[0]+dx,A[1],L],[A[0]+dx,B[1]+dy,L],[B[0],B[1]+dy,L],[B[0],B[1],L],B]]){ // along y, then x
+    const b=clear(pts);if(b){best=pts;bx=b;break search}}
+  if(!best){fallbacks++;best=[A,[A[0],A[1],lo],[B[0],A[1],lo],[B[0],B[1],lo],B];bx=boxes(best,c)}
+  placed.push({net:w.net,pins:[A,B],bx});out[i]=filleted(best.map(world).filter((p,k,s)=>!k||p.distanceTo(s[k-1])>1e-6))}
+ routeStats.fallbacks+=fallbacks;routeStats.calls++;return out}
+const routeStats={fallbacks:0,calls:0}; // wires that found no clear route (should stay 0)
+const wireTube=(w,r,sides=8)=>new T.TubeGeometry(w,Math.max(1,w.p.length-1),r,sides);
 function boardPillars(g,x,y,w,h,z0,z1,r=.08){for(const a of [-1,1])for(const b of [-1,1])g.add(cylZ(r,z1-z0,metal(),x+a*(w/2-.15),y+b*(h/2-.15),(z0+z1)/2))}
 
 /* Survivor node: 158 × 90 × 60 IP65 case on a wall, landscape, lid toward the viewer (KALASAG_LAYOUT.devices.node). */
@@ -295,8 +388,7 @@ const antTop=N.c('ANT')[1]+N.s('ANT')[1]/2,floorY=N.c('ADAPTER')[1]-N.s('ADAPTER
 // Vertical wall and fixed anchor plate. Rear housing stays attached in exploded view.
 const wall=box(46,wallH,.5,mat(0xc8c9c5,{roughness:1}),0,floorY+wallH/2,backZ-plateT-.29);wall.receiveShadow=true;scene.add(wall);
 const floor=box(50,.25,35,mat(0xb9bbb8,{roughness:1}),0,floorY,8);floor.receiveShadow=true;scene.add(floor);
-const NOFF={PCB1:[4.2,0,0],U1:[5.8,1.2,-.6],U2:[5.8,1.2,-2],U5:[5.8,1.2,1.4],U4:[5.8,-.8,-1.6],U3:[5.8,-.2,1],'R/C':[5.8,-1.5,.3],C:[5.8,-1.5,1.6],CELLS:[2.4,0,-1.2],TP5000:[1.4,.6,2.6],BMS:[1.4,-.2,2.8],F1:[1.4,-1.1,2.8],J2:[0,1.4,0],ANT:[0,1.4,0],J1:[0,-1.4,0],SW4:[0,-1.4,0],ADAPTER:[1,-1.4,0]};
-function nodePart(ref,name,cat,spec,build,refs=[ref],parent=root){const g=new T.Group();build(g);mov(g,...(NOFF[ref]||[0,0,0]));const [x,y]=N.c(ref);return withReg(part(name,cat,spec,g,[x,y,N.z1(ref)+.2],parent),N,...refs)}
+function nodePart(ref,name,cat,spec,build,refs=[ref],parent=root){const g=new T.Group();build(g);mov(g,N.xo(ref));const [x,y]=N.c(ref);return withReg(part(name,cat,spec,g,[x,y,N.z1(ref)+.2],parent),N,...refs)}
 
 const mounting=new T.Group(),pw=NL-2,pht=NW+2.4;
 mounting.add(ext(rr(pw,pht,.3),plateT,backZ-plateT-.04,metal()));
@@ -309,7 +401,7 @@ base.add(ext(ringS(NL-.1,NW-.1,.6,N.IL+.12,N.IW+.12,.32),.06,lidZ-.06,blk()));
 for(const x of [-1,1])for(const y of [-1,1])base.add(cylZ(.22,lidZ,mat(0x4b565f),x*(NL/2-.42),y*(NW/2-.42),lidZ/2),cylZ(.09,.06,metal(),x*(NL/2-.42),y*(NW/2-.42),lidZ));
 withReg(part('Fixed rear enclosure & gasket','Outer shell',`Flame-retardant IP65 case, ${N.d.box.outside.join(' × ')} mm outside, ${N.d.box.inside.join(' × ')} inside with walls ≈ ${N.d.box.wall} mm (📏 measure the real case before buying). The tray, its gasket and screw bosses stay on the wall when the lid comes off.`,base,[-NL/2+.2,0,lidZ/2]),N,N.d.box);
 
-const cover=new T.Group();root.add(cover);mov(cover,7,9.8);
+const cover=new T.Group();root.add(cover);mov(cover,N.xo('@lid'));
 const btnC=['SW1','SW2','SW3'].map(r=>N.c(r)),btnR=N.s('SW1')[0]/2,colX=btnC[0][0],colY=(btnC[0][1]+btnC[2][1])/2,colW=btnR*2+.2,colH=btnC[0][1]-btnC[2][1]+btnR*2+.2;
 const cg=new T.Group(),frontShape=rr(NL,NW,.65);
 for(const [x,y] of btnC){const h=new T.Path();h.absarc(x,y,btnR*.8,0,Math.PI*2,true);frontShape.holes.push(h)}
@@ -329,7 +421,7 @@ function btn(ref,col){const g=new T.Group(),[x,y]=N.c(ref),z0=N.z0(ref),r=btnR;
  g.add(cylZ(r*.92,.15,metal(),x,y,faceZ+.075),ring(r*.8,.055,blk(),x,y,faceZ+.17),cylZ(r*.68,.16,mat(col,{roughness:.28}),x,y,faceZ+.2));
  g.add(cylZ(r,.12,metal(),x,y,lidZ-.06,6),cylZ(r*.75,lidZ-.12-z0-.5,metal(),x,y,(lidZ-.12+z0+.5)/2),box(r*1.3,r*1.3,.5,blk(),x,y,z0+.25));
  for(const t of ['1','2']){const [px,py,pz]=N.t(ref,t);g.add(box(.08,.24,.3,gold(),px,py,pz+.05))}return g}
-for(const [ref,label,col,gpio,extra] of [['SW1','SAFE',0x219c52,'GPIO0','Hold five seconds to report SAFE.'],['SW2','NEED HELP',0xe3b721,'GPIO1','Hold five seconds to report NEED HELP.'],['SW3','TRAPPED',0xc92826,'GPIO2','Sits under its own lift-up guard; hold five seconds to report TRAPPED.']]){const [x,y]=N.c(ref);
+for(const [ref,label,col,gpio,extra] of [['SW1','SAFE',0x219c52,'GPIO4','Hold five seconds to report SAFE.'],['SW2','NEED HELP',0xe3b721,'GPIO5','Hold five seconds to report NEED HELP.'],['SW3','TRAPPED',0xc92826,'GPIO6','Sits under its own lift-up guard; hold five seconds to report TRAPPED.']]){const [x,y]=N.c(ref);
  withReg(part(label+' sealed pushbutton','Front panel',`${ref}, 19 mm IP67 metal push button (${label}) to ${gpio}, active-low with the other side to GND. ${extra} Depth behind the panel ≈ 33 mm, 📏 measure before buying the case.`,btn(ref,col),[x,y,faceZ+.4],cover),N,ref)}
 
 const [tX,tY]=btnC[2],trapPivot=new T.Group();trapPivot.position.set(tX,tY+btnR+.05,faceZ+.36);cover.add(trapPivot);
@@ -356,41 +448,29 @@ function led(ref,col,emi){const g=new T.Group(),m=mat(col,{emissive:col,emissive
  g.add(cylZ(r+.07,.08,metal(),x,y,faceZ+.04),d,cylZ(r*.9,faceZ-z0,blk(),x,y,(faceZ+z0)/2));
  for(const t of Object.keys(N.get(ref).terminals)){const [px,py]=N.t(ref,t);g.add(box(.025,.025,.5,metal(),px,py,z0-.25))}return{g,m}}
 const rgb=led('D1',0xff2a2a,1),low=led('D2',0x8b1616,.05);
-withReg(part('RGB status indicator','Front panel','D1, 5 mm common-anode RGB LED on 3V3; the PCF8574 sinks red (P0), green (P1) and blue (P2) through R6–R8. Blinking red while waiting for the relay, blinking blue after the relay acknowledges, steady blue after the console acknowledges, green when help is on the way. The model LED stays unlit.',rgb.g,[N.c('D1')[0],N.c('D1')[1],faceZ+.2],cover),N,'D1');
-withReg(part('Low-battery indicator','Front panel','D2, red low-battery LED on 3V3, switched by PCF8574 P3 through R9. The model shows an unlit lens, not a battery measurement.',low.g,[N.c('D2')[0],N.c('D2')[1],faceZ+.2],cover),N,'D2');
+withReg(part('RGB status indicator','Front panel','D1, 5 mm common-anode RGB LED on 3V3; GPIO39 (red), GPIO40 (green) and GPIO41 (blue) sink its cathodes through R6–R8 (LOW = on). Blinking red while waiting for the relay, blinking blue after the relay acknowledges, steady blue after the console acknowledges, green when help is on the way. The model LED stays unlit.',rgb.g,[N.c('D1')[0],N.c('D1')[1],faceZ+.2],cover),N,'D1');
+withReg(part('Low-battery indicator','Front panel','D2, red low-battery LED on 3V3, sunk by GPIO42 through R9 (LOW = on). The model shows an unlit lens, not a battery measurement.',low.g,[N.c('D2')[0],N.c('D2')[1],faceZ+.2],cover),N,'D2');
 
 // Perfboard on four standoffs; the modules sit on it at their layout positions.
 let g=new T.Group();{const [x,y]=N.c('PCB1'),[w,h,t]=N.s('PCB1'),z0=N.z0('PCB1');g.add(box(w,h,t,perfMat(w,h),x,y,z0+t/2));
  for(const r of ['H1','H2','H3','H4']){const [hx,hy]=N.c(r),[hw,,ht]=N.s(r);g.add(cylZ(hw*.3,ht,mat(0xc8b48a,{metalness:.6,roughness:.35}),hx,hy,ht/2,6),cylZ(hw*.45,.1,metal(),hx,hy,z0+t+.05,6))}
- mov(g,...NOFF.PCB1);withReg(part('Perfboard and standoffs','Assembly',`PCB1, ${N.get('PCB1').sizeText} perfboard (est.) on four M3 standoffs ≈ ${N.get('H1').dim[2]} mm tall (📏), so the three cells fit underneath. Keep the standoffs rigid: the ADXL345 senses the wall through them.`,g,[x-w/2+.3,y+h/2-.3,z0+t]),N,'PCB1','H1')}
+ mov(g,N.xo('PCB1'));withReg(part('Perfboard and standoffs','Assembly',`PCB1, ${N.get('PCB1').sizeText} perfboard (est.) on four M3 standoffs ≈ ${N.get('H1').dim[2]} mm tall (📏), so the three cells fit underneath. Keep the standoffs rigid: the ADXL345 senses the wall through them.`,g,[x-w/2+.3,y+h/2-.3,z0+t]),N,'PCB1','H1')}
 
-nodePart('U1','ESP32-C3 SuperMini','Electronics','U1, ESP32-C3 SuperMini (22.5 × 18, ✅ datasheet). Rev B pins: buttons GPIO0–2, ADXL345 INT1 GPIO3, battery sense VBAT/2 GPIO4, radio SPI MISO GPIO5 / SCK GPIO6 / NSS GPIO7 / MOSI GPIO21, I²C SDA GPIO8 / SCL GPIO9 (PCF8574, ADXL345, DS3231), radio BUSY GPIO10 and DIO1 GPIO20. Powered from VBAT on its 3V3 pin.',g=>{
- const [x,y]=N.c('U1'),[w,h]=N.s('U1'),zt=N.z1('U1'),us=Math.sign(N.P(N.get('U1').terminals['5V'])[0]-x);N.pad.U1=zt;
- g.add(box(w,h,.12,mat(0x17242a,{roughness:.6}),x,y,zt-.06));ic(g,x-us*.1,y,zt+.065,.5,.5,16);g.add(small('ESP32-C3',.6,.12,x-us*.1,y,zt+.135,'#b0b7bf'));
- g.add(box(.75,.9,.25,metal(),x+us*(w/2-.3),y,zt+.13),box(.1,.62,.1,blk(),x+us*(w/2-.02),y,zt+.15),box(.3,.5,.12,mat(0xc44a35),x-us*(w/2-.3),y,zt+.06));
- for(const dy of [-.38,.38])g.add(box(.22,.25,.1,metal(),x+us*.55,y+dy,zt+.05));pinMarks(g,N,'U1',zt+.002);
- for(const [,[px,py]] of termList(N,'U1'))g.add(box(.18,.18,zt-.12-N.z0('U1'),blk(),px,py,(zt-.12+N.z0('U1'))/2));
-});
-nodePart('U2','SX1262 LoRa radio','Electronics','U2, SX1262 LoRa module on a carrier board, 915–918 MHz (candidate Ebyte E22-900M22S; the module is still to be chosen, ⚠️). SPI to U1 (NSS GPIO7, SCK GPIO6, MISO GPIO5, MOSI GPIO21), BUSY GPIO10, DIO1 GPIO20; NRST and RXEN come from PCF8574 P4 and P5; TXEN is tied to DIO2 at the module. RF leaves through an IPEX pigtail to the SMA bulkhead J2 beside it.',g=>radioModule(N,'U2',g));
-nodePart('U5','PCF8574 I/O expander','Electronics','U5, PCF8574 8-bit I²C I/O expander (DIP-16, ✅ datasheet) on SDA GPIO8 / SCL GPIO9. P0–P2 drive the RGB LED through R6–R8, P3 the low-battery LED through R9, P4 the radio NRST and P5 its RXEN.',g=>{
- const [x,y]=N.c('U5'),[w]=N.s('U5'),zt=N.z1('U5'),z0=N.z0('U5'),ys=termList(N,'U5').map(([,p])=>p[1]),bw=Math.max(...ys)-Math.min(...ys)-.12;N.pad.U5=zt-.12;
- g.add(box(w*.96,bw,zt-z0-.12,blk(),x,y,(zt+z0+.12)/2),cylZ(.05,.01,mat(0x77818a),x-w*.42,y,zt+.005),small('PCF8574',1.1,.2,x+.1,y,zt+.006,'#c9ced3'));
- for(const [,[px,py]] of termList(N,'U5')){const s=Math.sign(py-y);g.add(box(.06,.14,.04,metal(),px,py-s*.03,zt-.12),box(.05,.04,zt-z0-.12,metal(),px,py,(zt+z0-.12)/2))}
- pinMarks(g,N,'U5',zt-.1,{ring:false,label:false});
-});
+nodePart('U1','ESP32-S3 N16R8 DevKit','Electronics','U1, ESP32-S3 N16R8 DevKit, 40 pins in two rows of 20 (stand-in: Espressif ESP32-S3-DevKitC-1 v1.1, ≈ 64 × 26, ⚠️ until the bought board’s listing; check every pin label). It stands upright on the perfboard, USB end toward the bottom wall. Rev C pins: buttons GPIO4 / GPIO5 / GPIO6, ADXL345 INT1 GPIO7, battery sense VBAT/2 GPIO1; radio SPI NSS GPIO10 / MOSI GPIO11 / SCK GPIO12 / MISO GPIO13, BUSY GPIO14, DIO1 GPIO15, NRST GPIO16, RXEN GPIO17; I²C SDA GPIO8 / SCL GPIO9 (ADXL345, DS3231); LEDs sunk by GPIO39 / GPIO40 / GPIO41 (RGB) and GPIO42 (low battery). No I/O expander. Powered from VBAT on its 3V3 pin.',g=>s3Module(N,'U1',g));
+nodePart('U2','SX1262 LoRa radio','Electronics','U2, SX1262 LoRa module on a carrier board, 915–918 MHz (candidate Ebyte E22-900M22S; the module is still to be chosen, ⚠️). SPI to U1 (NSS GPIO10, MOSI GPIO11, SCK GPIO12, MISO GPIO13), BUSY GPIO14, DIO1 GPIO15; NRST GPIO16 and RXEN GPIO17 come straight from U1; TXEN is tied to DIO2 at the module. RF leaves through an IPEX pigtail to the SMA bulkhead J2 beside it.',g=>radioModule(N,'U2',g));
 const u4=N.c('U4'),u4s=N.s('U4');N.pad.U4=N.z1('U4');
-const nodeRtc=rtcBoard(u4s[0],u4s[1],u4[0],u4[1],N.z1('U4')-.3,termList(N,'U4'));mov(nodeRtc,...NOFF.U4);
+const nodeRtc=rtcBoard(u4s[0],u4s[1],u4[0],u4[1],N.z1('U4')-.3,termList(N,'U4'));mov(nodeRtc,N.xo('U4'));
 const nodeRtcPart=withReg(part('DS3231 RTC module','Electronics','U4, DS3231 RTC with AT24C32 EEPROM and backup-cell holder (≈ 38 × 22, ⚠️ listing) on the shared I²C bus: SDA GPIO8, SCL GPIO9, powered from 3V3.',nodeRtc,[u4[0],u4[1],N.z1('U4')+.2]),N,'U4');
-nodePart('U3','ADXL345 GY-291 accelerometer','Electronics','U3, ADXL345 on a GY-291 board (27 × 17, ⚠️ listing): I²C SDA GPIO8 / SCL GPIO9, INT1 to GPIO3 for shake detection. It senses the wall through the perfboard and standoffs; confirm on the shake test.',g=>{
+nodePart('U3','ADXL345 GY-291 accelerometer','Electronics','U3, ADXL345 on a GY-291 board (27 × 17, ⚠️ listing): I²C SDA GPIO8 / SCL GPIO9, INT1 to GPIO7 for shake detection. It senses the wall through the perfboard and standoffs; confirm on the shake test.',g=>{
  const [x,y]=N.c('U3'),[w,h]=N.s('U3'),zt=N.z1('U3');N.pad.U3=zt;g.add(box(w,h,.12,mat(0x1d57ac,{roughness:.6}),x,y,zt-.06));ic(g,x,y-.15,zt+.065,.45,.45,16);
  g.add(small('ADXL345 · GY-291',1.6,.18,x,y-.62,zt+.004,'#eff4ed'));for(let i=0;i<3;i++)smd(g,x+.55+i*.25,y-.15,zt+.035,.14,.08);pinMarks(g,N,'U3',zt+.002);
 });
 {const [x,y]=N.c('R/C'),[w,h]=N.s('R/C'),z0=N.z0('R/C'),pitch=.254,res=new T.Group(),caps=new T.Group(),x0=x-w/2;N.pad['R/C']=z0+.01;
  for(let i=0;i<10;i++){const px=x0+pitch*(i+.5);res.add(cylZ(.09,.42,mat(0xc8b891),px,y,z0+.26),box(.02,.02,.45,metal(),px+.06,y,z0+.22),box(.07,.02,.02,metal(),px+.03,y,z0+.46));for(const dz of [-.1,0,.1])res.add(cylZ(.095,.035,mat(dz>0?0x80522c:0x3f4855),px,y,z0+.26+dz))}
- pinMarks(res,N,'R/C',z0+.01);mov(res,...NOFF['R/C']);
- withReg(part('1/4 W 1% resistors','Passive components','R1–R10 in the R/C zone (≈ 34 × 9, est.): R1/R2 battery divider to GPIO4, R6–R8 for the RGB LED, R9 for the low-battery LED, and I²C pull-ups. Bands do not encode the values.',res,[x0+1.2,y,z0+.5]),N,'R/C');
+ pinMarks(res,N,'R/C',z0+.01);mov(res,N.xo('R/C'));
+ withReg(part('1/4 W 1% resistors','Passive components','R1–R10 in the R/C zone (≈ 34 × 9, est.): R1/R2 battery divider to GPIO1, R6–R8 for the RGB LED, R9 for the low-battery LED, and I²C pull-ups. Bands do not encode the values.',res,[x0+1.2,y,z0+.5]),N,'R/C');
  for(let i=0;i<2;i++){const px=x0+10*pitch+.25+i*.45;caps.add(cylZ(.2,h*.55,mat(0x253c56),px,y,z0+h*.275),cylZ(.19,.03,metal(),px,y,z0+h*.55+.01))}
- mov(caps,...NOFF.C);withReg(part('Electrolytic supply capacitors','Passive components','C1 and C2 on the 3V3 supply, in the same R/C zone. The layout keeps them at the board edge; values and the distance to U2 are for engineer review.',caps,[x0+10*pitch+.5,y,z0+.6]),N,'R/C')}
+ mov(caps,N.xo('R/C'));withReg(part('Electrolytic supply capacitors','Passive components','C1 and C2 on the 3V3 supply, in the same R/C zone. The layout keeps them at the board edge; values and the distance to U2 are for engineer review.',caps,[x0+10*pitch+.5,y,z0+.6]),N,'R/C')}
 
 g=new T.Group();['BT1-A','BT1-B','BT1-C'].forEach((ref,i)=>{const [x,y]=N.c(ref),[w,h,d]=N.s(ref),z0=N.z0(ref),c=N.get(ref).cell,r=c.dia/20,L=c.len/10,cz=z0+d-r,ps=Math.sign(N.t(ref,'+')[0]-x);
  const cell=new T.Mesh(new T.CylinderGeometry(r,r,L,96),mat(0x268b80,{roughness:.26}));cell.rotation.z=Math.PI/2;cell.position.set(x,y,cz);g.add(cell,box(w,h,.2,blk(),x,y,z0+.1));
@@ -398,7 +478,7 @@ g=new T.Group();['BT1-A','BT1-B','BT1-C'].forEach((ref,i)=>{const [x,y]=N.c(ref)
  const nub=new T.Mesh(new T.CylinderGeometry(r*.33,r*.33,.1,48),metal());nub.rotation.z=Math.PI/2;nub.position.set(x+ps*(L/2+.07),y,cz);g.add(nub);
  g.add(text('CELL '+(i+1)+' · IFR18650 · 3.2 V · 1500 mAh',L*.8,.22,x,y,cz+r+.005,'#e4f3df',78),text('+',.4,.4,x+ps*(L/2-.5),y,cz+r+.006,'#fff',100),text('−',.4,.4,x-ps*(L/2-.5),y,cz+r+.006,'#fff',100));
 });
-mov(g,...NOFF.CELLS);withReg(part('IFR18650 LiFePO4 backup cells','Power','BT1, three IFR18650 LiFePO4 cells (Ø 18.2 × 65, ✅ datasheet) side by side under the perfboard in single-cell holders (77 × 21 × 19, 📏 measure). Wired in parallel, 1S3P: 3.2 V, 4.5 Ah, 14.4 Wh, to the BMS B+/B−. Join only matched cells at the same charge (for engineer review).',g,[N.c('BT1-B')[0],N.c('BT1-B')[1],N.z1('BT1-B')+.1]),N,'BT1-A');
+mov(g,N.xo('BT1-A'));withReg(part('IFR18650 LiFePO4 backup cells','Power','BT1, three IFR18650 LiFePO4 cells (Ø 18.2 × 65, ✅ datasheet) side by side under the perfboard in single-cell holders (77 × 21 × 19, 📏 measure). Wired in parallel, 1S3P: 3.2 V, 4.5 Ah, 14.4 Wh, to the BMS B+/B−. Join only matched cells at the same charge (for engineer review).',g,[N.c('BT1-B')[0],N.c('BT1-B')[1],N.z1('BT1-B')+.1]),N,'BT1-A');
 
 nodePart('TP5000','TP5000 LiFePO4 charger','Power','TP5000 charger board (26 × 18, ⚠️ listing) set for LiFePO4 (3.6 V), on the floor beside the cells. IN+ from J1 through the PTC fuse F1; BAT+ to the BMS P+ rail, which also feeds SW4. No separate power-path output.',g=>{
  const [x,y]=N.c('TP5000'),[w,h]=N.s('TP5000'),zt=N.z1('TP5000');N.pad.TP5000=zt;g.add(box(w,h,.12,mat(0x235ea8,{roughness:.6}),x,y,zt-.06));boardPillars(g,x,y,w,h,0,zt-.12);
@@ -435,7 +515,7 @@ nodePart('ADAPTER','5 V wall adapter','Power','External 5 V 2 A wall adapter (�
  const [x,y,z]=N.c('ADAPTER'),[w,h,d]=N.s('ADAPTER'),zb=z-d/2;g.add(box(w,h,d,blk(),x,y,z),box(w*1.3,h*1.3,zb-backZ+plateT,mat(0xe9e9e4,{roughness:.8}),x,y,(zb+backZ-plateT)/2),text('5 V 2 A',w*.7,.35,x,y,z+d/2+.005,'#eeeeee',80));
 });
 const wiring=new T.Group();
-part('Internal wiring harness','Assembly',`Hook-up wires drawn terminal to terminal from the Rev B pin map (the nets in the layout data). Red: VBAT / 3V3, black: GND, orange: 5 V in, other colours: signals. ${LAY.terminalsNote} Solder, flux and IPA are assembly supplies, not installed modules.`,wiring,[N.c('PCB1')[0],N.c('PCB1')[1],N.z1('PCB1')+.6]);
+part('Internal wiring harness','Assembly',`Hook-up wires drawn terminal to terminal from the Rev C pin map (the nets in the layout data). Red: VBAT / 3V3, black: GND, orange: 5 V in, other colours: signals. ${LAY.terminalsNote} Solder, flux and IPA are assembly supplies, not installed modules.`,wiring,[N.c('PCB1')[0],N.c('PCB1')[1],N.z1('PCB1')+.6]);
 
 /* Mobile relay tower: 7 model units per metre, ground at y = −14, everything at true scale (KALASAG_LAYOUT.devices.relay).
    The 158 × 90 × 60 box is built in 10 mm units like the node and scaled down onto the mast at ≈ 1.2 m. */
@@ -469,22 +549,21 @@ for(const x of [-1,1])for(const y of [-1,1])relayRear.add(cylZ(.25,RB.IH,mat(0x6
 shellMesh(ext(rr(RB.OL,RB.OW,.5),RB.L,RB.IH,mat(0x304d58)),relayCover);
 relayCover.add(text('KALASAG',4.6,.8,-3,2.4,rFace+.01,'#1f3540',100),text('MOBILE LoRa RELAY · 915–918 MHz',8,.5,-1.2,1.3,rFace+.01,'#36505c',70),text('12 V IN FROM THE BATTERY CASE AT THE FOOT',9.5,.45,-.3,-3.2,rFace+.01,'#36505c',70));
 for(const x of [-1,1])for(const y of [-1,1])relayCover.add(screw(x*(RB.OL/2-.45),y*(RB.OW/2-.45),rFace+.03,.15));
-mov(relayCover,7,0,0);relayHousing.add(relayRear,relayCover);
+mov(relayCover,RB.xo('@lid'));relayHousing.add(relayRear,relayCover);
 const relayBoxPart=withReg(boxPart('IP66 junction box','Outer shell',`IP66 box, ${RB.d.box.outside.join(' × ')} mm outside (📏 measure the real inside), mounted landscape on the mast at ≈ ${(RS.boxCentre[1]/1000).toFixed(2)} m: SMA J2 up, cable gland J1 down so water drips away. The battery is not in this box.`,relayHousing,[RB.OL/2-.4,RB.OW/2-.4,rFace],true),RB,RB.d.box);
-const RNOFF={PCB1:[3,0,0],U1:[4.2,.6,-.8],U2:[4.2,.8,1.2],U3:[4.2,-.6,-.8],U4:[4.2,-.6,1.2],'R/C':[4.2,-1.2,0]};
-function relayModule(ref,name,spec,build,refs=[ref]){const g=new T.Group();build(g);mov(g,...(RNOFF[ref]||[0,0,0]));const [x,y]=RB.c(ref);return withReg(boxPart(name,'Electronics',spec,g,[x,y,RB.z1(ref)+.2]),RB,...refs)}
+function relayModule(ref,name,spec,build,refs=[ref]){const g=new T.Group();build(g);mov(g,RB.xo(ref));const [x,y]=RB.c(ref);return withReg(boxPart(name,'Electronics',spec,g,[x,y,RB.z1(ref)+.2]),RB,...refs)}
 relayModule('PCB1','Perfboard (main board)',`PCB1, ${RB.get('PCB1').sizeText} perfboard (est.) on short standoffs on the box floor.`,g=>{const [x,y,]=RB.c('PCB1'),[w,h,t]=RB.s('PCB1'),z0=RB.z0('PCB1');g.add(box(w,h,t,perfMat(w,h),x,y,z0+t/2));boardPillars(g,x,y,w,h,0,z0,.12)});
-const relayController=relayModule('U1','ESP32-WROOM-32 DevKit','U1, ESP32-WROOM-32 DevKit (≈ 55 × 28, ⚠️ listing) on female headers. Radio SPI: SCK GPIO18, MOSI GPIO23, MISO GPIO19, NSS GPIO5; BUSY GPIO26, DIO1 GPIO27, NRST GPIO25, RXEN GPIO33. RTC I²C SDA GPIO21 / SCL GPIO22. Battery sense on GPIO34 through R1/R2 (100k / 20k). Forwards survivor alerts to the console, TRAPPED first.',g=>devkitModule(RB,'U1',g));
+const relayController=relayModule('U1','ESP32-S3 N16R8 DevKit','U1, ESP32-S3 N16R8 DevKit, 40 pins (stand-in: Espressif ESP32-S3-DevKitC-1 v1.1, ≈ 64 × 26, ⚠️ until the bought board’s listing) on female headers. Radio SPI: NSS GPIO10, MOSI GPIO11, SCK GPIO12, MISO GPIO13; BUSY GPIO14, DIO1 GPIO15, NRST GPIO16, RXEN GPIO17. RTC I²C SDA GPIO8 / SCL GPIO9. Battery sense on GPIO1 through R1/R2 (100k / 20k); status on the board’s RGB LED (GPIO38). 5 V from the LM2596 on its 5V pin. Forwards survivor alerts to the console, TRAPPED first.',g=>s3Module(RB,'U1',g));
 const relayRadio=relayModule('U2','SX1262 LoRa radio','U2, SX1262 LoRa module on a carrier, 915–918 MHz (candidate Ebyte E22-900M22S, ⚠️ until chosen). Set TX ≤ 15 dBm: with the 8 dBi antenna that is ≈ 200 mW EIRP. RF through an IPEX pigtail to J2 and 3 m of coax to the antenna; TXEN tied to DIO2 at the module.',g=>radioModule(RB,'U2',g));
-const u3=RB.c('U3'),u3s=RB.s('U3');RB.pad.U3=RB.z1('U3');const relayRtcObj=rtcBoard(u3s[0],u3s[1],u3[0],u3[1],RB.z1('U3')-.3,termList(RB,'U3'));mov(relayRtcObj,...RNOFF.U3);
-const relayRtc=withReg(boxPart('DS3231 RTC module','Electronics','U3, DS3231 RTC with AT24C32 EEPROM and backup cell (≈ 38 × 22, ⚠️ listing) for relay timestamps: SDA GPIO21, SCL GPIO22, 3V3 from U1.',relayRtcObj,[u3[0],u3[1],RB.z1('U3')+.2]),RB,'U3');
-const relayBuck=relayModule('U4','LM2596 step-down converter','U4, LM2596 module (43 × 21, ⚠️ listing): 12 V in from S1, set to 5.0 V with a meter before connecting U1 VIN. ≤ 2 A without a heatsink.',g=>{
+const u3=RB.c('U3'),u3s=RB.s('U3');RB.pad.U3=RB.z1('U3');const relayRtcObj=rtcBoard(u3s[0],u3s[1],u3[0],u3[1],RB.z1('U3')-.3,termList(RB,'U3'));mov(relayRtcObj,RB.xo('U3'));
+const relayRtc=withReg(boxPart('DS3231 RTC module','Electronics','U3, DS3231 RTC with AT24C32 EEPROM and backup cell (≈ 38 × 22, ⚠️ listing) for relay timestamps: SDA GPIO8, SCL GPIO9, 3V3 from U1.',relayRtcObj,[u3[0],u3[1],RB.z1('U3')+.2]),RB,'U3');
+const relayBuck=relayModule('U4','LM2596 step-down converter','U4, LM2596 module (43 × 21, ⚠️ listing): 12 V in from S1, set to 5.0 V with a meter before connecting U1’s 5V pin. ≤ 2 A without a heatsink.',g=>{
  const [x,y]=RB.c('U4'),[w,h]=RB.s('U4'),z0=RB.z0('U4'),zt=z0+.25;RB.pad.U4=zt;g.add(box(w,h,.14,mat(0x255fa8,{roughness:.6}),x,y,zt-.07));boardPillars(g,x,y,w,h,z0,zt-.14,.1);
  g.add(box(.6,.55,.35,blk(),x-.35,y+.3,zt+.175),box(.7,.7,.6,mat(0x2d3135),x+.4,y+.3,zt+.3),small('LM2596',.6,.14,x-.35,y+.3,zt+.355,'#cbd0cd'));
  for(const dx of [-1.2,1.2])g.add(cylZ(.36,.9,mat(0x253c56),x+dx,y+.25,zt+.45),cylZ(.34,.02,metal(),x+dx,y+.25,zt+.91));
  g.add(box(.4,.4,.35,mat(0x397bc4),x,y-.6,zt+.175),cylZ(.07,.05,gold(),x,y-.6,zt+.37));pinMarks(g,RB,'U4',zt+.002);
 });
-const relayPassives=relayModule('R/C','R1/R2 divider, C1/C2, 12 V terminal','R1 100k / R2 20k battery divider to GPIO34 (12 V → ≈ 2 V), supply capacitors C1/C2 and the 12 V screw terminal, in a 50 × 9 zone (est.).',g=>{
+const relayPassives=relayModule('R/C','R1/R2 divider, C1/C2, 12 V terminal','R1 100k / R2 20k battery divider to GPIO1 (12 V → ≈ 2 V), supply capacitors C1/C2 and the 12 V screw terminal, in a 50 × 9 zone (est.).',g=>{
  const [x,y]=RB.c('R/C'),[w,h,d]=RB.s('R/C'),z0=RB.z0('R/C'),x0=x-w/2;RB.pad['R/C']=z0+.01;
  for(let i=0;i<2;i++){const px=x0+.4+i*.3;g.add(cylZ(.09,.42,mat(0xc8b891),px,y,z0+.26),box(.02,.02,.45,metal(),px+.06,y,z0+.22))}
  for(let i=0;i<2;i++){const px=x0+1.4+i*.75;g.add(cylZ(.3,d*.9,mat(0x253c56),px,y,z0+d*.45),cylZ(.29,.02,metal(),px,y,z0+d*.9+.01))}
@@ -504,7 +583,7 @@ relayModule('J2','SMA bulkhead J2','J2, IPEX → SMA-F bulkhead pigtail in the t
 // Battery case at the tripod foot, with the inline fuse at the battery end of the 12 V lead.
 const bcP=RB.get('CASE'),bc0=siteV(bcP.pos),bcs=bcP.dim.map(v=>v*KM),bt=.004,relayCase=new T.Group(),caseLid=new T.Group(),caseMat=mat(0x3c4a3a,{roughness:.6});
 for(const [w,h,d,x,y,z] of [[bcs[0],bt,bcs[2],0,bt/2,0],[bt,bcs[1]*.9,bcs[2],-bcs[0]/2+bt/2,bcs[1]*.45,0],[bt,bcs[1]*.9,bcs[2],bcs[0]/2-bt/2,bcs[1]*.45,0],[bcs[0],bcs[1]*.9,bt,0,bcs[1]*.45,-bcs[2]/2+bt/2],[bcs[0],bcs[1]*.9,bt,0,bcs[1]*.45,bcs[2]/2-bt/2]])shellMesh(box(w,h,d,caseMat,bc0.x+bcs[0]/2+x,bc0.y+y,bc0.z+bcs[2]/2+z),relayCase);
-shellMesh(box(bcs[0]*1.02,bcs[1]*.1,bcs[2]*1.02,mat(0x2f3a2e,{roughness:.6}),bc0.x+bcs[0]/2,bc0.y+bcs[1]*.95,bc0.z+bcs[2]/2),caseLid);mov(caseLid,0,.9,0);relayCase.add(caseLid);
+shellMesh(box(bcs[0]*1.02,bcs[1]*.1,bcs[2]*1.02,mat(0x2f3a2e,{roughness:.6}),bc0.x+bcs[0]/2,bc0.y+bcs[1]*.95,bc0.z+bcs[2]/2),caseLid);mov(caseLid,new T.Vector3(0,1.8,0));relayCase.add(caseLid);
 relayCase.add(text('KALASAG · RELAY BATTERY',bcs[0]*.8,.1,bc0.x+bcs[0]/2,bc0.y+bcs[1]*.6,bc0.z+bcs[2]+.002,'#d9e2d6',70));
 withReg(relayPart('Battery case at the tripod foot','Outer shell',`Weatherproof case for the 12 V battery (≈ ${bcP.dim.join(' × ')} mm drawn, ≥ 170 × 85 × 115 inside, est.), on the ground between two tripod legs. Keeping the 2 kg battery here lowers the tower's centre of gravity and keeps the mast box small.`,relayCase,[bc0.x+bcs[0],bc0.y+bcs[1],bc0.z+bcs[2]],true),RB,'CASE');
 const btP=RB.get('BT1'),bt0=siteV(btP.pos),bts=btP.dim.map(v=>v*KM),relayBattery=new T.Group();
@@ -518,6 +597,7 @@ const relayFusePart=withReg(relayPart('Inline 2 A fuse F1','Power','F1, inline 2
 relayRoot.updateMatrixWorld(true);const boxToSite=q=>relayBox.localToWorld(new T.Vector3(...RB.P(q)));
 const rfNet=RB.d.nets.find(n=>n.id==='ANT'),rfLink=rfNet.links.find(l=>l[0]==='J2.SMA'),coaxPts=[boxToSite(RB.get('J2').terminals.SMA),...rfLink[2].map(siteV),siteV(RB.get('ANT').terminals.N)];
 const coax=new T.Group();coax.add(new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3(coaxPts,false,'centripetal'),220,.022,10),mat(0x252c33)));
+const coaxJ2=RB.P(RB.get('J2').terminals.SMA);
 for(const y of [-2,0,2,4,6])coax.add(mastTube(mastR*1.5,.06,-.07,y,0,blk()));
 withReg(relayPart('3 m low-loss coax (N ↔ SMA)','Radio','3 m LMR-240-class coax (✅ length from the listing): SMA-M on J2 at the box top, up the mast with cable ties, N-M into the antenna. The drawn run is ≈ '+(RB.d.cables.find(c=>c.net==='ANT').drawnLength/1000).toFixed(2)+' m, leaving slack.',coax,[-.06,(relayBoxCentre.y+mastTopY)/2,.05]),RB,RS.coax);
 const hardware=new T.Group(),ub=(y,r)=>{const zb=relayBoxCentre.z-KM*30,pts=[[r,y,zb]];for(let i=0;i<=12;i++){const a=Math.PI*i/12;pts.push([Math.cos(a)*r,y,-Math.sin(a)*r])}pts.push([-r,y,zb]);return tube(pts,.01,0xbac2cb)};
@@ -527,16 +607,21 @@ relayPart('Mast clamps and U-bolts','Mounting','Two U-bolts and a back plate hol
 
 const relayHarness=new T.Group(),relayCables=new T.Group(),relayLeads=[];relayBox.add(relayHarness);let lastRelayWireSep=-1;
 // Internal leads use the box's 10 mm units; the battery lead uses the tower's site units and the layout route.
-function relayLead(a,ap,b,bp,color,sag=.12,o={}){const h=o.h||relayHarness,mesh=new T.Mesh(new T.BufferGeometry(),mat(color,{roughness:.6}));mesh.castShadow=true;mesh.userData.part=o.owner||a;h.add(mesh);relayPick.push(mesh);relayLeads.push({a,ap,b,bp,mesh,sag,h,route:o.route,r:o.r||.035,lift:o.lift??.3})}
+function relayLead(a,ap,b,bp,color,sag=.12,o={}){const h=o.h||relayHarness,mesh=new T.Mesh(new T.BufferGeometry(),mat(color,{roughness:.6}));mesh.castShadow=true;mesh.userData.part=o.owner||a;h.add(mesh);relayPick.push(mesh);relayLeads.push({a,ap,b,bp,mesh,sag,h,route:o.route,r:o.r||.035,lift:o.lift??.3,lane:o.lane||0})}
 const relayCablePart=withReg(relayPart('12 V battery lead','Power','Two-core 12 V lead from F1 at the battery, along a tripod leg and up the mast into the gland J1 (drawn ≈ '+(RB.d.cables.find(c=>c.net==='12V').drawnLength/1000).toFixed(1)+' m). Red: +12 V, black: GND.',relayCables,[.06,-11,.06]),RB,'F1');
 const relayRef={U1:relayController,U2:relayRadio,U3:relayRtc,U4:relayBuck,'R/C':relayPassives,S1:relayParts.find(p=>p.name==='Power switch S1'),J1:relayParts.find(p=>p.name==='Cable gland J1 (12 V in)'),J2:relayParts.find(p=>p.name==='SMA bulkhead J2'),BT1:relayParts.find(p=>p.name==='12 V 7 Ah battery'),F1:relayFusePart};
 const siteRefs=['BT1','F1'],relayEnd=(ref,t)=>siteRefs.includes(ref)?siteV(RB.get(ref).terminals[t]).toArray():RB.t(ref,t);
 RB.d.nets.forEach((n,i)=>{const c=netColor(n,i);for(const [a,b,route] of n.links){const [ra,ta]=endOf(a),[rb,tb]=endOf(b);if(!relayRef[ra]||!relayRef[rb])continue;const out=siteRefs.includes(ra)||siteRefs.includes(rb);
  if(out&&!route){relayLead(relayRef[ra],relayEnd(ra,ta),relayRef[rb],relayEnd(rb,tb),c,.01,{h:relayCables,r:.006,lift:.02,owner:relayCablePart});continue}
- relayLead(relayRef[ra],relayEnd(ra,ta),relayRef[rb],relayEnd(rb,tb),c,out?0:.12,out?{h:relayCables,route:route.map(siteV),r:.012,owner:relayCablePart}:{})}});
-function updateRelayLeads(){if(Math.abs(sep-lastRelayWireSep)<.0005)return;relayRoot.updateMatrixWorld(true);for(const l of relayLeads){const a=l.h.worldToLocal(l.a.obj.localToWorld(new T.Vector3(...l.ap))),b=l.h.worldToLocal(l.b.obj.localToWorld(new T.Vector3(...l.bp)));let pts;
+ relayLead(relayRef[ra],relayEnd(ra,ta),relayRef[rb],relayEnd(rb,tb),c,out?0:.12,out?{h:relayCables,route:route.map(siteV),r:.012,owner:relayCablePart}:{lane:i})}});
+function updateRelayLeads(){if(Math.abs(sep-lastRelayWireSep)<.0005)return;relayRoot.updateMatrixWorld(true);const inner=[];for(const l of relayLeads){const a=l.h.worldToLocal(l.a.obj.localToWorld(new T.Vector3(...l.ap))),b=l.h.worldToLocal(l.b.obj.localToWorld(new T.Vector3(...l.bp)));let pts;
+ if(l.h===relayHarness){inner.push({l,a,b,net:l.lane});continue}
  if(l.route)pts=[a,...l.route.map(v=>l.h.worldToLocal(v.clone())),b];else{const v=b.clone().sub(a),p1=a.clone().addScaledVector(v,.3),p2=a.clone().addScaledVector(v,.7);p1.y-=l.sag;p2.y-=l.sag;p1.z+=l.lift;p2.z+=l.lift;pts=[a,p1,p2,b]}
- const geo=new T.TubeGeometry(new T.CatmullRomCurve3(pts,false,'centripetal'),l.route?96:24,l.r,8);l.mesh.geometry.dispose();l.mesh.geometry=geo;}lastRelayWireSep=sep;}
+ const geo=new T.TubeGeometry(new T.CatmullRomCurve3(pts,false,'centripetal'),l.route?96:24,l.r,8);l.mesh.geometry.dispose();l.mesh.geometry=geo;}
+ routeHarness(inner,Z_UP,.035).forEach((w,i)=>{const m=inner[i].l.mesh;m.geometry.dispose();m.geometry=wireTube(w,inner[i].l.r)});
+ // The coax starts at J2, which moves out through the top wall when exploded.
+ const j2=relayRef.J2.obj.localToWorld(new T.Vector3(...coaxJ2));if(j2.distanceTo(coaxPts[0])>1e-5){coaxPts[0]=j2;const m=coax.children[0];m.geometry.dispose();m.geometry=new T.TubeGeometry(new T.CatmullRomCurve3(coaxPts,false,'centripetal'),220,.022,10)}
+ lastRelayWireSep=sep;}
 
 /* Console transceiver: ≈ 105 × 70 × 35 case lying on a desk, lid up (KALASAG_LAYOUT.devices.console).
    Built in the same 10 mm box units as the node, then turned so the box floor lies on the desk. */
@@ -544,8 +629,7 @@ const CN=layoutFrame('console'),consoleRoot=new T.Group(),consoleParts=[],consol
 consoleRoot.rotation.x=-Math.PI/2;scene.add(consoleRoot);consoleRoot.visible=false;consoleRoot.add(consoleHarness);
 function consolePart(name,cat,spec,obj,anchor,shell=false){consoleRoot.add(obj);const p={id:consoleParts.length+1,name,cat,spec,obj,anchor,shell};consoleParts.push(p);obj.traverse(o=>{if(o.isMesh){o.userData.part=p;o.castShadow=true;o.receiveShadow=true;consolePick.push(o)}});return p}
 const desk=box(62,40,.4,mat(0x8a6f52,{roughness:.85}),1.5,-6,-CN.F-.2);desk.receiveShadow=true;consoleRoot.add(desk);
-const COFF={PCB1:[2.2,0,0],U1:[3.2,.8,-1.5],U2:[3.2,1.1,1.4],U3:[3.2,-1.1,-1.4],U4:[3.2,-.9,1.4],C:[3.2,-1.6,1.4]};
-function consoleModule(ref,name,cat,spec,build,refs=[ref]){const g=new T.Group();build(g);mov(g,...(COFF[ref]||[0,0,0]));const [x,y]=CN.c(ref);return withReg(consolePart(name,cat,spec,g,[x,y,CN.z1(ref)+.2]),CN,...refs)}
+function consoleModule(ref,name,cat,spec,build,refs=[ref]){const g=new T.Group();build(g);mov(g,CN.xo(ref));const [x,y]=CN.c(ref);return withReg(consolePart(name,cat,spec,g,[x,y,CN.z1(ref)+.2]),CN,...refs)}
 const cFace=CN.IH+CN.L+.04,consoleCase=new T.Group(),consoleLid=new T.Group();
 shellMesh(ext(rr(CN.OL,CN.OW,.4),CN.F,-CN.F,mat(0x8797a0)),consoleCase);
 shellMesh(ext(ringS(CN.OL,CN.OW,.4,CN.IL,CN.IW,.2),CN.IH,0,mat(0x354b58)),consoleCase);
@@ -554,14 +638,14 @@ shellMesh(ext(rr(CN.OL,CN.OW,.4),CN.L,CN.IH,mat(0x354b58)),consoleLid);
 consoleLid.add(text('KALASAG · CONSOLE',5.2,.5,-1.6,2.3,cFace+.01,'#1f2f38'),text('USB LoRa · 915–918 MHz',5,.32,-1.6,1.6,cFace+.01,'#36505c',65));
 {const [bx,by]=CN.c('U4');for(let i=0;i<5;i++)for(let j=0;j<3;j++)consoleLid.add(cylZ(.09,.02,mat(0x0b0d0f),bx-.8+i*.4,by-.4+j*.4,cFace+.005))}
 for(const x of [-1,1])for(const y of [-1,1])consoleLid.add(screw(x*(CN.OL/2-.4),y*(CN.OW/2-.4),cFace+.03,.12));
-mov(consoleLid,6,0,0);consoleCase.add(consoleLid);
-const cpCase=withReg(consolePart('Transceiver case','Outer shell',`Console case ≈ ${CN.d.box.outside.join(' × ')} mm outside, ${CN.d.box.inside.join(' × ')} inside (📏 measure; the 100 × 60 × 25 case in the BOM is too low). Micro-USB cut-out on the left wall, SMA bulkhead on the right, sound holes in the lid over the buzzer.`,consoleCase,[CN.OL/2-.4,CN.OW/2-.4,cFace],true),CN,CN.d.box);
+mov(consoleLid,CN.xo('@lid'));consoleCase.add(consoleLid);
+const cpCase=withReg(consolePart('Transceiver case','Outer shell',`Console case ≈ ${CN.d.box.outside.join(' × ')} mm outside, ${CN.d.box.inside.join(' × ')} inside (📏 measure; the 100 × 60 × 25 case in the BOM is too low). USB cut-out on the left wall, SMA bulkhead on the right, sound holes in the lid over the buzzer.`,consoleCase,[CN.OL/2-.4,CN.OW/2-.4,cFace],true),CN,CN.d.box);
 consoleModule('PCB1','Perfboard (main board)','Assembly',`PCB1, ${CN.get('PCB1').sizeText} perfboard (est.) on short standoffs on the case floor.`,g=>{const [x,y]=CN.c('PCB1'),[w,h,t]=CN.s('PCB1'),z0=CN.z0('PCB1');g.add(box(w,h,t,perfMat(w,h),x,y,z0+t/2));boardPillars(g,x,y,w,h,0,z0,.1)});
-const cpEsp=consoleModule('U1','ESP32-WROOM-32 DevKit','Electronics','U1, ESP32-WROOM-32 DevKit (≈ 55 × 28, ⚠️ listing), powered and connected over its micro-USB from the laptop. Radio SPI: SCK GPIO18, MOSI GPIO23, MISO GPIO19, NSS GPIO5; BUSY GPIO26, DIO1 GPIO27, NRST GPIO25, RXEN GPIO33. RTC I²C SDA GPIO21 / SCL GPIO22; buzzer on GPIO13. Its 3V3 pin supplies the radio, RTC and buzzer.',g=>devkitModule(CN,'U1',g));
-const cpRadio=consoleModule('U2','SX1262 LoRa radio','Radio','U2, SX1262 LoRa module on a carrier, 915–918 MHz (candidate Ebyte E22-900M22S, ⚠️ until chosen), on 3V3 from U1. RXEN on GPIO33; TXEN tied to DIO2 at the module. RF through an IPEX pigtail to the SMA bulkhead J2.',g=>radioModule(CN,'U2',g));
-const cu3=CN.c('U3'),cu3s=CN.s('U3');CN.pad.U3=CN.z1('U3');const cpRtcObj=rtcBoard(cu3s[0],cu3s[1],cu3[0],cu3[1],CN.z1('U3')-.3,termList(CN,'U3'));mov(cpRtcObj,...COFF.U3);
-const cpRtc=withReg(consolePart('DS3231 RTC','Electronics','U3, DS3231 RTC with AT24C32 EEPROM and backup cell (≈ 38 × 22, ⚠️ listing) on 3V3: SDA GPIO21, SCL GPIO22.',cpRtcObj,[cu3[0],cu3[1],CN.z1('U3')+.2]),CN,'U3');
-const cpBuzzer=consoleModule('U4','Buzzer module (3V3, active-low)','Electronics','U4, active buzzer module (≈ 33 × 13, ⚠️ listing) on 3V3 from U1, I/O driven active-low by GPIO13 (the module has its own transistor). Sound holes in the lid sit above it.',g=>{
+const cpEsp=consoleModule('U1','ESP32-S3 N16R8 DevKit','Electronics','U1, ESP32-S3 N16R8 DevKit, 40 pins (stand-in: Espressif ESP32-S3-DevKitC-1 v1.1, ≈ 64 × 26, ⚠️ until the bought board’s listing), powered and connected over USB from the laptop. Radio SPI: NSS GPIO10, MOSI GPIO11, SCK GPIO12, MISO GPIO13; BUSY GPIO14, DIO1 GPIO15, NRST GPIO16, RXEN GPIO17. RTC I²C SDA GPIO8 / SCL GPIO9; buzzer on GPIO18; status on the board’s RGB LED (GPIO38). Its 3V3 pin supplies the radio, RTC and buzzer.',g=>s3Module(CN,'U1',g));
+const cpRadio=consoleModule('U2','SX1262 LoRa radio','Radio','U2, SX1262 LoRa module on a carrier, 915–918 MHz (candidate Ebyte E22-900M22S, ⚠️ until chosen), on 3V3 from U1. RXEN on GPIO17; TXEN tied to DIO2 at the module. RF through an IPEX pigtail to the SMA bulkhead J2.',g=>radioModule(CN,'U2',g));
+const cu3=CN.c('U3'),cu3s=CN.s('U3');CN.pad.U3=CN.z1('U3');const cpRtcObj=rtcBoard(cu3s[0],cu3s[1],cu3[0],cu3[1],CN.z1('U3')-.3,termList(CN,'U3'));mov(cpRtcObj,CN.xo('U3'));
+const cpRtc=withReg(consolePart('DS3231 RTC','Electronics','U3, DS3231 RTC with AT24C32 EEPROM and backup cell (≈ 38 × 22, ⚠️ listing) on 3V3: SDA GPIO8, SCL GPIO9.',cpRtcObj,[cu3[0],cu3[1],CN.z1('U3')+.2]),CN,'U3');
+const cpBuzzer=consoleModule('U4','Buzzer module (3V3, active-low)','Electronics','U4, active buzzer module (≈ 33 × 13, ⚠️ listing) on 3V3 from U1, I/O driven active-low by GPIO18 (the module has its own transistor). Sound holes in the lid sit above it.',g=>{
  const [x,y]=CN.c('U4'),[w,h]=CN.s('U4'),z0=CN.z0('U4'),zt=z0+.35;CN.pad.U4=zt;g.add(box(w,h,.12,mat(0x1d57ac,{roughness:.6}),x,y,zt-.06));boardPillars(g,x,y,w,h,z0,zt-.12,.06);
  g.add(cylZ(.55,CN.z1('U4')-zt,blk(),x+.6,y,(CN.z1('U4')+zt)/2),cylZ(.12,.02,mat(0x050607),x+.6,y,CN.z1('U4')+.01),ring(.5,.025,metal(),x+.6,y,CN.z1('U4')));
  ic(g,x-.6,y,zt+.065,.3,.25,3);smd(g,x-.95,y+.3,zt+.035);pinMarks(g,CN,'U4',zt+.002);
@@ -573,29 +657,31 @@ consoleModule('J2','SMA bulkhead J2','Radio','J2, IPEX → SMA-F bulkhead pigtai
  const [,y,z]=CN.c('J2'),xi=CN.t('J2','IPEX')[0],xo=CN.t('J2','SMA')[0],xw=CN.IL/2,cx=(r,a,b,m)=>{const o=mastTube(r,b-a,(a+b)/2,y,z,m);o.rotation.z=Math.PI/2;return o};
  g.add(cx(.32,xi,xw,gold()),cx(.45,xw-.14,xw-.02,metal()),cx(.45,xw+.42,xw+.54,metal()),cx(.3,xw+.4,xo,gold()));
 });
-consoleModule('USB','Micro-USB cut-out','Outer shell','Cut-out in the left wall lined up with the DevKit micro-USB socket (≈ 8 × 6, 📏 mark it from the real board).',g=>{
+consoleModule('USB','USB cut-out','Outer shell','Cut-out in the left wall lined up with the DevKit USB port (≈ 8 × 6; USB-C on the stand-in board, 📏 mark it from the real board).',g=>{
  const [,y,z]=CN.c('USB'),[,h,d]=CN.s('USB'),xw=-CN.IL/2;g.add(box(.42,h,d,mat(0x050607),xw-.2,y,z),box(.06,h+.25,d+.25,mat(0x22303a),xw-.43,y,z));
 });
 const lp=CN.c('LAPTOP'),lps=CN.s('LAPTOP'),usbCable=new T.Group();
 usbCable.add(box(lps[0],lps[1],lps[2],mat(0x6a7580,{transparent:true,opacity:.35,depthWrite:false}),...lp),box(.8,.45,.35,metal(),lp[0]+lps[0]/2+.4,CN.t('LAPTOP','USB')[1],CN.t('LAPTOP','USB')[2]),text('LAPTOP USB',lps[0]*.9,.4,lp[0],lp[1],lp[2]+lps[2]/2+.01,'#dfe7ea',80));
 {const [ux,uy,uz]=CN.t('USB','outer');usbCable.add(box(.9,.5,.4,blk(),ux-.45,uy,uz),box(.45,.35,.25,metal(),ux+.1,uy,uz))}
-const cpUsb=withReg(consolePart('USB cable to the laptop','Power / data','Micro-USB cable from the BDRRMC laptop (drawn as a ghost; 📏 cable length). It carries 5 V and serial data to U1 through the left-wall cut-out.',usbCable,[lp[0],lp[1],lp[2]+lps[2]/2]),CN,'LAPTOP','USB');
+mov(usbCable,CN.xo('LAPTOP'));const cpUsb=withReg(consolePart('USB cable to the laptop','Power / data','USB cable from the BDRRMC laptop (USB-C on the stand-in board; drawn as a ghost; 📏 cable length). It carries 5 V and serial data to U1 through the left-wall cut-out.',usbCable,[lp[0],lp[1],lp[2]+lps[2]/2]),CN,'LAPTOP','USB');
 const ap=CN.c('ANT'),aps=CN.s('ANT'),aB=CN.P(CN.get('ANT').pos),whip=new T.Group(),aCx=ap[0],aCy=ap[1];
 {const r=aps[0]/2,up=(rad,z0,z1,m)=>cylZ(rad,z1-z0,m,aCx,aCy,(z0+z1)/2);whip.add(up(r,aB[2],aB[2]+.35,blk()),up(r*.85,aB[2]+.35,aB[2]+.4,metal()),up(.25,aB[2]+.4,aB[2]+1.4,blk()),up(.07,aB[2]+1.4,aB[2]+aps[2],blk()),up(.11,aB[2]+aps[2]-.1,aB[2]+aps[2],blk()))}
-const cpWhip=withReg(consolePart('3 dBi magnetic-mount antenna','Radio','ANT, 3 dBi 915–918 MHz whip on a magnetic base (≈ 163 tall, 📏 measure) on its own 1.5–3 m lead, set on a steel surface beside the console; the lead screws onto J2.',whip,[aCx,aCy,aB[2]+aps[2]*.7]),CN,'ANT');
-function consoleLead(a,ap,b,bp,color,sag=.15,route,r=.035){const mesh=new T.Mesh(new T.BufferGeometry(),mat(color));mesh.userData.part=a;consoleHarness.add(mesh);consolePick.push(mesh);consoleLeads.push({a,ap,b,bp,mesh,sag,route,r})}
-const consoleRef={U1:cpEsp,U2:cpRadio,U3:cpRtc,U4:cpBuzzer,C:consoleParts.find(p=>p.name==='Supply capacitors C1, C2'),J2:consoleParts.find(p=>p.name==='SMA bulkhead J2'),USB:consoleParts.find(p=>p.name==='Micro-USB cut-out'),LAPTOP:cpUsb,ANT:cpWhip};
-CN.d.nets.forEach((n,i)=>{const c=netColor(n,i);for(const [a,b,route] of n.links){const [ra,ta]=endOf(a),[rb,tb]=endOf(b),pa=CN.t(ra,ta),pb=CN.t(rb,tb);if(Math.hypot(pa[0]-pb[0],pa[1]-pb[1],pa[2]-pb[2])<.05)continue;consoleLead(consoleRef[ra],pa,consoleRef[rb],pb,c,n.kind==='signal'?.12:.2,route&&route.map(q=>new T.Vector3(...CN.P(q))),/LAPTOP|ANT/.test(ra+rb)?.09:.035)}});
+mov(whip,CN.xo('ANT'));const cpWhip=withReg(consolePart('3 dBi magnetic-mount antenna','Radio','ANT, 3 dBi 915–918 MHz whip on a magnetic base (≈ 163 tall, 📏 measure) on its own 1.5–3 m lead, set on a steel surface beside the console; the lead screws onto J2.',whip,[aCx,aCy,aB[2]+aps[2]*.7]),CN,'ANT');
+function consoleLead(a,ap,b,bp,color,sag=.15,route,r=.035){const mesh=new T.Mesh(new T.BufferGeometry(),mat(color));mesh.userData.part=a;consoleHarness.add(mesh);consolePick.push(mesh);consoleLeads.push({a,ap,b,bp,mesh,sag,route,r,lane:wireLane})}
+const consoleRef={U1:cpEsp,U2:cpRadio,U3:cpRtc,U4:cpBuzzer,C:consoleParts.find(p=>p.name==='Supply capacitors C1, C2'),J2:consoleParts.find(p=>p.name==='SMA bulkhead J2'),USB:consoleParts.find(p=>p.name==='USB cut-out'),LAPTOP:cpUsb,ANT:cpWhip};
+CN.d.nets.forEach((n,i)=>{const c=netColor(n,i);for(const [a,b,route] of n.links){const [ra,ta]=endOf(a),[rb,tb]=endOf(b),pa=CN.t(ra,ta),pb=CN.t(rb,tb);if(Math.hypot(pa[0]-pb[0],pa[1]-pb[1],pa[2]-pb[2])<.05)continue;wireLane=i;consoleLead(consoleRef[ra],pa,consoleRef[rb],pb,c,n.kind==='signal'?.12:.2,route&&route.map(q=>new T.Vector3(...CN.P(q))),/LAPTOP|ANT/.test(ra+rb)?.09:.035)}});
 let lastConsoleWireSep=-1;
-function updateConsoleLeads(){if(Math.abs(sep-lastConsoleWireSep)<.0005)return;consoleRoot.updateMatrixWorld(true);for(const l of consoleLeads){const a=consoleHarness.worldToLocal(l.a.obj.localToWorld(new T.Vector3(...l.ap))),b=consoleHarness.worldToLocal(l.b.obj.localToWorld(new T.Vector3(...l.bp)));let pts;
+function updateConsoleLeads(){if(Math.abs(sep-lastConsoleWireSep)<.0005)return;consoleRoot.updateMatrixWorld(true);const inner=[];for(const l of consoleLeads){const a=consoleHarness.worldToLocal(l.a.obj.localToWorld(new T.Vector3(...l.ap))),b=consoleHarness.worldToLocal(l.b.obj.localToWorld(new T.Vector3(...l.bp)));let pts;
+ if(!l.route&&l.r<=.035){inner.push({l,a,b,net:l.lane});continue}
  if(l.route)pts=[a,...l.route,b];else{const v=b.clone().sub(a),p1=a.clone().addScaledVector(v,.3),p2=a.clone().addScaledVector(v,.7);p1.y-=l.sag;p2.y-=l.sag;p1.z+=.35;p2.z+=.35;pts=[a,p1,p2,b]}
- const geo=new T.TubeGeometry(new T.CatmullRomCurve3(pts,false,'centripetal'),l.route?64:32,l.r,8);l.mesh.geometry.dispose();l.mesh.geometry=geo}lastConsoleWireSep=sep}
+ const geo=new T.TubeGeometry(new T.CatmullRomCurve3(pts,false,'centripetal'),l.route?64:32,l.r,8);l.mesh.geometry.dispose();l.mesh.geometry=geo}
+ routeHarness(inner,Z_UP,.035).forEach((w,i)=>{const m=inner[i].l.mesh;m.geometry.dispose();m.geometry=wireTube(w,inner[i].l.r)});lastConsoleWireSep=sep}
 
 
 // Research checked 2 October 2026. 'Not found' means no verified model located,
 // not proof that no model exists. Source assets are referenced, not embedded.
 const modelSources={
- 'ESP32-C3 SuperMini':{status:'Model found',kind:'found',detail:'Published SuperMini CAD/reference models exist. Variant and dimensions still require checking. This viewer uses rebuilt geometry, not a downloaded asset.',links:[['SuperMini STEP model listing','https://craftedtechengineering.com/product.html?id=3d-cad-model-esp32-c3-supermini-development-board-risc-v-wi-fi-ble-standard-step-file'],['SuperMini + shield (GLB/OBJ/Blender, CC-BY-SA)','https://blendswap.com/blend/32508']]},
+ 'ESP32-S3 N16R8 DevKit':{status:'Stand-in',kind:'candidate',detail:'Drawn from Espressif’s ESP32-S3-DevKitC-1 v1.1 user guide (size and pin order) until the bought 40-pin board is known. Rebuilt geometry, not a downloaded model.',links:[['ESP32-S3-DevKitC-1 user guide','https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32s3/esp32-s3-devkitc-1/user_guide.html']]},
  'SX1262 LoRa radio':{status:'Variant available',kind:'candidate',detail:'Seeed publishes a Wio-SX1262 3D file. It is a specific board variant, not confirmation of the unspecified SX1262 module in the paper.',links:[['Seeed Wio-SX1262 CAD resources','https://wiki.seeedstudio.com/xiao_esp32s3_%26_wio_SX1262_kit_for_meshtastic/']]},
  '1S LiFePO4 BMS':{status:'Not found',kind:'missing',detail:'No verified whole-board model for the specified single-cell 1S LiFePO4 BMS located. The proposal supplies no manufacturer or board number; an IC-package model is not a match.',links:[]},
  'IFR18650 LiFePO4 backup cells':{status:'Generic model',kind:'candidate',detail:'18650/LiFePO4 shape models exist, but the proposal does not select a cell brand. Treat the sleeve and terminal style here as representative.',links:[['18650 / LiFePO4 cell model library','https://www.3dcontentcentral.com/download-model.aspx?catalogid=171&id=1350575']]},
@@ -659,19 +745,22 @@ function replaceModel(p,mesh){const e=p.edit;clearExtra(e);if(e.imported)e.body.
 
 // Each wire endpoint is defined in its attached component's original coordinates.
 const leads=[];let wireDirty=true,lastWireSep=-1;
-function lead(a,ap,b,bp,color,sag=.5){const mesh=new T.Mesh(new T.BufferGeometry(),mat(color,{roughness:.6}));mesh.castShadow=true;wiring.add(mesh);leads.push({a:byName(a),ap,b:byName(b),bp,mesh,sag});mesh.userData.part=byName('Internal wiring harness');pick.push(mesh)}
+function lead(a,ap,b,bp,color,sag=.5){const mesh=new T.Mesh(new T.BufferGeometry(),mat(color,{roughness:.6}));mesh.castShadow=true;wiring.add(mesh);leads.push({a:byName(a),ap,b:byName(b),bp,mesh,sag,lane:wireLane,ext:wireExt});mesh.userData.part=byName('Internal wiring harness');pick.push(mesh)}
 // Rev B pin map: every net in the layout data, terminal to terminal. Nets from a U1 GPIO go through signal().
-const C3={};for(const k of Object.keys(N.get('U1').terminals))C3[k.replace(/^GPIO/,'')]=N.t('U1',k);
+const U1PIN={};for(const k of Object.keys(N.get('U1').terminals))U1PIN[k.replace(/^GPIO/,'')]=N.t('U1',k);
 const signalPins=[];
-function signal(gpio,to,terminal,color){signalPins.push(String(gpio));lead('ESP32-C3 SuperMini',C3[gpio],to,terminal,color,.2)}
-const nodeRef={U1:'ESP32-C3 SuperMini',U2:'SX1262 LoRa radio',U5:'PCF8574 I/O expander',U4:'DS3231 RTC module',U3:'ADXL345 GY-291 accelerometer','R/C':'1/4 W 1% resistors','BT1-A':'IFR18650 LiFePO4 backup cells','BT1-B':'IFR18650 LiFePO4 backup cells','BT1-C':'IFR18650 LiFePO4 backup cells',TP5000:'TP5000 LiFePO4 charger',BMS:'1S LiFePO4 BMS',F1:'PTC fuse F1',SW1:'SAFE sealed pushbutton',SW2:'NEED HELP sealed pushbutton',SW3:'TRAPPED sealed pushbutton',D1:'RGB status indicator',D2:'Low-battery indicator',J1:'DC jack J1',J2:'SMA bulkhead J2',SW4:'Power switch SW4',ANT:'3 dBi 915 MHz whip antenna',ADAPTER:'5 V wall adapter'};
+function signal(gpio,to,terminal,color){signalPins.push(String(gpio));lead('ESP32-S3 N16R8 DevKit',U1PIN[gpio],to,terminal,color,.2)}
+const nodeRef={U1:'ESP32-S3 N16R8 DevKit',U2:'SX1262 LoRa radio',U4:'DS3231 RTC module',U3:'ADXL345 GY-291 accelerometer','R/C':'1/4 W 1% resistors','BT1-A':'IFR18650 LiFePO4 backup cells','BT1-B':'IFR18650 LiFePO4 backup cells','BT1-C':'IFR18650 LiFePO4 backup cells',TP5000:'TP5000 LiFePO4 charger',BMS:'1S LiFePO4 BMS',F1:'PTC fuse F1',SW1:'SAFE sealed pushbutton',SW2:'NEED HELP sealed pushbutton',SW3:'TRAPPED sealed pushbutton',D1:'RGB status indicator',D2:'Low-battery indicator',J1:'DC jack J1',J2:'SMA bulkhead J2',SW4:'Power switch SW4',ANT:'3 dBi 915 MHz whip antenna',ADAPTER:'5 V wall adapter'};
 N.d.nets.forEach((n,i)=>{const c=netColor(n,i);for(const [a,b] of n.links){const [ra,ta]=endOf(a),[rb,tb]=endOf(b),pa=N.t(ra,ta),pb=N.t(rb,tb);if(Math.hypot(pa[0]-pb[0],pa[1]-pb[1],pa[2]-pb[2])<.05)continue;
- if(ra==='U1'&&/^GPIO/.test(ta))signal(ta.slice(4),nodeRef[rb],pb,c);else lead(nodeRef[ra],pa,nodeRef[rb],pb,c,n.kind==='signal'?.2:.3)}});
+ wireLane=i;wireExt=[ra,rb].some(r=>N.get(r).kind==='external');if(ra==='U1'&&/^GPIO/.test(ta))signal(ta.slice(4),nodeRef[rb],pb,c);else lead(nodeRef[ra],pa,nodeRef[rb],pb,c,n.kind==='signal'?.2:.3)}});
 
-function updateLeads(force=false){if(!force&&!wireDirty&&Math.abs(sep-lastWireSep)<.0005)return;root.updateMatrixWorld(true);wiring.updateMatrixWorld(true);for(const l of leads){const a=wiring.worldToLocal(attachPoint(l.a,l.ap)),b=wiring.worldToLocal(attachPoint(l.b,l.bp)),v=b.clone().sub(a);const p1=a.clone().addScaledVector(v,.3),p2=a.clone().addScaledVector(v,.7);p1.y-=l.sag;p2.y-=l.sag;p1.z+=.35;p2.z+=.35;const geo=new T.TubeGeometry(new T.CatmullRomCurve3([a,p1,p2,b]),24,.035,8);l.mesh.geometry.dispose();l.mesh.geometry=geo;}wireDirty=false;lastWireSep=sep;}
-function exportSetup(){saveActiveView();return {version:2,activeNode,views:{distress:{...nodeRegistry.distress.view},relay:{...nodeRegistry.relay.view}},nodes:{distress:{parts:editable.map(p=>({name:p.name,style:p.edit.style,mm:dimensions(p).toArray(),color:p.edit.color,vertices:p.edit.imported?Array.from(p.edit.imported.geometry.attributes.position.array):null}))}}}}
+function updateLeads(force=false){if(!force&&!wireDirty&&Math.abs(sep-lastWireSep)<.0005)return;root.updateMatrixWorld(true);wiring.updateMatrixWorld(true);const inner=[],ceil=N.z0('PCB1')+N.xo('PCB1').z*sep; // ceil: underside of the perfboard, wherever it has moved
+ for(const l of leads){const a=wiring.worldToLocal(attachPoint(l.a,l.ap)),b=wiring.worldToLocal(attachPoint(l.b,l.bp)),v=b.clone().sub(a);let geo;
+  if(l.ext){const p1=a.clone().addScaledVector(v,.3),p2=a.clone().addScaledVector(v,.7);p1.y-=l.sag;p2.y-=l.sag;p1.z+=.35;p2.z+=.35;geo=new T.TubeGeometry(new T.CatmullRomCurve3([a,p1,p2,b]),24,.035,8)}else{inner.push({l,a,b,net:l.lane,ceil});continue}l.mesh.geometry.dispose();l.mesh.geometry=geo;}
+ routeHarness(inner,Z_UP,.035).forEach((w,i)=>{const m=inner[i].l.mesh;m.geometry.dispose();m.geometry=wireTube(w,.035)});wireDirty=false;lastWireSep=sep;}
+function exportSetup(){return {version:2,activeNode,views:{distress:{vp:vpKey['distress:hardware']},relay:{vp:vpKey['relay:hardware']}},nodes:{distress:{parts:editable.map(p=>({name:p.name,style:p.edit.style,mm:dimensions(p).toArray(),color:p.edit.color,vertices:p.edit.imported?Array.from(p.edit.imported.geometry.attributes.position.array):null}))}}}}
 function loadSetup(data){const legacy=data.version===1,savedParts=legacy?data.parts:data.version===2?data.nodes?.distress?.parts:null;if(!Array.isArray(savedParts)||savedParts.length>30)throw Error('Invalid setup file');for(const item of savedParts){const p=byName(item.name);if(!p?.edit)continue;if(!Array.isArray(item.mm)||item.mm.length!==3||!item.mm.every(v=>Number.isFinite(v)&&v>=1&&v<=1000))throw Error('Invalid dimensions');if(!['original','headers','light','graphite','imported'].includes(item.style))throw Error('Invalid appearance');if(item.color&&!/^#[a-f\d]{6}$/i.test(item.color))throw Error('Invalid color');if(item.vertices){const check=meshFromVertices(item.vertices);check.geometry.dispose();check.material.dispose()}}
- for(const item of savedParts){const p=byName(item.name);if(!p?.edit)continue;restorePart(p);if(item.vertices)replaceModel(p,meshFromVertices(item.vertices));else setStyle(p,item.style);setDimensions(p,item.mm);if(item.color)setFinish(p,item.color)}if(!legacy){for(const id of ['distress','relay']){const v=data.views?.[id];if(v&&['th','ph','r'].every(k=>Number.isFinite(v[k])))nodeRegistry[id].view={th:v.th,ph:clamp(v.ph,.35,2.65),r:clamp(v.r,10,id==='relay'?240:70),pan:id==='relay'&&Number.isFinite(v.pan)?clamp(v.pan,-34.3,34.3):0,focus:['box','antenna','tower'].includes(v.focus)?v.focus:'box'}}switchNode(['distress','relay','console'].includes(data.activeNode)?data.activeNode:'distress',false)}wireDirty=true;showInfo(sel)}
+ for(const item of savedParts){const p=byName(item.name);if(!p?.edit)continue;restorePart(p);if(item.vertices)replaceModel(p,meshFromVertices(item.vertices));else setStyle(p,item.style);setDimensions(p,item.mm);if(item.color)setFinish(p,item.color)}if(!legacy){for(const id of ['distress','relay']){const k=data.views?.[id]?.vp;if(VIEWPOINTS[id].some(v=>v[0]===k))vpKey[id+':hardware']=k}switchNode(['distress','relay','console'].includes(data.activeNode)?data.activeNode:'distress',false)}wireDirty=true;showInfo(sel)}
 function initSetupControls(){const save=document.querySelector('#save-setup'),load=document.querySelector('#load-setup');save.onclick=()=>{const url=URL.createObjectURL(new Blob([JSON.stringify(exportSetup())],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='kalasag-component-setup.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};load.onchange=async()=>{try{loadSetup(JSON.parse(await load.files[0].text()))}catch(err){const h=document.querySelector('#info h2');h.textContent='Setup could not load';const p=document.querySelector('#info p');p.textContent=err.message}load.value=''}}
 
 /* UI */
@@ -679,7 +768,7 @@ const info=$('#info'),list=$('#list'),tags=$('#tags');let sel=null,helper=null,a
 /* Which view each tab shows. The Measured view itself is in measured.js. */
 const viewKind={distress:'hardware',relay:'hardware',console:'hardware'},measuredOn=()=>viewKind[activeNode]==='measured';
 function showInfo(p){if(measuredOn()){Measured.info(p);return}info.innerHTML='';const h=document.createElement('h2'),c=document.createElement('div'),d=document.createElement('p');c.className='c';
- if(p){h.textContent=p.name;c.textContent=p.cat;d.textContent=p.spec}else if(activeNode==='relay'){h.textContent='Mobile LoRa relay tower';c.textContent='3.2 m C-stand · true scale';d.textContent='Relay ready · 915–918 MHz · TX ≤ 15 dBm into the 8 dBi antenna (≈ 200 mW EIRP). The 158 × 90 × 60 box sits at ≈ 1.2 m on the mast; the 12 V 7 Ah battery is in its own case at the tripod foot, with the 2 A fuse at the battery end of the lead. Select a part, or open the box with X-ray / Exploded.'}else if(activeNode==='console'){h.textContent='Console node';c.textContent=consoleView==='dashboard'?'SIMULATION · Incident operations':'USB LoRa transceiver · parts register';d.textContent=consoleView==='dashboard'?'Test incident data is generated locally. Send a test alert, acknowledge its receipt and dispatch a simulated response. Switch to Hardware to inspect the transceiver.':'Select hardware, expose the case with X-ray or explode the assembly. Dashboard shows simulated incidents; no live devices are connected.'}else{h.textContent='Distress node';c.textContent='Parts register · layout data 2026-11-27';d.textContent='158 × 90 × 60 IP65 case on a wall. Three IFR18650 cells (1S3P) sit under the perfboard; buttons in a column on the right of the lid with the LEDs beside them; external 915–918 MHz whip on the SMA bulkhead J2. Wires follow the Rev B pin map. Select a part for its register row and datasheet.'}
+ if(p){h.textContent=p.name;c.textContent=p.cat;d.textContent=p.spec}else if(activeNode==='relay'){h.textContent='Mobile LoRa relay tower';c.textContent='3.2 m C-stand · true scale';d.textContent='Relay ready · 915–918 MHz · TX ≤ 15 dBm into the 8 dBi antenna (≈ 200 mW EIRP). The 158 × 90 × 60 box sits at ≈ 1.2 m on the mast; the 12 V 7 Ah battery is in its own case at the tripod foot, with the 2 A fuse at the battery end of the lead. Select a part, or open the box with X-ray / Exploded.'}else if(activeNode==='console'){h.textContent='Console node';c.textContent=consoleView==='dashboard'?'SIMULATION · Incident operations':'USB LoRa transceiver · parts register';d.textContent=consoleView==='dashboard'?'Test incident data is generated locally. Send a test alert, acknowledge its receipt and dispatch a simulated response. Switch to Hardware to inspect the transceiver.':'Select hardware, expose the case with X-ray or explode the assembly. Dashboard shows simulated incidents; no live devices are connected.'}else{h.textContent='Distress node';c.textContent='Parts register · layout data 2026-11-27';d.textContent='158 × 90 × 60 IP65 case on a wall. Three IFR18650 cells (1S3P) sit under the perfboard; buttons in a column on the right of the lid with the LEDs beside them; external 915–918 MHz whip on the SMA bulkhead J2. Wires follow the Rev C pin map (ESP32-S3 N16R8, no I/O expander). Select a part for its register row and datasheet.'}
  info.append(h,c,d);if(p){const rb=regBlock(p);if(rb)info.append(rb);if(activeNode==='distress')editInfo(p)}}
 function select(p){sel=(sel===p)?null:p;if(helper){scene.remove(helper);helper=null}
  if(sel){helper=new T.BoxHelper(sel.obj,0xff7a2f);helper.material.depthTest=false;helper.renderOrder=10;scene.add(helper)}
@@ -687,32 +776,33 @@ function select(p){sel=(sel===p)?null:p;if(helper){scene.remove(helper);helper=n
 function renderPartList(nodeParts){list.innerHTML='';tags.innerHTML='';for(const p of nodeParts){const li=document.createElement('button');li.innerHTML='<i></i><span></span><em></em>';li.children[0].textContent=p.id;li.children[1].textContent=p.name;li.children[2].textContent=modelSources[p.name]?.kind==='missing'?'Custom':'';li.children[2].className='quiet-status';li.onclick=()=>{if(activeNode==='console'&&consoleView==='dashboard')setView('hardware');select(p)};const w=document.createElement('li');w.append(li);list.append(w);p.li=li;const t=document.createElement('div');t.className='tag';t.tabIndex=0;t.setAttribute('role','button');t.innerHTML='<b></b><span class="nm"></span>';t.children[0].textContent=p.id;t.children[1].textContent=p.name;t.title=p.name;t.onclick=()=>select(p);t.onkeydown=e=>{if(e.key==='Enter')select(p)};t.onpointerenter=()=>{tagHover=p};t.onpointerleave=()=>{if(tagHover===p)tagHover=null};tags.append(t);p.tag=t;p.members=p.groupLead=null}if(leaders)tags.append(leaders);tagHover=hoverPart=null}
 renderPartList(parts);showInfo(null);initSetupControls();
 
-let sep=0,sepT=0,xr=0,xrT=0,th=.32,thT=.32,ph=1.35,phT=1.35,r=28,rT=28;
+let sep=0,sepT=0,xr=0,xrT=0,th=.32,thT=.32,ph=1.35,phT=1.35,r=28,rT=28,frameRatio=.7;
 const seg=[...document.querySelectorAll('#seg button')],sl=$('#sl');
-let relayFraming='box',consoleView='hardware',panY=0,panYT=0,relayHeightRatio=1;
-const focusTargets={box:relayBoxCentre.clone(),antenna:relayAntCentre.clone(),tower:new T.Vector3(0,(relayTipY-14)/2,0)};
-const expR=(id,base,s)=>id==='distress'?base+13*s:base*(1+.5*s);$('#mast-height').max=((relayTipY+14)/7).toFixed(2);
-const cameraTarget=new T.Vector3(0,0,1.5);
-const nodeRegistry={distress:{root,parts,pick,title:'KALASAG Survivor Distress Node',subtitle:'Wall-mounted · 158 × 90 × 60 case · drag to inspect · scroll to zoom',baseR:28,view:{th:.32,ph:1.35,r:28}},relay:{root:relayRoot,parts:relayParts,pick:relayPick,title:'KALASAG Mobile Relay Tower',subtitle:'3.2 m C-stand · tip ≈ 4.1 m · 915–918 MHz · true scale',baseR:3,view:{th:.38,ph:1.35,r:3,pan:0}},console:{root:consoleRoot,parts:consoleParts,pick:consolePick,title:'KALASAG Console Node',subtitle:'USB LoRa transceiver on a desk · drag to inspect',baseR:40,view:{th:.32,ph:.95,r:40}}};
-function saveActiveView(){if(measuredOn()){Measured.save();return}const n=nodeRegistry[activeNode];if(n?.view)n.view={th:thT,ph:phT,r:rT,pan:panYT,focus:activeNode==='relay'?relayFraming:undefined}}
+let consoleView='hardware',panY=0,panYT=0,free=true,glide=null;
+$('#mast-height').max=((relayTipY+14)/7).toFixed(2);
+const cameraTarget=new T.Vector3(0,0,1.5),UP=new T.Vector3(0,1,0);
+const nodeRegistry={distress:{root,parts,pick,title:'KALASAG Survivor Distress Node',subtitle:'Wall-mounted · 158 × 90 × 60 case · ESP32-S3 N16R8'},relay:{root:relayRoot,parts:relayParts,pick:relayPick,title:'KALASAG Mobile Relay Tower',subtitle:'3.2 m C-stand · tip ≈ 4.1 m · 915–918 MHz · ESP32-S3 N16R8 · true scale'},console:{root:consoleRoot,parts:consoleParts,pick:consolePick,title:'KALASAG Console Node',subtitle:'USB LoRa transceiver on a desk · ESP32-S3 N16R8'}};
 function setConsoleView(view){consoleView=view;stage.classList.toggle('console-mode',activeNode==='console'&&view==='dashboard');$('#app').classList.toggle('dashboard-mode',activeNode==='console'&&view==='dashboard');$('#node-subtitle').textContent=view==='dashboard'?'SIMULATION · Offline incident operations · no live devices connected':nodeRegistry.console.subtitle;showInfo(view==='dashboard'?null:sel)}
 function syncViewButtons(){document.querySelectorAll('#view-tabs button').forEach(b=>{const on=b.dataset.view===viewKind[activeNode];b.classList.toggle('on',on);b.setAttribute('aria-pressed',String(on))});$('#view-tabs [data-view="dashboard"]').hidden=activeNode!=='console'}
-function setView(view){if(viewKind[activeNode]===view)return;saveActiveView();viewKind[activeNode]=view;switchNode(activeNode,false,false)}
+function setView(view){if(viewKind[activeNode]===view)return;viewKind[activeNode]=view;switchNode(activeNode,false)}
 $('#view-tabs').addEventListener('click',e=>{const b=e.target.closest('[data-view]');if(b)setView(b.dataset.view)});
-function switchNode(id,updateHash=true,save=true){if(free)setFree(false,true);if(!nodeRegistry[id])id='distress';if(save)saveActiveView();activeNode=id;const n=nodeRegistry[id];if(helper){scene.remove(helper);helper=null}sel=null;
+function switchNode(id,updateHash=true){if(!nodeRegistry[id])id='distress';activeNode=id;const n=nodeRegistry[id];if(helper){scene.remove(helper);helper=null}sel=null;
  root.visible=id==='distress';relayRoot.visible=id==='relay';consoleRoot.visible=id==='console';wall.visible=floor.visible=id==='distress';
  stage.classList.toggle('console-mode',id==='console'&&consoleView==='dashboard');$('#app').classList.toggle('dashboard-mode',id==='console'&&consoleView==='dashboard');$('#node-title').textContent=n.title;$('#node-subtitle').textContent=n.subtitle;$('#cap').style.display=id==='console'?'none':'';$('#light-legend').hidden=id!=='distress';$('#relay-status').hidden=id!=='relay';
- $('.setup-tools').style.display=id==='distress'?'flex':'none';$('#lid').style.display=id==='distress'?'':'none';$('#guard').style.display=id==='distress'?'':'none';$('#relay-focus').hidden=$('#pan-control').hidden=$('#nav-hint').hidden=id!=='relay';
+ $('.setup-tools').style.display=id==='distress'?'flex':'none';$('#lid').style.display=id==='distress'?'':'none';$('#guard').style.display=id==='distress'?'':'none';
  document.querySelectorAll('#node-tabs button').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.node===id)));
- activeParts=n.parts;activePick=n.pick;renderPartList(activeParts);const v=n.view;if(id==='relay'&&focusTargets[v.focus])relayFraming=v.focus;thT=v.th;phT=v.ph;rT=v.r;panYT=v.pan||0;sepT=xrT=0;sl.value=0;seg.forEach(b=>b.classList.toggle('on',b.dataset.m==='asm'));
- showInfo(null);if(id==='relay'){document.querySelectorAll('[data-focus]').forEach(b=>{b.classList.toggle('on',b.dataset.focus===relayFraming);b.setAttribute('aria-pressed',String(b.dataset.focus===relayFraming))});$('#capt').textContent='Relay ready · Automatic alert forwarding';$('#dot').style.background='#2aff6a';syncHeight()}if(id==='console')setConsoleView(viewKind.console);
+ activeParts=n.parts;activePick=n.pick;renderPartList(activeParts);sepT=xrT=0;sl.value=0;seg.forEach(b=>b.classList.toggle('on',b.dataset.m==='asm'));
+ showInfo(null);if(id==='relay'){$('#capt').textContent='Relay ready · Automatic alert forwarding';$('#dot').style.background='#2aff6a'}if(id==='console')setConsoleView(viewKind.console);
  syncViewButtons();window.Measured?.apply(id);
  if(updateHash)history.replaceState(null,'','#'+id);resize();
+ // Free cam after every tab or view switch, at the viewpoint this tab and view used last.
+ setFree(true);buildViewpoints();goTo(currentVp(),true)
 }
 $('#node-tabs').addEventListener('click',e=>{const b=e.target.closest('button[data-node]');if(b)switchNode(b.dataset.node)});window.addEventListener('hashchange',()=>switchNode(location.hash.slice(1),false));
-function mode(m){sepT=m==='exp'?1:0;xrT=m==='xray'?1:0;sl.value=sepT*100;if(measuredOn()){Measured.explode();seg.forEach(b=>b.classList.toggle('on',b.dataset.m===m));return}const base=nodeRegistry[activeNode]?.baseR||28;rT=m==='exp'?expR(activeNode,base,1):base;seg.forEach(b=>b.classList.toggle('on',b.dataset.m===m))}
+// Assembled / X-ray / Exploded; the camera then glides to the current viewpoint worked out for the new layout.
+function mode(m,keepCam){sepT=m==='exp'?1:0;xrT=m==='xray'?1:0;sl.value=sepT*100;seg.forEach(b=>b.classList.toggle('on',b.dataset.m===m));if(!keepCam)goTo(currentVp())}
 seg.forEach(b=>b.onclick=()=>mode(b.dataset.m));
-sl.oninput=()=>{sepT=sl.value/100;xrT=0;if(measuredOn())Measured.explode();else rT=expR(activeNode,nodeRegistry[activeNode]?.baseR||28,sepT);seg.forEach(b=>b.classList.remove('on'))};
+sl.oninput=()=>{sepT=sl.value/100;xrT=0;seg.forEach(b=>b.classList.remove('on'))};
 /* Part labels: one per part. On hover (plus the selected part), on the parts, or in side columns with leader lines. */
 var labelMode='hover',hoverPart=null,tagHover=null,hoverXY=null;try{labelMode=localStorage.getItem('kalasag-labels')||'hover'}catch{}
 $('#lbm').value=labelMode;$('#lbm').onchange=e=>{labelMode=e.target.value;try{localStorage.setItem('kalasag-labels',labelMode)}catch{}};
@@ -720,33 +810,80 @@ var SVGNS='http://www.w3.org/2000/svg',leaders=document.createElementNS(SVGNS,'s
 function partAt(x,y){const b=cv.getBoundingClientRect();mp.set((x-b.left)/b.width*2-1,-((y-b.top)/b.height)*2+1);ray.setFromCamera(mp,cam);const h=ray.intersectObjects(activePick,false).find(i=>!(xr>.5&&i.object.userData.part.shell));return h?h.object.userData.part:null}
 // Parts of the same kind share one label (p.members, set by the Measured view); it points at each of them.
 function placeTags(W,H){const mode=labelMode,focus=tagHover||hoverPart,shown=[];let d='';
- for(const p of activeParts){if(!p.tag)continue;if(p.groupLead){p.tag.style.display='none';continue}
+ for(const p of activeParts){if(!p.tag)continue;p.tag.classList.remove('compact');if(p.groupLead){p.tag.style.display='none';continue}
   const mem=p.members||[p],at=[];for(const m of mem){tmp.set(...m.anchor);m.obj.localToWorld(tmp);tmp.project(cam);if(tmp.z>-1&&tmp.z<1&&Math.abs(tmp.x)<1&&Math.abs(tmp.y)<1)at.push([(tmp.x*.5+.5)*W,(-tmp.y*.5+.5)*H])}
   const hot=mem.includes(sel)||mem.includes(focus);p.tag.classList.toggle('open',hot);p.tag.classList.toggle('hot',mem.includes(sel));
   if(!at.length||mode==='off'||(mode==='hover'&&!hot)){p.tag.style.display='none';continue}
   p.tag.style.display='';shown.push({p,hot,x:at[0][0],y:at[0][1],at,w:p.tag.offsetWidth,h:p.tag.offsetHeight})}
  const dot=(x,y)=>`M${x-2.2} ${y}a2.2 2.2 0 1 0 4.4 0a2.2 2.2 0 1 0 -4.4 0`;
  if(mode==='side'){const r=stage.getBoundingClientRect(),top=Math.max($('#inspection-nav').getBoundingClientRect().bottom-r.top+6,8),bottom=$('#ctl').getBoundingClientRect().top-r.top-6;
-  for(const left of [true,false]){const col=shown.filter(q=>(q.x<W/2)===left).sort((a,b)=>a.y-b.y);let y=top;
-   for(const q of col){q.ty=Math.max(q.y-q.h/2,y);y=q.ty+q.h+3}
-   let lim=Math.max(bottom,top+40);for(let i=col.length-1;i>=0;i--){const q=col[i];q.ty=Math.max(top,Math.min(q.ty,lim-q.h));lim=q.ty-3}
-   for(const q of col){q.tx=left?8:W-8-q.w;for(const [x,y] of q.at)d+=`M${left?q.tx+q.w:q.tx} ${q.ty+q.h/2}L${x} ${y}`+dot(x,y)}}}
+  // Two columns; labels nearest the middle move across when a column would run past the free height.
+  const cols=[shown.filter(q=>q.x<W/2),shown.filter(q=>q.x>=W/2)],fits=(c,q)=>c.reduce((s,x)=>s+x.h+3,q?q.h+3:0)<=bottom-top;
+  for(let i=0;i<shown.length;i++){const k=!fits(cols[0])?0:!fits(cols[1])?1:-1;if(k<0)break;const q=cols[k].sort((a,b)=>Math.abs(a.x-W/2)-Math.abs(b.x-W/2))[0];if(!fits(cols[1-k],q))break;cols[k].shift();cols[1-k].push(q)}
+  for(const left of [true,false]){const all=cols[left?0:1].sort((a,b)=>a.y-b.y),cap=Math.max(1,Math.floor((bottom-top+3)/((all[0]?.h||20)+3))),n=Math.ceil(all.length/cap);
+   // Still too many for one column (a phone): number badges in narrow sub-columns from the edge.
+   if(n>1)for(const q of all){q.p.tag.classList.add('compact');q.w=q.p.tag.offsetWidth}
+   const cw=Math.max(0,...all.map(q=>q.w))+4;
+   for(let c=0;c<n;c++){const col=all.filter((q,i)=>i%n===c);let y=top;
+    for(const q of col){q.ty=Math.max(q.y-q.h/2,y);y=q.ty+q.h+3}
+    let lim=Math.max(bottom,top+40);for(let i=col.length-1;i>=0;i--){const q=col[i];q.ty=Math.max(top,Math.min(q.ty,lim-q.h));lim=q.ty-3}
+    for(const q of col){q.tx=left?8+c*cw:W-8-q.w-c*cw;for(const [x,y] of q.at)d+=`M${left?q.tx+q.w:q.tx} ${q.ty+q.h/2}L${x} ${y}`+dot(x,y)}}}}
  else{const taken=[];shown.sort((a,b)=>b.hot-a.hot);
   for(const q of shown){q.tx=q.x-11;q.ty=q.y-q.h/2;const y0=q.ty,hits=yy=>taken.some(t=>q.tx<t[0]+t[2]&&t[0]<q.tx+q.w&&yy<t[1]+t[3]&&t[1]<yy+q.h);
-   for(let s=1;mode==='parts'&&hits(q.ty)&&s<=24;s++)q.ty=y0+(s%2?1:-1)*Math.ceil(s/2)*(q.h+2);taken.push([q.tx,q.ty,q.w,q.h]);
+   for(let s=1;mode==='parts'&&hits(q.ty)&&s<=24;s++)q.ty=y0+(s%2?1:-1)*Math.ceil(s/2)*(q.h+2);
+   // No room nearby (a crowded phone screen): show it as its number badge.
+   if(mode==='parts'&&hits(q.ty)&&!q.hot){q.p.tag.classList.add('compact');q.w=q.p.tag.offsetWidth;q.ty=y0;for(let s=1;hits(q.ty)&&s<=60;s++)q.ty=y0+(s%2?1:-1)*Math.ceil(s/2)*(q.h+2)}
+   taken.push([q.tx,q.ty,q.w,q.h]);
    q.at.forEach(([x,y],i)=>{if(i||Math.abs(q.ty-y0)>3)d+=`M${q.tx+11} ${q.ty+q.h/2}L${x} ${y}`+dot(x,y)})}}
  for(const q of shown)q.p.tag.style.transform=`translate(${Math.round(q.tx)}px,${Math.round(q.ty)}px)`;
  leaderPath.setAttribute('d',d)}
-function relayFit(){const angle=2*Math.atan(Math.tan(cam.fov*Math.PI/360)*Math.min(relayHeightRatio,cam.aspect));return ({box:.9,antenna:antL/2+.6,tower:(relayTipY+14)/2+.8}[relayFraming])/Math.sin(angle/2)}
-function syncHeight(){const height=(focusTargets[relayFraming].y+panYT+14)/7;$('#mast-height').value=height;$('#height-output').textContent=height.toFixed(1)+' m'}
-function setFocus(focus){relayFraming=focus;panYT=0;nodeRegistry.relay.baseR=relayFit();rT=expR('relay',nodeRegistry.relay.baseR,sepT);document.querySelectorAll('[data-focus]').forEach(b=>{b.classList.toggle('on',b.dataset.focus===focus);b.setAttribute('aria-pressed',String(b.dataset.focus===focus))});syncHeight()}
-$('#relay-focus').addEventListener('click',e=>{const b=e.target.closest('[data-focus]');if(b)setFocus(b.dataset.focus)});
-function panHeight(delta){panYT=clamp(focusTargets[relayFraming].y+panYT+delta,-14,relayTipY)-focusTargets[relayFraming].y;syncHeight()}
-$('#mast-height').oninput=e=>{panYT=Number(e.target.value)*7-14-focusTargets[relayFraming].y;syncHeight()};
-$('#rv').onclick=()=>{setFree(false);$('#ar').checked=false;if(measuredOn()){Measured.reset();return}thT=activeNode==='relay'?.38:.32;phT=activeNode==='console'?.95:1.35;panYT=0;if(activeNode==='relay')setFocus('box');else rT=expR(activeNode,nodeRegistry[activeNode].baseR,sepT)};
+/* Viewpoints. Each is a camera position and a look-at point worked out from the bounds of one region of the device, seen
+   from a set direction, at the separation the view is heading to. So each suits its own device, and the Measured view
+   frames its own parts. Clicking one glides the free cam there; in Orbit mode the orbit turns around its look-at point.
+   [key, label, region, direction from the target toward the camera (world axes), shows the inside (X-ray if closed)] */
+const VIEWPOINTS={
+ distress:[['front','Front','device',[0,.15,1]],['top','Top','case',[0,1,.55]],['inside','Inside','inside',[.1,.15,1],1],['left','Left','device',[-1,.2,.35]],['back','Back','device',[.35,.2,-1]]],
+ relay:[['box','Box','case',[.35,.15,1]],['inside','Inside the box','inside',[.12,.18,1],1],['antenna','Antenna','antenna',[.4,-.05,1]],['battery','Battery case','battery',[.6,.55,1]],['tower','Whole tower','whole',[.45,.1,1]]],
+ console:[['desk','Desk','whole',[0,.8,1]],['top','Top','case',[0,1,.1]],['inside','Inside','inside',[0,.95,.6],1],['antenna','Antenna','antenna',[-.4,.35,1]]]};
+const vpKey={},vpId=()=>activeNode+':'+viewKind[activeNode],currentVp=()=>vpKey[vpId()]||VIEWPOINTS[activeNode][0][0];
+let vpLook=new T.Vector3(),vpDist=20,panRange=[-1e9,1e9];
+// What a part is, for framing: its layout kind (floor, under, board, onboard, lid, wall, cutout, external, site), 'shell' for
+// the case, 'ghost' for the adapter and laptop drawn as ghosts, 'cable' for wiring, and 'mount' for stands and brackets.
+const partKind=p=>{if(p.kind)return p.kind;const q=p.measured||(p.refs?.length&&p.frame.get(p.refs[0]));return q?(q.look==='ghost'?'ghost':q.kind):p.shell?'shell':'mount'};
+for(const p of [parts.find(p=>p.obj===wiring),relayParts.find(p=>p.obj===coax),relayCablePart])p.kind='cable';
+const REGION={whole:k=>k!=='cable',device:k=>k!=='cable'&&k!=='ghost',case:k=>['shell','floor','under','board','onboard','lid','wall','cutout'].includes(k),inside:k=>['floor','under','board','onboard'].includes(k),
+ antenna:(k,ref)=>ref==='ANT',battery:(k,ref)=>k==='site'&&['CASE','BT1','F1'].includes(ref)};
+function regionBox(region){const b=new T.Box3(),test=REGION[region];
+ for(const p of activeParts)if(test(partKind(p),p.measured?.ref||p.refs?.[0]))b.union(new T.Box3().setFromObject(p.obj));
+ if(measuredOn()&&['whole','device','case'].includes(region))b.union(Measured.shell());return b}
+// Parts at a given separation; the loop moves them on from there.
+function placeParts(s){movers.forEach(m=>m.o.position.copy(m.v).multiplyScalar(s));if(measuredOn())Measured.place(s);scene.updateMatrixWorld(true)}
+function framing(region,dir,s){placeParts(s);const b=regionBox(region),wb=regionBox('whole');placeParts(sep);if(b.isEmpty())return null;
+ const c=b.getCenter(new T.Vector3()),d=new T.Vector3(...dir).normalize(),rt=new T.Vector3().crossVectors(UP,d).normalize(),up=new T.Vector3().crossVectors(d,rt);let hw=0,hh=0,hd=0;
+ for(let i=0;i<8;i++){const q=new T.Vector3(i&1?b.max.x:b.min.x,i&2?b.max.y:b.min.y,i&4?b.max.z:b.min.z).sub(c);hw=Math.max(hw,Math.abs(q.dot(rt)));hh=Math.max(hh,Math.abs(q.dot(up)));hd=Math.max(hd,q.dot(d))}
+ const t=Math.tan(cam.fov*Math.PI/360),dist=Math.max(hw/(t*cam.aspect),hh/(t*frameRatio))*1.12+hd;
+ return {pos:c.clone().addScaledVector(d,dist),look:c,dist,range:[wb.min.y,wb.max.y]}}
+function buildViewpoints(){const bar=$('#viewpoints');bar.innerHTML='';for(const [key,label] of VIEWPOINTS[activeNode]){const b=document.createElement('button');b.type='button';b.dataset.vp=key;b.textContent=label;bar.append(b)}syncViewpoints()}
+function syncViewpoints(){const k=currentVp();document.querySelectorAll('#viewpoints button').forEach(b=>{const on=b.dataset.vp===k;b.classList.toggle('on',on);b.setAttribute('aria-pressed',String(on))})}
+$('#viewpoints').addEventListener('click',e=>{const b=e.target.closest('[data-vp]');if(b){goTo(b.dataset.vp,false,true);b.blur()}});
+function goTo(key,instant=false,asked=false){const list=VIEWPOINTS[activeNode],v=list.find(x=>x[0]===key)||list[0];vpKey[vpId()]=v[0];
+ if(asked&&v[4]&&!sepT&&!xrT)mode('xray',true); // a closed case shows its inside through X-ray
+ const f=framing(v[2],v[3],sepT);syncViewpoints();if(!f)return;vpLook.copy(f.look);vpDist=f.dist;panRange=f.range;panYT=0;
+ cam.near=clamp(f.dist*.004,.01,.5);cam.far=Math.max(300,f.dist*40);cam.updateProjectionMatrix();fly.speed=clamp(f.dist*.15,.1,200);window.Measured?.stale();
+ if(free)glideTo(f.pos,f.look,instant);else{const o=f.pos.clone().sub(f.look);rT=o.length();thT=Math.atan2(o.x,o.z);phT=clamp(Math.acos(clamp(o.y/rT,-1,1)),.06,3.08);if(instant){r=rT;th=thT;ph=phT;panY=0;cameraTarget.copy(f.look)}}
+ syncHeight()}
+// Orbit mode only: the relay's mast-height slider moves the orbit target up and down the tower.
+function syncHeight(){const on=!free&&activeNode==='relay'&&!measuredOn();$('#pan-control').hidden=!on;if(!on)return;const height=(vpLook.y+panYT+14)/7;$('#mast-height').value=height;$('#height-output').textContent=height.toFixed(1)+' m'}
+function panHeight(delta){panYT=clamp(vpLook.y+panYT+delta,...panRange)-vpLook.y;syncHeight()}
+$('#mast-height').oninput=e=>{panYT=clamp(Number(e.target.value)*7-14,...panRange)-vpLook.y;syncHeight()};
+$('#rv').onclick=()=>{$('#ar').checked=false;goTo(VIEWPOINTS[activeNode][0][0])};
 /* The view switch row sits just under the title block, whatever its height. */
 function placeNav(){$('#inspection-nav').style.top=stage.classList.contains('console-mode')?'':Math.round($('.ttl').getBoundingClientRect().bottom-stage.getBoundingClientRect().top+6)+'px'}
-function resize(){const w=stage.clientWidth,h=stage.clientHeight;renderer.setSize(w,h,false);cam.aspect=w/h;cam.clearViewOffset();placeNav();if(measuredOn()){Measured.resize(w,h);cam.updateProjectionMatrix();return}if(activeNode==='distress'){const rect=stage.getBoundingClientRect(),top=$('#inspection-nav').getBoundingClientRect().bottom-rect.top+10,bottom=$('#ctl').getBoundingClientRect().top-rect.top-10,ratio=clamp((bottom-top)/h,.25,1),shift=(top+bottom)/2-h/2;cam.setViewOffset(w,h,0,-shift,w,h);const previous=nodeRegistry.distress.baseR;nodeRegistry.distress.baseR=11.5/Math.sin(Math.atan(Math.tan(cam.fov*Math.PI/360)*Math.min(ratio,cam.aspect)));rT=rT*nodeRegistry.distress.baseR/previous}if(activeNode==='relay'){const rect=stage.getBoundingClientRect(),top=$('#inspection-nav').getBoundingClientRect().bottom-rect.top+10,bottom=$('#ctl').getBoundingClientRect().top-rect.top-10;relayHeightRatio=clamp((bottom-top)/h,.25,1);const shift=(top+bottom)/2-h/2;cam.setViewOffset(w,h,0,-shift,w,h)}cam.updateProjectionMatrix();if(activeNode==='relay'){panYT=clamp(focusTargets[relayFraming].y+panYT,-14,relayTipY)-focusTargets[relayFraming].y;syncHeight();const previous=nodeRegistry.relay.baseR,fit=relayFit();rT=clamp(rT*fit/previous,1.2,240);nodeRegistry.relay.baseR=fit}else if(activeNode==='console'){const previous=nodeRegistry.console.baseR;nodeRegistry.console.baseR=40/Math.min(1,cam.aspect);rT=rT*nodeRegistry.console.baseR/previous}}
+// The device is framed in the free part of the stage, between the view switch row and the control bar.
+function resize(){const w=stage.clientWidth,h=stage.clientHeight;if(!w||!h)return;renderer.setSize(w,h,false);cam.aspect=w/h;placeNav();
+ if(stage.classList.contains('console-mode')){cam.clearViewOffset();cam.updateProjectionMatrix();return}
+ const rect=stage.getBoundingClientRect(),top=$('#inspection-nav').getBoundingClientRect().bottom-rect.top+8,bottom=$('#ctl').getBoundingClientRect().top-rect.top-8;
+ frameRatio=clamp((bottom-top)/h,.25,1);cam.setViewOffset(w,h,0,-((top+bottom)/2-h/2),w,h);cam.updateProjectionMatrix()}
 new ResizeObserver(resize).observe(stage);resize();
 
 /* Console alert simulation. */
@@ -762,28 +899,37 @@ function resetFlow(){flowTimers.forEach(clearTimeout);flowTimers=[];flowState=0;
 $('#test-alert').onclick=()=>{resetFlow();$('#incident-title').textContent='KSG-001 · Simulated NEED HELP';$('#incident-spatial').textContent='B3 · 304 · EAST';$('#incident-location').textContent='Building 3 · Floor 3 · Room 304 · East zone (test)';$('#incident-severity').textContent='High · NEED HELP';$('#incident-ack').textContent='In transit';$('#incident-dispatch').textContent='Not dispatched';setFlow(1,'Simulated NEED HELP alert sent from B3 · 304 · EAST');flowTimers.push(setTimeout(()=>setFlow(2,'Relay R-01 received the test packet and returned acknowledgement'),700),setTimeout(()=>setFlow(3,'Console transceiver forwarded test incident KSG-001 over USB; simulated auto-acknowledgement'),1400))};
 ackAlert.onclick=()=>{if(flowState===2)setFlow(3,'Operator acknowledged simulated incident KSG-001')};
 dispatchHelp.onclick=()=>{if(flowState===3)setFlow(4,'Simulated response team dispatched; final status returned through Relay R-01')};$('#reset-flow').onclick=resetFlow;
-/* Free cam: fly anywhere. Drag looks around; W A S D / arrows move, Q / E go down / up, Shift is faster;
-   right-drag, Shift-drag or two fingers slide; the wheel or a pinch moves forward. Esc, Reset view or a tab change return to orbit. */
-let free=false;const fly={pos:new T.Vector3(),yaw:0,pitch:0,speed:5,keys:new Set()},UP=new T.Vector3(0,1,0);
+/* Camera. Free cam is the main movement and is on by default: drag to look; W A S D / arrows move, Q / E go down / up,
+   Shift is faster; right-drag, Shift-drag or two fingers slide; the wheel or a pinch moves forward. The Orbit toggle in the
+   control bar switches to the orbit camera, which turns around the current viewpoint's look-at point; auto-rotate and the
+   relay's mast-height slider show only in Orbit mode. A tab or view switch returns to free cam. */
+const fly={pos:new T.Vector3(),yaw:0,pitch:0,speed:5,keys:new Set()};
 const flyFwd=()=>new T.Vector3(-Math.sin(fly.yaw)*Math.cos(fly.pitch),Math.sin(fly.pitch),-Math.cos(fly.yaw)*Math.cos(fly.pitch));
 const flyRight=()=>new T.Vector3(Math.cos(fly.yaw),0,-Math.sin(fly.yaw));
 function flyMove(x,y,z){fly.pos.addScaledVector(flyRight(),x).addScaledVector(UP.clone().applyQuaternion(cam.quaternion),y).addScaledVector(flyFwd(),z)}
-function setFree(on,jump=false){if(on===free)return;free=on;fly.keys.clear();const b=$('#fc');b.setAttribute('aria-pressed',String(on));b.textContent=on?'Exit free cam':'Free cam';$('#fc-hint').hidden=!on;
- if(on){fly.pos.set(cameraTarget.x+r*Math.sin(ph)*Math.sin(th),cameraTarget.y+r*Math.cos(ph),cameraTarget.z+r*Math.sin(ph)*Math.cos(th));const d=cameraTarget.clone().sub(fly.pos).normalize();fly.yaw=Math.atan2(-d.x,-d.z);fly.pitch=Math.asin(clamp(d.y,-1,1));fly.speed=measuredOn()?clamp(Measured.range()[1]*.05,.5,200):activeNode==='relay'?{box:1.3,antenna:3,tower:9}[relayFraming]:activeNode==='console'?8:5;$('#ar').checked=false;cam.near=.02;cam.updateProjectionMatrix();return}
- cam.near=.1;cam.updateProjectionMatrix();if(jump)return;
- // Hand back to the orbit camera where the free cam stopped, then glide back to the framed view.
- const dist=Math.max(r,1);cameraTarget.copy(fly.pos).addScaledVector(flyFwd(),dist);const v=fly.pos.clone().sub(cameraTarget);th=thT=Math.atan2(v.x,v.z);ph=Math.acos(clamp(v.y/dist,-1,1));phT=clamp(ph,.35,2.65);r=dist}
+// Glide the free cam to a position, looking at a point (the shorter way round).
+function glideTo(pos,look,instant){const d=look.clone().sub(pos).normalize(),yaw=Math.atan2(-d.x,-d.z),pitch=Math.asin(clamp(d.y,-1,1));
+ if(instant){fly.pos.copy(pos);fly.yaw=yaw;fly.pitch=pitch;glide=null;if(free)flyStep(0);return}
+ glide={pos:pos.clone(),yaw:fly.yaw+Math.atan2(Math.sin(yaw-fly.yaw),Math.cos(yaw-fly.yaw)),pitch}}
+function setFree(on){if(on===free)return;free=on;fly.keys.clear();glide=null;$('#orbit').setAttribute('aria-pressed',String(!on));$('#fc-hint').hidden=!on;$('#nav-hint').hidden=on;$('#ar-wrap').hidden=on;if(on)$('#ar').checked=false;
+ if(on){fly.pos.copy(cam.position);const d=cameraTarget.clone().sub(cam.position).normalize();fly.yaw=Math.atan2(-d.x,-d.z);fly.pitch=Math.asin(clamp(d.y,-1,1))}
+ else{// Orbit from where the free cam is; its target then glides onto the viewpoint's look-at point.
+  const dist=Math.max(fly.pos.distanceTo(vpLook),.05);cameraTarget.copy(fly.pos).addScaledVector(flyFwd(),dist);const v=fly.pos.clone().sub(cameraTarget);th=thT=Math.atan2(v.x,v.z);ph=phT=clamp(Math.acos(clamp(v.y/dist,-1,1)),.06,3.08);r=rT=dist;panY=panYT=0}
+ syncHeight()}
 function flyStep(dt){const K=fly.keys,m=new T.Vector3(),f=flyFwd(),rt=flyRight();
- if(K.has('w')||K.has('arrowup'))m.add(f);if(K.has('s')||K.has('arrowdown'))m.sub(f);if(K.has('d')||K.has('arrowright'))m.add(rt);if(K.has('a')||K.has('arrowleft'))m.sub(rt);if(K.has('e')||K.has(' '))m.add(UP);if(K.has('q')||K.has('c'))m.sub(UP);
- if(m.lengthSq())fly.pos.addScaledVector(m.normalize(),fly.speed*(K.has('shift')?3:1)*dt);
+ if(K.has('w')||K.has('arrowup'))m.add(f);if(K.has('s')||K.has('arrowdown'))m.sub(f);if(K.has('d')||K.has('arrowright'))m.add(rt);if(K.has('a')||K.has('arrowleft'))m.sub(rt);if(K.has('e'))m.add(UP);if(K.has('q')||K.has('c'))m.sub(UP);
+ if(m.lengthSq()){glide=null;fly.pos.addScaledVector(m.normalize(),fly.speed*(K.has('shift')?3:1)*dt)}
+ if(glide){const k=1-Math.exp(-dt*5);fly.pos.lerp(glide.pos,k);fly.yaw+=(glide.yaw-fly.yaw)*k;fly.pitch+=(glide.pitch-fly.pitch)*k;
+  if(fly.pos.distanceTo(glide.pos)<vpDist*.001&&Math.abs(glide.yaw-fly.yaw)+Math.abs(glide.pitch-fly.pitch)<.002){fly.pos.copy(glide.pos);fly.yaw=glide.yaw;fly.pitch=glide.pitch;glide=null}}
  cam.position.copy(fly.pos);cam.rotation.set(fly.pitch,fly.yaw,0,'YXZ')}
-function flyDrag(p,dx,dy,e){const s=fly.speed*.004;
+function flyDrag(p,dx,dy,e){glide=null;const s=fly.speed*.004;
  if(pts.size===1){moved+=Math.abs(dx)+Math.abs(dy);if(p.pan||e.shiftKey)flyMove(-dx*s,dy*s,0);else{fly.yaw-=dx*.005;fly.pitch=clamp(fly.pitch-dy*.005,-1.55,1.55)}}
  else if(pts.size===2){const[a,b]=[...pts.values()],d=Math.hypot(a.x-b.x,a.y-b.y);if(d>2&&pinch0>2)flyMove(0,0,(d-pinch0)*s*2);pinch0=d;flyMove(-dx*s*.5,dy*s*.5,0);moved=99}}
-const FLY_KEYS=['w','a','s','d','q','e','c',' ','arrowup','arrowdown','arrowleft','arrowright','shift'],typing=e=>/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)&&!['range','checkbox'].includes(e.target.type);
-addEventListener('keydown',e=>{if(!free||typing(e))return;const k=e.key.toLowerCase();if(k==='escape'){setFree(false);return}if(FLY_KEYS.includes(k)){fly.keys.add(k);if(k!=='shift')e.preventDefault()}});
+// Keys fly the camera unless a text field, slider or list has focus, or the drawings viewer is open.
+const FLY_KEYS=['w','a','s','d','q','e','c','arrowup','arrowdown','arrowleft','arrowright','shift'],typing=e=>/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)&&e.target.type!=='checkbox',drawingOpen=()=>{const d=$('#drawing-view');return !!d&&!d.hidden};
+addEventListener('keydown',e=>{if(!free||typing(e)||drawingOpen()||e.ctrlKey||e.metaKey||e.altKey)return;const k=e.key.toLowerCase();if(FLY_KEYS.includes(k)){fly.keys.add(k);if(k!=='shift')e.preventDefault()}});
 addEventListener('keyup',e=>fly.keys.delete(e.key.toLowerCase()));addEventListener('blur',()=>fly.keys.clear());
-$('#fc').onclick=()=>{setFree(!free);$('#fc').blur()};
+$('#orbit').onclick=()=>{setFree(!free);$('#orbit').blur()};
 switchNode(location.hash.slice(1)||'distress',false);
 
 /* One pointer orbits; right / Shift drag pans vertically. Two fingers pan and pinch. */
@@ -792,13 +938,13 @@ cv.addEventListener('contextmenu',e=>e.preventDefault());cv.addEventListener('po
 cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);pts.set(e.pointerId,{x:e.clientX,y:e.clientY,pan:e.button===2||e.shiftKey});moved=pts.size>1?99:0;drag=true;if(pts.size===2){const[a,b]=[...pts.values()];pinch0=Math.hypot(a.x-b.x,a.y-b.y)}});
 cv.addEventListener('pointermove',e=>{const p=pts.get(e.pointerId);if(!p){hoverXY=[e.clientX,e.clientY];return}const dx=e.clientX-p.x,dy=e.clientY-p.y;p.x=e.clientX;p.y=e.clientY;if(free){flyDrag(p,dx,dy,e);return}
  const scale=2*rT*Math.tan(cam.fov*Math.PI/360)/stage.clientHeight;
- if(pts.size===1){moved+=Math.abs(dx)+Math.abs(dy);if(measuredOn()&&(p.pan||e.shiftKey))Measured.pan(-dy*scale);else if(activeNode==='relay'&&(p.pan||e.shiftKey))panHeight(-dy*scale);else{thT-=dx*.008;phT=clamp(phT-dy*.008,.35,2.65)}}
- else if(pts.size===2){const[a,b]=[...pts.values()],d=Math.hypot(a.x-b.x,a.y-b.y);if(d>2&&pinch0>2)rT=clamp(rT*pinch0/d,...zoomRange());pinch0=d;if(measuredOn())Measured.pan(-dy*.5*scale);else if(activeNode==='relay')panHeight(-dy*.5*scale);moved=99}
+ if(pts.size===1){moved+=Math.abs(dx)+Math.abs(dy);if(p.pan||e.shiftKey)panHeight(-dy*scale);else{thT-=dx*.008;phT=clamp(phT-dy*.008,.06,3.08)}}
+ else if(pts.size===2){const[a,b]=[...pts.values()],d=Math.hypot(a.x-b.x,a.y-b.y);if(d>2&&pinch0>2)rT=clamp(rT*pinch0/d,...zoomRange());pinch0=d;panHeight(-dy*.5*scale);moved=99}
 });
 const up=e=>{if(!pts.has(e.pointerId))return;if(pts.size===1&&moved<6&&e.type==='pointerup'&&e.button!==2&&!pts.get(e.pointerId).pan)pickAt(e);pts.delete(e.pointerId);drag=pts.size>0};
 cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);cv.addEventListener('lostpointercapture',up);
-cv.addEventListener('wheel',e=>{e.preventDefault();if(free){flyMove(0,0,-e.deltaY*fly.speed*.002);return}if(measuredOn()&&e.shiftKey)Measured.pan(-e.deltaY*.01);else if(activeNode==='relay'&&e.shiftKey)panHeight(-e.deltaY*.01);else rT=clamp(rT*Math.exp(e.deltaY*.001),...zoomRange())},{passive:false});
-const zoomRange=()=>measuredOn()?Measured.range():[activeNode==='relay'?1.2:10,activeNode==='relay'?240:100];
+cv.addEventListener('wheel',e=>{e.preventDefault();if(free){glide=null;flyMove(0,0,-e.deltaY*fly.speed*.002);return}if(e.shiftKey)panHeight(-e.deltaY*vpDist*.0008);else rT=clamp(rT*Math.exp(e.deltaY*.001),...zoomRange())},{passive:false});
+const zoomRange=()=>[vpDist*.08,vpDist*6];
 const ray=new T.Raycaster(),mp=new T.Vector2();
 function pickAt(e){const b=cv.getBoundingClientRect();mp.set((e.clientX-b.left)/b.width*2-1,-((e.clientY-b.top)/b.height)*2+1);ray.setFromCamera(mp,cam);
  const h=ray.intersectObjects(activePick,false).find(i=>!(xr>.5&&i.object.userData.part.shell));if(h)select(h.object.userData.part)}
@@ -807,18 +953,20 @@ function pickAt(e){const b=cv.getBoundingClientRect();mp.set((e.clientX-b.left)/
 rgb.m.color.setHex(0xc6d2d8);rgb.m.emissive.setHex(0);rgb.m.emissiveIntensity=0;
 
 /* loop */
+// The wall, floor or desk fades when the camera is behind or under it (the Back viewpoint, or flying around).
+function fadeOut(m,on){if(m.transparent!==on){m.transparent=on;m.depthWrite=!on;m.needsUpdate=true}m.opacity=on?.15:1}
 const tmp=new T.Vector3(),tg=new T.Vector3();let last=performance.now();
-function loop(now){requestAnimationFrame(loop);const dt=Math.min((now-last)/1000,.05);last=now;const k=1-Math.exp(-dt*6);
+function loop(now){requestAnimationFrame(loop);const dt=clamp((now-last)/1000,0,.05);last=Math.max(last,now);const k=1-Math.exp(-dt*6);
  sep+=(sepT-sep)*k;xr+=(xrT-xr)*k;
- if($('#ar').checked&&!drag)thT+=dt*.22;
+ if($('#ar').checked&&!drag&&!free)thT+=dt*.22;
  th+=(thT-th)*k;ph+=(phT-ph)*k;r+=(rT-r)*k;panY+=(panYT-panY)*k;
- movers.forEach(m=>{m.o.position.z=m.ez*sep;m.o.position.y=m.ey*sep;m.o.position.x=m.ex*sep});
+ movers.forEach(m=>m.o.position.copy(m.v).multiplyScalar(sep));
  const tr=xr>.01;shellMats.forEach(m=>{if(m.transparent!==tr){m.transparent=tr;m.needsUpdate=true}m.opacity=1-.88*xr;m.depthWrite=xr<.5});
  labelMats.forEach(m=>m.opacity=1-.7*xr);edgeMat.opacity=.9*xr;
  grid.position.y=-.5-7*sep-(sep>0?.8:0);
- if(activeNode==='relay'){tg.copy(focusTargets[relayFraming]);tg.y+=panY;if(relayFraming==='box')tg.z+=.25*sep}else if(activeNode==='console')tg.set(2,1.2+2*sep,0);else tg.set(0,1.2+.5*sep,2.6+3*sep);
- if(measuredOn())Measured.target(tg);
+ tg.copy(vpLook);tg.y+=panY;
  if(free)flyStep(dt);else{cameraTarget.lerp(tg,k);cam.position.set(cameraTarget.x+r*Math.sin(ph)*Math.sin(th),cameraTarget.y+r*Math.cos(ph),cameraTarget.z+r*Math.sin(ph)*Math.cos(th));cam.lookAt(cameraTarget)}
+ if(activeNode==='distress'){fadeOut(wall.material,cam.position.z<wall.position.z+.25);fadeOut(floor.material,cam.position.y<floor.position.y)}else if(activeNode==='console')fadeOut(desk.material,cam.position.y<-CN.F);
  root.updateMatrixWorld(true);relayRoot.updateMatrixWorld(true);consoleRoot.updateMatrixWorld(true);if(activeNode==='distress')updateLeads();if(activeNode==='relay')updateRelayLeads();if(activeNode==='console')updateConsoleLeads();
  const W=stage.clientWidth,H=stage.clientHeight;
  if(hoverXY&&!pts.size){hoverPart=partAt(...hoverXY);hoverXY=null}placeTags(W,H);
@@ -829,6 +977,7 @@ function loop(now){requestAnimationFrame(loop);const dt=Math.min((now-last)/1000
 requestAnimationFrame(loop);
 </script>
 <script src="data/kalasag-drawings.js"></script>
+<script src="data/kalasag-simulation.js"></script>
 <script src="measured.js"></script>
 </body>
 </html>

@@ -1,6 +1,6 @@
-# Documents alignment (2026-11-27)
+# Documents alignment (2026-11-28)
 
-Branch: `feat/measured-layout`. This record says what changed in the Hardware view, which team document drives each change, and what is still unmeasured. It replaces [sheet-alignment.md](sheet-alignment.md) for current work; that file is kept as history.
+Branches: `feat/measured-layout` (2026-11-27), then `feat/s3-free-cam` (2026-11-28, ESP32-S3 Rev C). This record says what changed in the Hardware view, which team document drives each change, and what is still unmeasured. It replaces [sheet-alignment.md](sheet-alignment.md) for current work; that file is kept as history.
 
 ## Source documents
 
@@ -10,11 +10,11 @@ All of these live in the team's `documents/` folder, not in this repo.
 | --- | --- |
 | `notes/hardware/module_list_with_datasheets.csv` (the parts register; copy in [parts-register.csv](parts-register.csv)) | Part names, quantities, sizes, size source (✅ / ⚠️ / 📏) and datasheet links. Shown under each part's description. |
 | `notes/hardware/layout-data.json` → `data/kalasag-layout.js` | Case sizes, every part's position and size, pin positions, nets, relay site positions and cable routes. Both views build from this file only. |
-| `diagrams/kalasag-survivor-node-revB.drawio` (*Pin map and notes* page) | Node GPIO and PCF8574 assignments, carried in the nets of the layout data. |
-| `diagrams/kalasag-relay-tower-revB.drawio`, `diagrams/kalasag-console-transceiver-revB.drawio` | Relay and console pin maps (RXEN on GPIO33, buzzer on GPIO13, divider on GPIO34). |
-| `diagrams/*-layout.drawio` | The drawn layouts the 3D positions must match (same layout run). Exported page by page to `references/drawings/` and shown by the Measured view's **Layout drawing** button. |
+| `tools/kalasag-layout/pins-s3.mjs` and `diagrams/*-revC.drawio` | The shared ESP32-S3 N16R8 pin map (radio SPI GPIO10–13, BUSY 14, DIO1 15, NRST 16, RXEN 17, I²C 8 / 9; node buttons and INT1 on GPIO4–7, LEDs on 39–42, battery sense on 1; relay battery sense 1 and status LED 38; console buzzer 18 and status LED 38), carried in the nets of the layout data. The three Rev C schematics (Schematic, Pin map and notes, Parts and datasheets) are exported to `references/drawings/*-revc-*.svg` and shown under **Drawings → Schematic (Rev C)**. |
+| `diagrams/*-layout.drawio` | The drawn layouts the 3D positions must match (same layout run). Exported page by page to `references/drawings/` and shown under **Drawings → Layout**. |
+| `notes/hardware/simulation-plan.md`, `notes/hardware/simulation/*.cir` | The seven Multisim sub-circuits, their expected results and (once run) the results and images, exported to `data/kalasag-simulation.js` and `references/simulation/` and shown under **Drawings → Simulation**. |
 | `notes/hardware/relay-battery-sizing.md` | Relay battery outside the box, fuse at the battery end. |
-| Team decisions of 2026-11-27 | 915–918 MHz band; relay battery in its own case; node with three IFR18650 cells in parallel (1S3P) and an external whip on an SMA bulkhead. |
+| Team decisions of 2026-11-27 | ESP32-S3 N16R8 DevKit (40-pin) on all three devices, no PCF8574 on the node; 915–918 MHz band; relay battery in its own case; node with three IFR18650 cells in parallel (1S3P) and an external whip on an SMA bulkhead. |
 
 ## What changed
 
@@ -35,12 +35,29 @@ All of these live in the team's `documents/` folder, not in this repo.
 | Console | Buzzer module on 3V3, active-low on GPIO13 (was a 5 V buzzer); RXEN on GPIO33. | Rev B |
 | Tests | `tests/browser-check.cjs` updated for the new part counts (relay 18, console 11), the true-scale relay framing and the Measured view; the cell count stays 3. | — |
 
+### ESP32-S3 and the website camera (2026-11-28, `feat/s3-free-cam`)
+
+| Device | Change | Driven by |
+| --- | --- | --- |
+| All | U1 is an ESP32-S3 N16R8 DevKit, 40 pins (2 × 20), built by one `s3Module()` from the data box: WROOM-1 module and PCB antenna at one end, two USB-C ports at the USB end, BOOT / RST, RGB LED, pin headers to the perfboard. Stand-in size ≈ 64 × 26 from the ESP32-S3-DevKitC-1 v1.1 (⚠️). | Decisions, pin map, layout data |
+| Node | U1 stands upright (pins on the left and right, USB toward the bottom wall). PCF8574 (U5) removed: LEDs on GPIO39–42, radio NRST GPIO16 and RXEN GPIO17 straight from U1. Wiring follows the Rev C nets: buttons GPIO4–6, INT1 GPIO7, VBAT/2 GPIO1, SPI NSS 10 / MOSI 11 / SCK 12 / MISO 13, BUSY 14, DIO1 15, I²C 8 / 9. | Rev C pin map (nets) |
+| Relay | U1 flat, USB to the left. Radio GPIO10–17, RTC I²C GPIO8 / 9, battery divider on GPIO1, status on the board's RGB LED (GPIO38), 5 V from the LM2596 on the 5V pin. | Rev C pin map |
+| Console | U1 flat, USB to the left wall cut-out (USB-C on the stand-in). Buzzer active-low on GPIO18; radio GPIO10–17; RTC GPIO8 / 9; status LED GPIO38. | Rev C pin map |
+| All | Exploded view: height layers, each with its own step toward the lid; parts packed side by side in rows inside a layer; wall parts out through their wall; outside parts follow their wall part; the lid moves clear to the right; about twice the earlier separation. The Measured view uses the same offsets (`explodeOffsets()`). The relay coax follows J2 when it moves. | Plan B5 |
+| All | Free cam by default with viewpoint buttons worked out from each device's bounds (node Front / Top / Inside / Left / Back, relay Box / Inside the box / Antenna / Battery case / Whole tower, console Desk / Top / Inside / Antenna); Orbit toggle in the control bar; auto-rotate and the mast-height slider only in Orbit. | Plan B4 |
+| All | Wires inside the cases are routed like a laced harness instead of straight diagonals: up from each pin, straight runs with rounded bends. `routeHarness()` places them shortest first, each at the lowest height and shape that keeps it clear of the others (≥ 0.2 mm) and off other wires' pins, so no two wires overlap, assembled or exploded; wires between parts under the node's board stay under it. Same router in the Measured view. Outside cables keep their curves. | Review feedback |
+| Layout data | U2 (radio carrier) pins: the bottom pin row now stops short of the side column; DIO1 and GND (node) and NRST and RXEN (relay, console) were drawn 0.26 mm apart at the corner. `devices.mjs`, `layout.mjs` re-run (all checks pass). | Found by the wire router |
+| All | **Drawings** button in both views with a Schematic (Rev C) / Layout / Simulation switch. | Plan B3, B6 |
+| Tests | `tests/browser-check.cjs`: 26 node parts (no PCF8574), relay 18, console 11; free cam default, viewpoints, Orbit toggle, no overlapping labels at full separation, wires attached, Drawings switch. | — |
+
 ## Still unmeasured (📏) or from listings (⚠️)
 
 - Node case inside size and wall thickness, button depth behind the panel, cell holders, standoff height, whip length, DC jack and power switch cut-outs.
 - Relay box inside size, power switch S1, mast tube diameter and leg spread, antenna length.
-- Console case inside size, micro-USB cut-out position, magnetic-mount antenna height.
-- Module sizes marked ⚠️ come from shop listings (DS3231, ADXL345, TP5000, BMS, DevKit, LM2596, buzzer module, radio carrier).
+- Console case inside size, USB cut-out position (micro-USB or USB-C, per the bought board), magnetic-mount antenna height.
+- Module sizes marked ⚠️ come from shop listings (DS3231, ADXL345, TP5000, BMS, LM2596, buzzer module, radio carrier).
+- The ESP32-S3 N16R8 board: size and pin order are the DevKitC-1 v1.1 stand-in until the bought board's listing or a photo of its pin labels is added. The on-board LED is GPIO38 on v1.1 and GPIO48 on v1.0 boards.
+- Multisim: the seven sub-circuits are not run yet; the site shows "Not run yet" until the results table and images are filled in.
 
 ## For engineer review (not changed here)
 

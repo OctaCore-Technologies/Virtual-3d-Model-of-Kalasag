@@ -6,21 +6,39 @@ A self-contained interactive model of the KALASAG LoRa distress system: the surv
 
 Each device tab has two views:
 
-- **Hardware**: the assembled device with selectable parts, X-ray, exploded view, wires that follow the parts, and (for the node) a part-size editor with OBJ/STL import.
-- **Measured**: the same device at true scale as plain blocks, with dimension lines, the size source of every part (✅ datasheet, ⚠️ shop listing, 📏 still to be measured) and every net drawn. Each part's label lists its wires (for example `GPIO33 → U2 RXEN`); click one to follow that wire. **Layout drawing** opens the team's layout drawing for the device (top view, side sections, device in use, size table), with zoom and pan.
+- **Hardware**: the assembled device with selectable parts, X-ray, exploded view, wires that follow the parts (routed like a laced harness: up from each pin, straight runs along the board with rounded bends; no two wires overlap, with at least 0.2 mm between them, assembled or exploded), and (for the node) a part-size editor with OBJ/STL import.
+- **Measured**: the same device at true scale as plain blocks, with dimension lines, the size source of every part (✅ datasheet, ⚠️ shop listing, 📏 still to be measured) and every net drawn. Each part's label lists its wires (for example `GPIO17 → U2 RXEN`); click one to follow that wire.
 
-**Labels** (in the control bar) can show on hover (default), on the parts, at the sides with leader lines, or not at all. Parts of the same kind, such as the four standoffs, share one label. **Free cam** flies the camera anywhere: drag to look, W A S D or the arrow keys to move, Q / E down / up, Shift faster, Esc to return.
+**Camera.** Free cam is the main movement and is on after every load, tab or view switch: drag to look, W A S D or the arrow keys to move, Q / E down / up, Shift faster, right-drag or two fingers to slide, the wheel or a pinch to move forward. **Viewpoint** buttons glide the camera to set views worked out from each device's own size, so they suit each device (and the Measured view's own blocks):
 
-Both views read the same data file, `data/kalasag-layout.js`. The layout drawings are SVG exports of the team's `documents/diagrams/*-layout.drawio` files in `references/drawings/`, indexed by `data/kalasag-drawings.js`. To refresh them after the drawings change, run `node documents/tools/kalasag-layout/serve.mjs` in the team's documents folder and open `http://127.0.0.1:8765/export` (it needs internet for the draw.io viewer). It is generated from the team's parts register and layout data (`documents/notes/hardware/layout-data.json`, layout run of 2026-11-27); a copy of the register is in [references/parts-register.csv](references/parts-register.csv). Selecting a part shows its register row and datasheet links.
+- Node: Front, Top, Inside, Left, Back (the wall fades when the camera is behind it)
+- Relay: Box, Inside the box, Antenna, Battery case, Whole tower
+- Console: Desk, Top, Inside, Antenna
+
+Inside switches a closed case to X-ray. The **Orbit** toggle in the control bar switches to the orbit camera, which turns around the current viewpoint; auto-rotate and the relay's mast-height slider show only in Orbit mode.
+
+**Exploded view.** Parts move apart in height layers (floor, under the board, board, modules), each layer toward the lid by its own step, about twice the earlier separation. Inside a layer the parts are packed side by side in rows with gaps, from their bounding boxes, so none hides another. Wall parts move out through their wall, outside parts (antennas, adapter, laptop cable) follow the wall part they plug into, and the lid moves well clear to the right. Wires stay attached. The Measured view uses the same packing.
+
+**Drawings** (both views) opens the device's documents with a switch: **Schematic (Rev C)** (Schematic, Pin map and notes, Parts and datasheets), **Layout** (top view, side sections, device in use, size table) and **Simulation** (the seven Multisim sub-circuits: what each checks, the expected numbers, the result and its circuit and graph images; "Not run yet" until they are run). Zoom and pan the drawings; Esc closes.
+
+**Labels** (in the control bar) can show on hover (default), on the parts, at the sides with leader lines, or not at all. Parts of the same kind, such as the four standoffs, share one label. On a crowded phone screen, labels that have no room show as their number badge (the part list gives the names; pointing at one shows its name).
+
+Both views read the same data file, `data/kalasag-layout.js`, generated from the team's parts register and layout data (`documents/notes/hardware/layout-data.json`, layout run of 2026-11-27); a copy of the register is in [references/parts-register.csv](references/parts-register.csv). Selecting a part shows its register row and datasheet links.
+
+To refresh the generated files, in the team's documents folder:
+
+- `node documents/tools/kalasag-layout/export-3d.mjs` writes `data/kalasag-layout.js`, `references/parts-register.csv` and the simulation pack (`data/kalasag-simulation.js`, `references/simulation/`: the netlists, and any result images saved in `documents/notes/hardware/simulation/results/` as `NN-name-circuit.png` / `NN-name-graph.png`).
+- `node documents/tools/kalasag-layout/serve.mjs`, then open `http://127.0.0.1:8765/export`, renders every page of the three `*-layout.drawio` files and the three `*-revC.drawio` schematics to `references/drawings/*.svg` and `data/kalasag-drawings.js` (it needs internet for the draw.io viewer).
 
 ## Design notes
 
 - **Radio band:** 915–918 MHz on all three devices. The SX1262 module is not chosen yet (candidate Ebyte E22-900M22S); its carrier board is drawn at the listing size.
-- **Survivor node:** 158 × 90 × 60 IP65 case on a wall, landscape. The three buttons sit in a column on the right of the lid with the status and battery LEDs beside them, under a hinged clear cover; TRAPPED has its own flip guard. Three IFR18650 cells (1S3P, 3.2 V, 4.5 Ah) lie side by side under the perfboard, which stands on ≈ 21 mm standoffs; the TP5000 charger, BMS and PTC fuse are on the floor. PCF8574 I/O expander, power switch SW4 and DC jack J1 are included. The antenna is an external ≈ 100–110 mm 915 MHz whip on an SMA bulkhead (J2) in the top wall.
-- **Node wiring:** every wire follows the Rev B pin map (the nets in the layout data): buttons GPIO0–2, ADXL345 INT1 GPIO3, battery sense GPIO4, radio SPI GPIO5–7 and GPIO21, I²C GPIO8/9, BUSY GPIO10, DIO1 GPIO20; the PCF8574 drives the LEDs (P0–P3), radio NRST (P4) and RXEN (P5).
-- **Relay tower:** drawn at true scale (7 model units per metre). A 3.2 m C-stand with the 8 dBi antenna on top (tip ≈ 4.1 m). The 158 × 90 × 60 IP66 box sits at ≈ 1.2 m on the mast with the SMA up and the cable gland down. The 12 V 7 Ah battery is in its own case at the tripod foot; the 12 V lead carries an inline 2 A fuse F1 at the battery end and enters the box through gland J1. TX ≤ 15 dBm (≈ 200 mW EIRP with the 8 dBi antenna); battery sense divider R1 100k / R2 20k on GPIO34.
-- **Console:** ≈ 105 × 70 × 35 case lying on a desk, with a micro-USB cut-out on the left wall and an SMA bulkhead on the right. The buzzer module runs on 3V3, active-low on GPIO13; radio RXEN is on GPIO33. The 3 dBi magnetic-mount antenna and the laptop end of the USB cable are drawn at their layout positions.
-- **What is not settled:** sizes marked ⚠️ or 📏 (case insides, button depth, cell holders, standoffs, whip length, mast tube and leg spread) still need measuring. Shapes are representative, not fabrication CAD. No RF link, circuit or battery runtime is simulated. The open points for engineer review are listed in [references/documents-alignment.md](references/documents-alignment.md).
+- **Survivor node:** 158 × 90 × 60 IP65 case on a wall, landscape. The three buttons sit in a column on the right of the lid with the status and battery LEDs beside them, under a hinged clear cover; TRAPPED has its own flip guard. Three IFR18650 cells (1S3P, 3.2 V, 4.5 Ah) lie side by side under the perfboard, which stands on ≈ 21 mm standoffs; the TP5000 charger, BMS and PTC fuse are on the floor. Power switch SW4 and DC jack J1 are included; the PCF8574 I/O expander is gone (Rev C). The antenna is an external ≈ 100–110 mm 915 MHz whip on an SMA bulkhead (J2) in the top wall.
+- **Board (all three devices):** an ESP32-S3 N16R8 DevKit, 40 pins in two rows of 20. The exact board is not bought yet, so its size (≈ 64 × 26) and pin order are a stand-in from Espressif's ESP32-S3-DevKitC-1 v1.1 (⚠️): WROOM-1 module and PCB antenna at one end, two USB-C ports at the other. On the node it stands upright with the USB end toward the bottom wall; on the relay and console it lies flat with the USB end to the left.
+- **Node wiring:** every wire follows the Rev C pin map (the nets in the layout data): buttons GPIO4 / 5 / 6, ADXL345 INT1 GPIO7, battery sense GPIO1, radio SPI NSS 10 / MOSI 11 / SCK 12 / MISO 13, BUSY 14, DIO1 15, NRST 16, RXEN 17, I²C SDA 8 / SCL 9; the LEDs are sunk straight by GPIO39–41 (RGB) and GPIO42 (low battery).
+- **Relay tower:** drawn at true scale (7 model units per metre). A 3.2 m C-stand with the 8 dBi antenna on top (tip ≈ 4.1 m). The 158 × 90 × 60 IP66 box sits at ≈ 1.2 m on the mast with the SMA up and the cable gland down. The 12 V 7 Ah battery is in its own case at the tripod foot; the 12 V lead carries an inline 2 A fuse F1 at the battery end and enters the box through gland J1. TX ≤ 15 dBm (≈ 200 mW EIRP with the 8 dBi antenna); battery sense divider R1 100k / R2 20k on GPIO1; radio pins as on the node (GPIO10–17), RTC on I²C GPIO8 / 9, status on the board's RGB LED (GPIO38).
+- **Console:** ≈ 105 × 70 × 35 case lying on a desk, with a USB cut-out on the left wall and an SMA bulkhead on the right. The buzzer module runs on 3V3, active-low on GPIO18; radio pins GPIO10–17, RTC on GPIO8 / 9, status LED GPIO38. The 3 dBi magnetic-mount antenna and the laptop end of the USB cable are drawn at their layout positions.
+- **What is not settled:** sizes marked ⚠️ or 📏 (case insides, button depth, cell holders, standoffs, whip length, mast tube and leg spread) still need measuring. Shapes are representative, not fabrication CAD. No RF link or battery runtime is simulated; the analog and power sub-circuits have Multisim netlists (see Drawings → Simulation) that are not run yet. The open points for engineer review are listed in [references/documents-alignment.md](references/documents-alignment.md).
 
 Earlier records are kept for history: [component audit](references/component-model-audit.md), [BOM transcription](references/hardware-bom.md) and the [previous sheet alignment](references/sheet-alignment.md).
 
@@ -36,7 +54,7 @@ npx http-server -p 8000 -a 127.0.0.1
 
 Then open `http://127.0.0.1:8000/index.html#relay`.
 
-Check all three tabs in both views. Hardware: each relay framing preset (Enclosure, Antenna, Full tower), height panning, orbit and zoom, all 18 relay parts and 11 console parts, labels, X-ray and Exploded, the node's button cover and TRAPPED guard. Measured: Dimensions, Connections and Power nets toggles. In Dashboard, send a test alert, acknowledge it and dispatch a response.
+Check all three tabs in both views, at desktop and phone widths. Free cam is on after load and after every tab or view switch; each viewpoint lands on the device; the Orbit toggle shows auto-rotate (and the relay's mast-height slider) and hides them again. Hardware: 26 node parts, 18 relay parts and 11 console parts, labels, X-ray and Exploded (no labels overlapping in On parts or Side mode, wires attached), the node's button cover and TRAPPED guard. Measured: Dimensions, Connections and Power nets toggles. Drawings: Schematic (Rev C), Layout and Simulation pages. In Dashboard, send a test alert, acknowledge it and dispatch a response. The browser console should stay free of errors.
 
 ## Repeatable browser verification
 
@@ -46,18 +64,19 @@ With the local server running and Playwright available to Node, run:
 MODEL_URL=http://127.0.0.1:8000/index.html node tests/browser-check.cjs
 ```
 
-The checks use Chromium with WebGL software rendering at desktop and mobile sizes, real mouse and touch input, part selection, X-ray, exploded-wire endpoints, the Measured view and its toggles, incident acknowledgement, dispatch and reset, tab persistence and browser error capture. Set `ARTIFACT_DIR` to a local folder to save screenshots. Playwright is a test dependency only; the viewer stays offline and self-contained.
+The checks use Chromium with WebGL software rendering at desktop and mobile sizes: free cam by default, every viewpoint framing its device, the Orbit toggle, real mouse and touch input, part selection, X-ray, exploded layout (no overlapping labels, wire endpoints attached), the Drawings switch, the Measured view and its toggles, incident acknowledgement, dispatch and reset, and browser error capture. Set `ARTIFACT_DIR` to a local folder to save screenshots. Playwright is a test dependency only; the viewer stays offline and self-contained.
 
 ## Sources
 
-The KALASAG Proposal, §6, gives the system context. Component selection follows the [component sheet](https://docs.google.com/spreadsheets/d/1QLaJ-uK42XSZoBPESpl_FkiHE4a3wLdfT5JuzkQpVLM/edit?gid=0); sizes, positions and pins follow the parts register and the Rev B schematics through `data/kalasag-layout.js`.
+The KALASAG Proposal, §6, gives the system context. Component selection follows the [component sheet](https://docs.google.com/spreadsheets/d/1QLaJ-uK42XSZoBPESpl_FkiHE4a3wLdfT5JuzkQpVLM/edit?gid=0); sizes, positions and pins follow the parts register and the Rev C schematics through `data/kalasag-layout.js`.
 
 ## Repository layout
 
 - `index.html`: 3D viewer, the three Hardware builders and the dashboard simulation
-- `measured.js`: the Measured view
+- `measured.js`: the Measured view and the Drawings viewer
 - `data/kalasag-layout.js`: generated layout data (do not edit by hand; regenerate from the documents)
-- `data/kalasag-drawings.js`, `references/drawings/`: exported layout drawing pages (generated; do not edit by hand)
+- `data/kalasag-drawings.js`, `references/drawings/`: exported Rev C schematic and layout drawing pages (generated; do not edit by hand)
+- `data/kalasag-simulation.js`, `references/simulation/`: the Multisim sub-circuits, their netlists and result images (generated; do not edit by hand)
 - `references/`: parts register copy, documents alignment record and earlier audits
 - `kalasag_distress_node_3d.html`: compatibility redirect for the original URL
 - `tests/browser-check.cjs`: local Chromium interaction and rendering checks

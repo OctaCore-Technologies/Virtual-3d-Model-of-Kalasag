@@ -1,0 +1,21 @@
+* KALASAG relay tower · sub-circuit 4 · 12 V battery -> F1 2 A -> lead -> S1 -> LM2596 -> 5 V -> U1 · Rev C, 2026-11-27
+* Checks the current through F1 against its 2 A rating, the LM2596 input voltage at the end of the 1.5 m lead,
+* and the 5 V pin during a radio burst. The LM2596 is replaced by what it draws and what it delivers.
+VBAT bat 0 DC 12.6
+* 7 Ah sealed lead-acid internal resistance (assumed)
+RBAT bat b1 0.025
+* F1 2 A blade fuse, the lead (2 x 1.5 m of 18 AWG, assumed) and switch S1
+RF1 b1 f1 0.010
+RLEAD f1 j1 0.063
+RS1 j1 lmin 0.010
+* LM2596 input: 5 V x 0.27 A / (80 % x 12 V) = 0.14 A (assumed efficiency)
+ILMIN lmin 0 DC 0.14
+* LM2596 output set to 5.0 V, about 50 mOhm with the wiring to U1's 5V pin (assumed)
+VOUT o5 0 DC 5.0
+ROUT o5 v5 0.05
+* Loads: ESP32-S3 about 0.10 A, radio burst at 15 dBm about 0.09 A for 0.5 s
+ILOAD v5 0 DC 0.10
+ITX v5 0 PULSE(0 0.09 0.2 10u 10u 0.5 2)
+* Transient: plot V(lmin), V(v5) and I(RF1).
+.tran 1m 1.0
+.end

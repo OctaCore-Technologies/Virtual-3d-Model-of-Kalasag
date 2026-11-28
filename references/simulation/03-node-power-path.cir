@@ -1,0 +1,28 @@
+* KALASAG survivor node · sub-circuit 3 · 5 V input, PTC F1, charger, cells and the 3V3 pin · Rev C, 2026-11-27
+* Checks: the current through the PTC against its hold rating, the charger's input voltage, and the voltage
+* at U1's 3V3 pin during a radio transmit burst. Modules are replaced by the current they draw.
+* Values marked (assumed) need the real parts' datasheets.
+VADP adp 0 DC 5.0
+* adapter cable and DC jack J1 (assumed)
+RADP adp jin 0.15
+* PTC fuse F1, cold resistance (assumed; choose a hold current above the result below)
+RPTC jin tpin 0.15
+* TP5000 input at a 1 A charge setting: 1 A x 3.6 V / (5 V x 85 %) = 0.85 A (assumed)
+ITPIN tpin 0 DC 0.85
+* TP5000 output into the BMS P+ rail
+ICHG 0 pplus DC 1.0
+* Three IFR18650 in parallel: 3.30 V, about 60 mOhm each, so 20 mOhm together (assumed)
+VCELL cellv 0 DC 3.30
+RCELL cellv cell 0.020
+* BMS MOSFETs, SW4 contact and wiring to the U1 3V3 pin (assumed)
+RBMS cell pplus 0.030
+RSW4 pplus vbat 0.020
+RWIRE vbat v3v3 0.050
+* Loads on the 3V3 pin: ESP32-S3 awake (about 60 mA) plus a 0.5 s radio burst (about 120 mA at full power)
+ILOAD v3v3 0 DC 0.06
+ITX v3v3 0 PULSE(0 0.12 0.2 10u 10u 0.5 2)
+C1 v3v3 0 100u
+* Transient: plot V(tpin), V(v3v3) and I(RPTC).
+* Run 2 (power cut): set ITPIN and ICHG to 0 and VADP to 0, then plot V(v3v3) again.
+.tran 1m 1.0
+.end

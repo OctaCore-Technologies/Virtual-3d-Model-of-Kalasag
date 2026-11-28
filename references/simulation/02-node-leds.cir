@@ -1,0 +1,31 @@
+* KALASAG survivor node · sub-circuit 2 · status LEDs sunk by GPIO39-42 · Rev C, 2026-11-27
+* D1 is a common-anode RGB LED with its anode on the 3V3 net (= VBAT, no regulator); D2 is the red low-battery LED.
+* Each cathode goes through its resistor to a GPIO that pulls LOW to light it.
+* Checks the current in each colour from an empty (3.0 V) to a full (3.65 V) cell. Risk: green and blue
+* need about 3 V, so they dim as the cells run down.
+VBAT vbat 0 DC 3.2
+* D1 red, R6 150 Ohm, GPIO39
+DR vbat kr LED_RED
+R6 kr g39 150
+RG39 g39 0 30
+* D1 green, R7 47 Ohm, GPIO40
+DG vbat kg LED_GREEN
+R7 kg g40 47
+RG40 g40 0 30
+* D1 blue, R8 47 Ohm, GPIO41
+DB vbat kb LED_BLUE
+R8 kb g41 47
+RG41 g41 0 30
+* D2 red (low battery), R9 150 Ohm, GPIO42
+D2 vbat k2 LED_RED
+R9 k2 g42 150
+RG42 g42 0 30
+* A GPIO driven LOW is modelled as about 30 Ohm to ground (default drive strength, assumed).
+* Generic LED models: red about 2.0 V and green / blue about 3.1 V at 20 mA. Swap in the real LEDs' models
+* (or Multisim's virtual LEDs) once the parts are bought.
+.model LED_RED D(IS=2.2e-18 N=2 RS=5)
+.model LED_GREEN D(IS=6.9e-19 N=3 RS=8)
+.model LED_BLUE D(IS=6.9e-19 N=3 RS=8)
+* DC sweep: plot I(DR), I(DG), I(DB), I(D2).
+.dc VBAT 3.0 3.65 0.05
+.end

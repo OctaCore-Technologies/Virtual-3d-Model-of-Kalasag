@@ -1,0 +1,19 @@
+* KALASAG all devices · sub-circuit 6 · 3V3 at the radio's VCC with C1 100 uF + C2 100 nF during a TX burst · Rev C, 2026-11-27
+* Checks the voltage dip at U2 VCC when the radio starts transmitting. The supply is the DevKit regulator on
+* the relay and console, the cells on the node; both are modelled as 3.3 V behind a small resistance.
+VREG reg 0 DC 3.3
+* regulator output and board trace (assumed)
+RREG reg a 0.10
+* about 5 cm of hook-up wire to the radio carrier (assumed)
+LWIRE a b 50n
+RWIRE b vcc 0.05
+* C1 100 uF electrolytic with about 0.3 Ohm ESR (assumed), C2 100 nF ceramic
+C1 vcc c1n 100u
+RESR c1n 0 0.3
+C2 vcc 0 100n
+* Radio: about 6 mA receiving, then a 114 mA step for a 5 ms transmit
+IRX vcc 0 DC 0.006
+ITX vcc 0 PULSE(0 0.114 1m 1u 1u 5m 10m)
+* Transient: plot V(vcc). Run 2: remove C1 and compare the dip.
+.tran 1u 12m
+.end
