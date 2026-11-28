@@ -10,7 +10,7 @@ All of these live in the team's `documents/` folder, not in this repo.
 | --- | --- |
 | `notes/hardware/module_list_with_datasheets.csv` (the parts register; copy in [parts-register.csv](parts-register.csv)) | Part names, quantities, sizes, size source (✅ / ⚠️ / 📏) and datasheet links. Shown under each part's description. |
 | `notes/hardware/layout-data.json` → `data/kalasag-layout.js` | Case sizes, every part's position and size, pin positions, nets, relay site positions and cable routes. Both views build from this file only. |
-| `tools/kalasag-layout/pins-s3.mjs` and `diagrams/*-revC.drawio` | The shared ESP32-S3 N16R8 pin map (radio SPI GPIO10–13, BUSY 14, DIO1 15, NRST 16, RXEN 17, I²C 8 / 9; node buttons and INT1 on GPIO4–7, LEDs on 39–42, battery sense on 1; relay battery sense 1 and status LED 38; console buzzer 18 and status LED 38), carried in the nets of the layout data. The three Rev C schematics (Schematic, Pin map and notes, Parts and datasheets) are exported to `references/drawings/*-revc-*.svg` and shown under **Drawings → Schematic (Rev C)**. |
+| `tools/kalasag-layout/pins-s3.mjs` and `diagrams/*-revC.drawio` | The shared ESP32-S3 N16R8 pin map (radio SPI GPIO10–13, BUSY 14, DIO1 15, NRST 16, RXEN 17, I²C 8 / 9; node buttons and INT1 on GPIO4–7, LEDs on 39–42, battery sense on 1; relay battery sense 1 and status LED 38; console buzzer 18 and status LED 38), carried in the nets of the layout data. The three Rev C schematics (Schematic, Pin map, Parts and datasheets; no change notes) are exported to `references/drawings/*-revc-*.svg` and shown under **Drawings → Schematic (Rev C)**. |
 | `diagrams/*-layout.drawio` | The drawn layouts the 3D positions must match (same layout run). Exported page by page to `references/drawings/` and shown under **Drawings → Layout**. |
 | `notes/hardware/simulation-plan.md`, `notes/hardware/simulation/*.cir` | The seven Multisim sub-circuits, their expected results and (once run) the results and images, exported to `data/kalasag-simulation.js` and `references/simulation/` and shown under **Drawings → Simulation**. |
 | `notes/hardware/relay-battery-sizing.md` | Relay battery outside the box, fuse at the battery end. |
@@ -55,13 +55,13 @@ All of these live in the team's `documents/` folder, not in this repo.
 - Node case inside size and wall thickness, button depth behind the panel, cell holders, standoff height, whip length, DC jack and power switch cut-outs.
 - Relay box inside size, power switch S1, mast tube diameter and leg spread, antenna length.
 - Console case inside size, USB cut-out position (micro-USB or USB-C, per the bought board), magnetic-mount antenna height.
-- Module sizes marked ⚠️ come from shop listings (DS3231, ADXL345, TP5000, BMS, LM2596, buzzer module, radio carrier).
+- Module sizes marked ⚠️ come from shop listings (DS3231, ICM-20948 board, TP5000, BMS, LM2596, buzzer module, radio carrier).
 - The ESP32-S3 N16R8 board: size and pin order are the DevKitC-1 v1.1 stand-in until the bought board's listing or a photo of its pin labels is added. The on-board LED is GPIO38 on v1.1 and GPIO48 on v1.0 boards.
 - Multisim: the seven sub-circuits are not run yet; the site shows "Not run yet" until the results table and images are filled in.
 
 ## For engineer review (not changed here)
 
-- The ADXL345 senses the wall through the perfboard and ≈ 21 mm standoffs; the radio module sits above the cells.
+- The ICM-20948 (U3, in place of the ADXL345 since 2026-11-29) senses the wall through the perfboard and ≈ 21 mm standoffs; the radio module sits above the cells.
 - Parallel cells: matching and whether each cell needs its own fuse.
 - Supply capacitors are drawn in zones away from U2 in all three layouts.
 - Drive sheets and `10-module-alternatives-plan.md` still say one node cell.

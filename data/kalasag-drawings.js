@@ -55,12 +55,12 @@ window.KALASAG_DRAWINGS = {
      "height": 1149
     },
     {
-     "title": "Pin map and notes",
-     "file": "references/drawings/node-revc-2-pin-map-and-notes.svg",
+     "title": "Pin map",
+     "file": "references/drawings/node-revc-2-pin-map.svg",
      "source": "documents/diagrams/kalasag-survivor-node-revC.drawio",
      "page": 2,
      "width": 1447,
-     "height": 885
+     "height": 881
     },
     {
      "title": "Parts and datasheets",
@@ -68,7 +68,7 @@ window.KALASAG_DRAWINGS = {
      "source": "documents/diagrams/kalasag-survivor-node-revC.drawio",
      "page": 3,
      "width": 1206,
-     "height": 939
+     "height": 799
     }
    ]
   },
@@ -117,12 +117,12 @@ window.KALASAG_DRAWINGS = {
      "height": 875
     },
     {
-     "title": "Pin map and notes",
-     "file": "references/drawings/relay-revc-2-pin-map-and-notes.svg",
+     "title": "Pin map",
+     "file": "references/drawings/relay-revc-2-pin-map.svg",
      "source": "documents/diagrams/kalasag-relay-tower-revC.drawio",
      "page": 2,
      "width": 1447,
-     "height": 669
+     "height": 655
     },
     {
      "title": "Parts and datasheets",
@@ -130,7 +130,7 @@ window.KALASAG_DRAWINGS = {
      "source": "documents/diagrams/kalasag-relay-tower-revC.drawio",
      "page": 3,
      "width": 1206,
-     "height": 761
+     "height": 637
     }
    ]
   },
@@ -179,12 +179,12 @@ window.KALASAG_DRAWINGS = {
      "height": 835
     },
     {
-     "title": "Pin map and notes",
-     "file": "references/drawings/console-revc-2-pin-map-and-notes.svg",
+     "title": "Pin map",
+     "file": "references/drawings/console-revc-2-pin-map.svg",
      "source": "documents/diagrams/kalasag-console-transceiver-revC.drawio",
      "page": 2,
      "width": 1447,
-     "height": 669
+     "height": 655
     },
     {
      "title": "Parts and datasheets",
@@ -192,7 +192,7 @@ window.KALASAG_DRAWINGS = {
      "source": "documents/diagrams/kalasag-console-transceiver-revC.drawio",
      "page": 3,
      "width": 1206,
-     "height": 605
+     "height": 481
     }
    ]
   }
