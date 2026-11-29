@@ -62,13 +62,13 @@ function dvShow(i) {
   if (isSim) { simPage(d.sim); dvSrc.textContent = `${sim.plan} · netlist ${d.sim.file.replace('references/', '')} · ${sim.status}. Multisim runs on a PC or at multisim.com, not in this page.`; }
   else {
     dvImg.onload = dvFit; dvImg.src = d.file; dvImg.alt = d.title; dv.querySelector('a').href = d.file;
-    dvSrc.textContent = 'Drag to move, wheel or pinch to zoom.';
+    dvSrc.textContent = 'Draft · not engineer-reviewed yet · drag to move, wheel or pinch to zoom.';
   }
   dv.querySelectorAll('.dv-pages button').forEach((b, j) => { b.classList.toggle('on', j === i); b.setAttribute('aria-pressed', String(j === i)); });
 }
 function showDoc(kind) {
   const key = KEY[activeNode]; dvKind = kind; dvList = pagesOf(key, kind);
-  dv.querySelector('b').textContent = `${data.devices[key].name} · ${DOCS.find(d => d[0] === kind)[1]}`;
+  dv.querySelector('b').textContent = `${data.devices[key].name} · ${DOCS.find(d => d[0] === kind)[1]}${kind === 'simulation' ? '' : ' · draft, not engineer-reviewed'}`;
   dv.querySelectorAll('.dv-docs button').forEach(b => { const on = b.dataset.doc === kind; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); b.disabled = !pagesOf(key, b.dataset.doc).length; });
   const pages = dv.querySelector('.dv-pages'); pages.innerHTML = '';
   dvList.forEach((d, i) => { const b = el('button', '', kind === 'simulation' ? d.title : `${i + 1}. ${d.title}`); b.type = 'button'; b.onclick = () => { dvShow(i); onPage?.(i); }; if (d.sim && d.sim.device !== key && d.sim.device !== 'all') b.title = DEVICE_NAME[d.sim.device]; pages.append(b); });
@@ -79,9 +79,10 @@ function showDoc(kind) {
 function simPage(c) {
   const page = el('article', 'sim'), ran = !!c.result;
   page.append(el('h3', '', `Sub-circuit ${c.n} · ${c.title.replace(/^./, x => x.toUpperCase())}`), el('p', 'sub', `${DEVICE_NAME[c.device] || c.device} · ${c.analysis}`));
-  page.append(el('span', 'status ' + (!ran ? 'todo' : /fail/i.test(c.result) ? 'fail' : 'pass'), ran ? 'Result filled in' : 'Not run yet'));
+  page.append(el('span', 'status ' + (!ran ? 'todo' : /fail/i.test(c.result) ? 'fail' : 'pass'), ran ? 'Result filled in' : 'Expected values (hand-calculated) · not simulated yet'));
   const dl = el('dl');
-  for (const [k, v] of [['What it checks', c.checks], ['Read', c.read], ['Expected', c.expected], ['Pass if', c.pass], ['Result', ran ? [c.result, c.date, c.by].filter(Boolean).join(' · ') : 'Not run yet. Run it in Multisim and fill in the results table in simulation-plan.md.']]) dl.append(el('dt', '', k), el('dd', '', v));
+  // The expected numbers come first: until the circuit is run they are what this page has to show.
+  for (const [k, v] of [['Expected', c.expected], ['Pass if', c.pass], ['What it checks', c.checks], ['Read', c.read], ['Result', ran ? [c.result, c.date, c.by].filter(Boolean).join(' · ') : 'Not simulated yet. The expected values above are hand-calculated; run the circuit in Multisim and fill in the results table in simulation-plan.md.']]) dl.append(el('dt', '', k), el('dd', '', v));
   page.append(dl);
   const watch = (sim.watch || []).filter(w => w.includes(`sub-circuit ${c.n})`));
   for (const w of watch) page.append(el('p', 'watch', w));
@@ -100,7 +101,7 @@ function simPage(c) {
 function figure(src, label, expected) {
   const f = el('figure');
   if (src) { const a = el('a'); a.href = src; a.target = '_blank'; a.rel = 'noopener'; const img = el('img'); img.src = src; img.alt = `${label}`; img.loading = 'lazy'; a.append(img); f.append(a); }
-  else f.append(el('div', 'ph', `Not run yet. Save the Multisim ${label.toLowerCase()} as simulation/results/${expected}, then run export-3d.mjs to copy it here.`));
+  else f.append(el('div', 'ph', `Not simulated yet. Save the Multisim ${label.toLowerCase()} as simulation/results/${expected}, then run export-3d.mjs to copy it here.`));
   f.append(el('figcaption', '', label)); return f;
 }
 // Page mode: the viewer docked over the stage for one document (kind) at page index; null closes it.
@@ -391,7 +392,7 @@ window.Measured = {
     }
     $('#lid').style.display = $('#guard').style.display = 'none';
     $('#cap').style.display = ''; $('#light-legend').hidden = $('#relay-status').hidden = true;
-    $('#node-subtitle').textContent = `Measured view · true scale (1 unit = 10 mm) · case ${v.d.box.outside.join(' × ')} mm outside`;
+    $('#node-subtitle').textContent = `True-scale view (1 unit = 10 mm) · case ${v.d.box.outside.join(' × ')} mm outside`;
     cam.far = 4000; showMeasuredInfo(null);
   },
   // Parts at a separation (for framing a viewpoint), the case outline, and a redraw after a viewpoint change.

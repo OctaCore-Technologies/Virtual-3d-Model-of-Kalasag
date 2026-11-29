@@ -114,7 +114,7 @@ await snapshot('kalasag-distress-bom-xray');
 await check('relay battery sits outside the mast box',()=>relayParts.some(p=>p.name==='Battery case at the tripod foot')&&relayParts.find(p=>p.name==='12 V 7 Ah battery').obj.parent===relayRoot&&relayParts.find(p=>p.name==='Inline 2 A fuse F1'));
 await check('every register-backed part shows its register row',()=>[...parts,...relayParts,...consoleParts].filter(p=>p.reg).length>=50);
 await page.setViewportSize({width:1440,height:1000});
-for(const tab of ['Distress Node','Relay Tower','Console']){await page.getByRole('tab',{name:tab,exact:true}).click();await page.getByRole('button',{name:'Measured',exact:true}).click();await settle();
+for(const tab of ['Distress Node','Relay Tower','Console']){await page.getByRole('tab',{name:tab,exact:true}).click();await page.getByRole('button',{name:'True scale',exact:true}).click();await settle();
  await check('a view switch returns to free cam: '+tab,()=>measuredOn()&&free);
  await check('measured part labels list their wires: '+tab,()=>measuredOn()&&activeParts.some(p=>(p.chips||[]).some(c=>/GPIO\d+ →/.test(c.textContent))));
  for(const id of ['m-dims','m-links','m-power']){await page.locator('#'+id).click();await page.locator('#'+id).click()}
@@ -123,7 +123,7 @@ for(const tab of ['Distress Node','Relay Tower','Console']){await page.getByRole
  await page.locator('#viewpoints button').first().click();await page.getByRole('button',{name:'Exploded',exact:true}).click();await settle();
  await check('measured parts use the packed exploded offsets: '+tab,()=>activeParts.some(p=>p.offset&&p.offset.length()>1)&&activeParts.every(p=>!p.offset||p.obj.position.distanceTo(p.offset)<.01));await noOverlap('parts');
  await page.getByRole('button',{name:'3D model',exact:true}).click()}
-await page.getByRole('tab',{name:'Distress Node',exact:true}).click();await page.getByRole('button',{name:'Measured',exact:true}).click();await page.waitForTimeout(500);
+await page.getByRole('tab',{name:'Distress Node',exact:true}).click();await page.getByRole('button',{name:'True scale',exact:true}).click();await page.waitForTimeout(500);
 await check('same-kind parts share one label',()=>activeParts.some(p=>p.members&&p.members.length===4)&&activeParts.some(p=>p.members&&p.members.length===3));
 await page.locator('#lbm').selectOption('side');await page.waitForTimeout(400);
 await check('side labels sit at the edges with leader lines',()=>activeParts.filter(p=>p.tag.style.display!=='none').length>10&&$('#leaders path').getAttribute('d').length>100);
@@ -153,8 +153,9 @@ await check('a full run reaches green',()=>Site.state.result==='done'&&Site.stat
 await page.locator('#site-panel [data-set="relayPick"]').selectOption('E');await page.locator('#site-panel [data-set="house"]').selectOption('C');await page.locator('#site-panel [data-act="reset"]').click();await page.locator('#site-panel [data-act="play"]').click();
 await page.evaluate(()=>{let n=0;while(Site.state.playing&&n++<600)Site.update(.25)});
 await check('spot E and the far house: negative margin, lost packets and retries',()=>Site.links().C.margin<0&&Site.state.log.some(([,x])=>/lost/.test(x))&&Site.state.log.some(([,x])=>/retry/.test(x)));
+await check('the same seed gives the same run',()=>{const a=Site.state.log.map(([t,x])=>t+x).join('|');Site.reset();Site.play();let n=0;while(Site.state.playing&&n++<600)Site.update(.25);return Site.state.log.map(([t,x])=>t+x).join('|')===a});
 await page.getByRole('button',{name:'Data flow',exact:true}).click();await page.waitForTimeout(400);
-await check('Data flow shows the hops, the packet and the log in step with the run',()=>!$('#site-flow').hidden&&$('#site-flow').querySelectorAll('.badge-st').length===4&&$('#site-flow .badge-st').textContent==='lost'&&$('#site-flow li').length>5);
+await check('Data flow shows the hops, the packet and the log in step with the run',()=>!$('#site-flow').hidden&&$('#site-flow').querySelectorAll('.badge-st').length===4&&$('#site-flow .badge-st').classList.contains(Site.state.hops[0].state)&&$('#site-flow li').length>5);
 await snapshot('kalasag-data-flow');
 await page.locator('#site-panel [data-set="relayPick"]').selectOption('auto');await page.locator('#site-panel [data-act="reset"]').click();
 await page.getByRole('tab',{name:'Interfaces',exact:true}).click();await page.getByRole('button',{name:'Survivor UI',exact:true}).click();await page.locator('#sv-house').selectOption('A');

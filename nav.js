@@ -29,7 +29,7 @@ function parse(hash) {
   if (DEVICES.includes(h)) return { group: 'devices', device: h, view: '3d', page: 1 };
   const p = h.replace(/^\/+/, '').split('/');
   const page = n => Math.max(1, parseInt(n, 10) || 1);
-  if (p[0] === 'simulation') return { group: 'simulation', view: VIEWS.simulation.includes(p[1]) ? p[1] : 'placement' };
+  if (p[0] === 'simulation') return { group: 'simulation', view: VIEWS.simulation.includes(p[1]) ? p[1] : 'control' };
   if (p[0] === 'multisim') return { group: 'multisim', page: Math.min(page(p[1]), Math.max(1, circuits.length)) };
   if (p[0] === 'interfaces') return { group: 'interfaces', view: VIEWS.interfaces.includes(p[1]) ? p[1] : 'survivor' };
   const device = DEVICES.includes(p[1]) ? p[1] : 'distress';
@@ -44,7 +44,7 @@ function format(r) {
 }
 
 // The last route of each section, so a section tab returns to where it was.
-const last = { devices: { group: 'devices', device: 'distress', view: '3d', page: 1 }, simulation: { group: 'simulation', view: 'placement' }, multisim: { group: 'multisim', page: 1 }, interfaces: { group: 'interfaces', view: 'survivor' } };
+const last = { devices: { group: 'devices', device: 'distress', view: '3d', page: 1 }, simulation: { group: 'simulation', view: 'control' }, multisim: { group: 'multisim', page: 1 }, interfaces: { group: 'interfaces', view: 'survivor' } };
 let cur = null, shown = '';
 
 function go(r, push = true) {
@@ -88,6 +88,8 @@ function sync() {
   qa(`#nav-sub .nav-set[data-for="${r.group}"] [data-view]`).forEach(b => { const on = b.dataset.view === view; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
   // The device tabs follow the device on the stage (switchNode sets aria-selected too).
   if (r.group === 'devices') qa('#node-tabs [data-node]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.node === r.device)));
+  // On a narrow screen the rows scroll sideways: keep the picked tabs in view.
+  qa('#nav-groups [aria-selected="true"], #nav-sub .nav-set:not([hidden]) .on, #nav-sub .nav-set:not([hidden]) [aria-selected="true"]').forEach(b => b.scrollIntoView?.({ block: 'nearest', inline: 'nearest' }));
 }
 
 q('#nav-groups').addEventListener('click', e => { const b = e.target.closest('[data-group]'); if (b) go(last[b.dataset.group]); });

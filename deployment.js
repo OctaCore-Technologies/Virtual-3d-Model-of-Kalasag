@@ -10,7 +10,7 @@
 const U = 10;                         // scene units per metre
 const BIG = { node: 3, console: 2 };  // node and console drawn larger than life so they can be found from the site views
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
-const f1 = v => (Math.round(v * 10) / 10).toFixed(1), f0 = v => String(Math.round(v)), sgn = v => (v >= 0 ? '+' : '−') + f0(Math.abs(v));
+const f1 = v => (Math.round(v * 10) / 10).toFixed(1), f0 = v => String(Math.round(v)), sgn = v => (v >= 0 ? '+' : '−') + f0(Math.abs(v)), dbm = v => (Math.round(v) < 0 ? '−' : '') + f0(Math.abs(v));
 
 /* ---------- site plan (metres: x east, z south) ---------- */
 const HW = 4, HD = 3.5, STOREY = 3, WALL_T = .15;
@@ -28,13 +28,22 @@ const RELAY_SPOTS = [
   { key: 'E', name: 'E · emergency ground spot (temporary)', at: [-44, 3], real: [-320, 15], y: 0, ground: true },
 ];
 const HALL = { at: [-4, -48], real: [-40, -620], hw: 6, hd: 4, h: 3.5 };
-const INTENSITY = { IV: .015, V: .035, VI: .07, VII: .15, VIII: .3 }; // PGA (g) at the reference house, illustrative
-const WAKE_G = .02; // ICM-20948 wake-on-motion threshold set in firmware (illustrative)
+// PGA (g) at the reference house for each PHIVOLCS PEIS level, read as ≈ MMI bands: illustrative, not a hazard model
+const INTENSITY = { IV: .015, V: .035, VI: .07, VII: .15, VIII: .3 };
+const WAKE_G = .02; // ICM-20948 wake-on-motion threshold set in firmware (illustrative; its duration comes from a shake test)
 const BUTTONS = ['SAFE', 'NEED HELP', 'TRAPPED'];
 
-/* ---------- illustrative link budget: 915 MHz log-distance + 12 dB per concrete wall, SX1262 SF9 BW125 ---------- */
-const FSPL1 = 20 * Math.log10(915e6) - 147.55, WALL_DB = 12, SENS = -129, NOISE = -117;
-const TX = { node: 14, relay: 15 }, GAIN = { node: 2, relay: 8, console: 3 };
+/* ---------- illustrative link budget ----------
+   915 MHz two-slope model: free space (n = 2) up to the two-ray breakpoint 4·hT·hR/λ, then n = 3.5, so a low mast pays
+   for its height; + 12 dB per concrete wall; − cable and connector loss at each end; against SX1262 SF9 BW125 ≈ −129 dBm.
+   TX: node and console 21 dBm (S3-05 radio sheet, assumed); relay 15 dBm, the cap for ≈ 200 mW EIRP with its 8 dBi antenna.
+   Antennas from the parts register: node whip 3 dBi, relay 8 dBi, console 3 dBi. Cable losses are estimates (⚠️). */
+const LAMBDA = 299.792458 / 915, FSPL1 = 20 * Math.log10(915e6) - 147.55, WALL_DB = 12, SENS = -129, NOISE = -117;
+const N_FAR = 3.5, FADE_MARGIN = 10, FADE_SIGMA = 4, MAST = 4.05, CONSOLE_H = 1.05, NODE_TIP = .3;
+const TX = { node: 21, relay: 15, console: 21 }, GAIN = { node: 3, relay: 8, console: 3 }, CABLE = { node: .5, relay: 1.5, console: 1.5 };
+// LoRa time on air (Semtech AN1200.13): SF9, BW 125 kHz, CR 4/5, 8-symbol preamble, explicit header, CRC on.
+function toa(bytes, sf = 9, bw = 125e3) { const ts = 2 ** sf / bw, de = ts > .016 ? 1 : 0; return (12.25 + 8 + Math.max(Math.ceil((8 * bytes - 4 * sf + 44) / (4 * (sf - 2 * de))) * 5, 0)) * ts; }
+const ALERT_BYTES = 24, ACK_BYTES = 6;
 const outline = (cx, cz, hw, hd) => [[[-hw, -hd], [hw, -hd]], [[hw, -hd], [hw, hd]], [[hw, hd], [-hw, hd]], [[-hw, hd], [-hw, -hd]]].map(s => s.map(([x, z]) => [cx + x, cz + z]));
 const houseSegs = h => [...outline(h.at[0], h.at[1], HW, HD), [[h.at[0], h.at[1] - HD], [h.at[0], h.at[1] + 1.5]]];
 const hallSegs = outline(HALL.at[0], HALL.at[1], HALL.hw, HALL.hd);
@@ -42,11 +51,14 @@ function crosses(p, q, [a, b]) {
   const d = (x1, y1, x2, y2, x3, y3) => (x2 - x1) * (y3 - y1) - (y2 - y1) * (x3 - x1);
   return d(...a, ...b, ...p) * d(...a, ...b, ...q) < 0 && d(...p, ...q, ...a) * d(...p, ...q, ...b) < 0;
 }
-// Walls between two plan points: ground-level links cross every building on the way; raised ones only their own.
+// Walls between two plan points: street-level relay spots count every building on the way; the others only the node's own house.
 const wallsOn = (p, q, segs) => segs.filter(s => crosses(p, q, s)).length;
-function budget(from, to, dReal, walls, ground) {
-  const d = Math.max(1, dReal), n = ground ? 3 : 2, pl = FSPL1 + 10 * n * Math.log10(d) + walls * WALL_DB, prx = TX[from] + GAIN[from] + GAIN[to] - pl;
-  return { d, n, walls, pl, prx, margin: prx - SENS, snr: prx - NOISE };
+// tx and rx are the device kinds ('node', 'relay', 'console'); hT and hR the antenna heights in metres.
+function budget(tx, rx, dReal, walls, hT, hR) {
+  const d = Math.max(1, dReal), bp = Math.max(1, 4 * hT * hR / LAMBDA);
+  const fs = FSPL1 + 20 * Math.log10(Math.min(d, bp)), far = d > bp ? 10 * N_FAR * Math.log10(d / bp) : 0, pl = fs + far + walls * WALL_DB;
+  const eirp = TX[tx] - CABLE[tx] + GAIN[tx], prx = eirp + GAIN[rx] - CABLE[rx] - pl;
+  return { tx, rx, d, bp, hT, hR, fs, far, walls, pl, eirp, prx, margin: prx - SENS, snr: prx - NOISE };
 }
 
 /* ---------- state ---------- */
@@ -54,24 +66,33 @@ const st = {
   spot: { A: 'rec', B: 'rec', C: 'rec' }, relayPick: 'auto', access: { P1: true, P2: true, H: true },
   house: 'B', button: 'TRAPPED', intensity: 'VII', links: true, labels: true,
   speed: 1, playing: false, started: false, t: 0, queue: [], log: [], seed: 7,
-  nodes: {}, hops: null, packet: null, pulses: [], quake: null, hold: null, laptop: null, result: '',
+  nodes: {}, hops: null, packet: null, pulses: [], quake: null, hold: null, laptop: null, result: '', relayHas: null, consoleHas: null,
 };
-const freshNodes = () => Object.fromEntries(HOUSES.map(h => [h.key, { led: 'off', awake: false, felt: 0 }]));
+const freshNodes = () => Object.fromEntries(HOUSES.map(h => [h.key, { led: 'off', awake: false, felt: 0, seq: 0, relayAck: false, consoleAck: false }]));
 const freshHops = () => [['Node → Relay', 'pending'], ['Relay → Console', 'pending'], ['Console → Laptop (USB)', 'pending'], ['Help: Console → Relay → Node', 'pending']].map(([name, state]) => ({ name, state, note: '' }));
 st.nodes = freshNodes(); st.hops = freshHops();
 const house = k => HOUSES.find(h => h.key === k), nodeSpot = k => NODE_SPOTS.find(s => s.key === st.spot[k]);
 const relaySpot = () => RELAY_SPOTS.find(s => st.relayPick === 'auto' ? s.key === 'E' || st.access[s.key] : s.key === st.relayPick);
 const nodePlan = k => { const h = house(k), s = nodeSpot(k); return [h.at[0] + s.at[0], h.at[1] + s.at[1]]; };
-function linkNode(k) {
+const nodeH = () => MOUNT_H + NODE_TIP, relayH = () => relaySpot().y + MAST;
+// down = the reverse direction (relay → node, console → relay): same path, the other end's TX power.
+function linkNode(k, down = false) {
   const r = relaySpot(), p = nodePlan(k), segs = r.ground ? HOUSES.flatMap(houseSegs) : houseSegs(house(k));
-  return { ...budget('node', 'relay', Math.hypot(p[0] - r.real[0], p[1] - r.real[1]), wallsOn(p, r.at, segs), r.ground), from: `House ${k} node`, to: `relay ${r.key}` };
+  const d = Math.hypot(p[0] - r.real[0], p[1] - r.real[1]), w = wallsOn(p, r.at, segs), a = `House ${k} node`, b = `relay ${r.key}`;
+  return down ? { ...budget('relay', 'node', d, w, relayH(), nodeH()), from: b, to: a } : { ...budget('node', 'relay', d, w, nodeH(), relayH()), from: a, to: b };
 }
-function linkConsole() {
+function linkConsole(down = false) {
   const r = relaySpot(), segs = r.ground ? [...hallSegs, ...HOUSES.flatMap(houseSegs)] : hallSegs;
-  return { ...budget('relay', 'console', Math.hypot(r.real[0] - HALL.real[0], r.real[1] - HALL.real[1]), wallsOn(r.at, HALL.at, segs), r.ground), from: `relay ${r.key}`, to: 'console' };
+  const d = Math.hypot(r.real[0] - HALL.real[0], r.real[1] - HALL.real[1]), w = wallsOn(r.at, HALL.at, segs), b = `relay ${r.key}`;
+  return down ? { ...budget('console', 'relay', d, w, CONSOLE_H, relayH()), from: 'console', to: b } : { ...budget('relay', 'console', d, w, relayH(), CONSOLE_H), from: b, to: 'console' };
 }
-const marginColor = m => m >= 10 ? 0x2fb36b : m >= 0 ? 0xe0a021 : 0xd9534f;
-let rnd = st.seed; const fade = () => { rnd = (rnd * 16807) % 2147483647; return (rnd / 2147483647) * 12 - 6; }; // ±6 dB, repeatable
+const marginColor = m => m >= FADE_MARGIN ? 0x2fb36b : m >= 0 ? 0xe0a021 : 0xd9534f;
+// Fading: seeded normal draws (mulberry32 + Box–Muller), so the same seed gives the same run.
+let rs = 0;
+const reseed = s => { rs = s >>> 0; };
+const rand = () => { rs = (rs + 0x6D2B79F5) >>> 0; let t = rs; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+const fade = () => FADE_SIGMA * Math.sqrt(-2 * Math.log(1 - rand())) * Math.cos(2 * Math.PI * rand());
+reseed(st.seed);
 
 /* ---------- 3D site ---------- */
 const site = new T.Group(); site.visible = false; scene.add(site);
@@ -182,9 +203,9 @@ function build() {
 }
 
 const nodePos = k => { const p = nodePlan(k); return V3(p[0], MOUNT_H, p[1]); };
-const nodeTip = k => nodePos(k).add(V3(0, .3, 0));
-const relayTip = () => { const r = relaySpot(); return V3(r.at[0], r.y + 4.05, r.at[1]); };
-const consoleTip = () => V3(HALL.at[0] + .45, 1.05, HALL.at[1] - 1.5);
+const nodeTip = k => nodePos(k).add(V3(0, NODE_TIP, 0));
+const relayTip = () => { const r = relaySpot(); return V3(r.at[0], r.y + MAST, r.at[1]); };
+const consoleTip = () => V3(HALL.at[0] + .45, CONSOLE_H, HALL.at[1] - 1.5);
 
 // Move the nodes and the relay to their spots, recolour and relabel the links.
 function placeAll() {
@@ -214,16 +235,18 @@ const ledName = { off: 'off', 'red-blink': 'blinking red: waiting for relay', 'b
 function hop(i, state, note) { st.hops[i].state = state; if (note !== undefined) st.hops[i].note = note; }
 function pulse(a, b, dur, color, lost = false) { const s = sprite(color); s.scale.setScalar(.018); world.add(s); st.pulses.push({ s, a: a.clone(), b: b.clone(), t0: st.t, dur, lost }); }
 function resetRun() {
-  st.queue = []; st.log = []; st.t = 0; st.started = false; st.playing = false; st.quake = null; st.hold = null; st.laptop = null; st.packet = null; st.alertK = null; st.result = ''; rnd = st.seed;
+  st.queue = []; st.log = []; st.t = 0; st.started = false; st.playing = false; st.quake = null; st.hold = null; st.laptop = null; st.packet = null; st.alertK = null; st.result = '';
+  st.relayHas = st.consoleHas = null; reseed(st.seed);
   st.nodes = freshNodes(); st.hops = freshHops(); st.pulses.forEach(p => world.remove(p.s)); st.pulses = [];
 }
 function start() {
   resetRun(); st.started = true; const pga = INTENSITY[st.intensity];
+  log(`Run seed ${st.seed}: the fading draws repeat with the same seed`);
   log(`Earthquake, intensity ${st.intensity} (PGA ≈ ${pga} g at the reference house, illustrative)`); st.quake = { t0: 0, dur: 8, pga };
   at(.4, () => HOUSES.forEach(h => {
     const n = st.nodes[h.key]; n.felt = pga * h.site;
     if (n.felt >= WAKE_G) { n.awake = true; log(`House ${h.key} node: the ICM-20948 wakes it on motion · felt ≈ ${n.felt.toFixed(3)} g`); }
-    else log(`House ${h.key} node: ${n.felt.toFixed(3)} g is under the ${WAKE_G} g wake threshold, it stays asleep`);
+    else log(`House ${h.key} node: ${n.felt.toFixed(3)} g is under the ${WAKE_G} g wake threshold (illustrative), it stays asleep`);
   }));
   at(8, () => { log('Shaking stops'); st.quake = null; });
   at(9, () => press(st.house, st.button));
@@ -235,46 +258,102 @@ function press(k, button) {
   log(`House ${k}: survivor holds ${button} for 3 s`);
   at(3, () => { st.hold = null; send(k, button); });
 }
-function send(k, button) {
-  const n = st.nodes[k], L = linkNode(k), felt = n.felt;
-  n.led = 'red-blink'; st.hops = freshHops(); st.alertK = k;
-  st.packet = { 'Node ID': `KAL-N-${k}1`, 'Spatial ID': `BRGY-${k}-GF-${st.spot[k].toUpperCase()}`, Status: button, 'Intensity / PGA': felt ? `${felt.toFixed(3)} g` : 'no shaking felt', Battery: '3.31 V (≈ 82 %, illustrative)', 'RSSI / SNR (estimate)': `${f0(L.prx)} dBm / ${sgn(L.snr)} dB`, 'Sim time': `${f1(st.t)} s` };
-  log(`House ${k} node sends ${button} · LED blinking red`); attempt(k, 1);
-}
-function attempt(k, tryNo) {
-  const L = linkNode(k), f = fade(), ok = L.margin + f >= 0, r = relaySpot();
-  hop(0, 'sent', `try ${tryNo}: margin ${sgn(L.margin)} dB, fade ${sgn(f)} dB`); pulse(nodeTip(k), relayTip(), .6, 0xff2a2a, !ok);
-  at(.6, () => {
-    if (!ok) {
-      hop(0, 'lost'); log(`House ${k} → relay ${r.key}: try ${tryNo} lost (margin ${sgn(L.margin)} dB, fade ${sgn(f)} dB)`);
-      if (tryNo < 5) { const wait = [2, 4, 8, 8][tryNo - 1]; log(`No ACK: retry in ${wait} s`); at(wait, () => attempt(k, tryNo + 1)); }
-      else { log(`No ACK after 5 tries: no link from House ${k} to spot ${r.key}. Pick another relay spot (Auto order P1 → P2 → H → E).`); st.result = 'failed'; st.playing = false; }
-      return;
-    }
-    if (st.packet) st.packet['RSSI / SNR (estimate)'] = `${f0(L.prx + f)} dBm / ${sgn(L.snr + f)} dB`;
-    log(`Relay ${r.key} receives the alert (try ${tryNo}, ≈ ${f0(L.prx + f)} dBm with the fade) and sends an ACK`); pulse(relayTip(), nodeTip(k), .6, 0x2a6bff);
-    at(.6, () => { st.nodes[k].led = 'blue-blink'; hop(0, 'ack'); log(`House ${k} node: relay ACK · LED blinking blue`); forward(k, 1); });
+const RED = 0xff2a2a, BLUE = 0x2a6bff, GREEN = 0x2fb36b;
+// One LoRa frame and its ACK, retried until the sender hears the ACK or gives up. Either frame can be lost: each gets the
+// link budget of its own direction and its own fading draw. The receiver drops duplicates itself (got sees every copy).
+function exchange(o, tryNo = 1) {
+  if (o.done?.()) return;
+  const up = o.up(), fu = fade(), okU = up.margin + fu >= 0;
+  o.sent?.(tryNo, up, fu); pulse(o.a(), o.b(), o.dur, o.color, !okU);
+  const again = () => {
+    if (o.done?.()) return;
+    if (tryNo < o.tries) { const w = o.waits[Math.min(tryNo, o.waits.length) - 1]; log(`${o.name}: no ACK, retry in ${w} s`); at(w, () => exchange(o, tryNo + 1)); }
+    else o.gaveUp();
+  };
+  at(o.dur, () => {
+    if (!okU) { o.lost?.(tryNo); log(`${o.name}: try ${tryNo} lost (margin ${sgn(up.margin)} dB, fade ${sgn(fu)} dB)`); again(); return; }
+    o.got(tryNo, up, fu);
+    const dn = o.down(), fd = fade(), okD = dn.margin + fd >= 0; pulse(o.b(), o.a(), o.dur, BLUE, !okD);
+    at(o.dur, () => {
+      if (okD) { o.acked?.(tryNo); return; }
+      o.ackLost?.(tryNo); log(`${o.name}: the ACK for try ${tryNo} is lost (margin ${sgn(dn.margin)} dB, fade ${sgn(fd)} dB)`); again();
+    });
   });
 }
-function forward(k, tryNo) {
-  const L = linkConsole(), f = fade(), ok = L.margin + f >= 0;
-  hop(1, 'sent', `try ${tryNo}: margin ${sgn(L.margin)} dB`); pulse(relayTip(), consoleTip(), .8, 0xff2a2a, !ok);
-  at(.8, () => {
-    if (!ok) { hop(1, 'lost'); log(`Relay → console: try ${tryNo} lost`); if (tryNo < 5) at(2, () => forward(k, tryNo + 1)); else { log('No ACK from the console after 5 tries.'); st.result = 'failed'; st.playing = false; } return; }
-    log('Console receives the alert · USB serial to the laptop'); hop(2, 'sent', 'USB serial');
-    at(.2, () => {
-      st.laptop = { k, button: st.packet?.Status, t: st.t }; hop(2, 'ack', 'shown on the dashboard'); log('Laptop: the alert is on the dashboard');
-      log('Console sends its ACK'); pulse(consoleTip(), relayTip(), .8, 0x2a6bff);
-      at(.8, () => { hop(1, 'ack'); pulse(relayTip(), nodeTip(k), .6, 0x2a6bff); });
-      at(1.4, () => {
-        st.nodes[k].led = 'blue'; log(`House ${k} node: console ACK · LED steady blue`);
-        at(5, () => {
-          log('Operator dispatches a response team'); hop(3, 'sent'); pulse(consoleTip(), relayTip(), .8, 0x2fb36b);
-          at(.8, () => pulse(relayTip(), nodeTip(k), .6, 0x2fb36b));
-          at(1.4, () => { st.nodes[k].led = 'green'; hop(3, 'ack'); log(`House ${k} node: help is on the way · LED green`); st.result = 'done'; st.playing = false; });
-        });
-      });
-    });
+const rxText = (L, f) => `${dbm(L.prx + f)} dBm / ${sgn(L.snr + f)} dB`;
+function send(k, button) {
+  const n = st.nodes[k], L = linkNode(k), felt = n.felt, r = relaySpot();
+  n.seq++; n.led = 'red-blink'; n.relayAck = n.consoleAck = false; st.hops = freshHops(); st.alertK = k; st.relayHas = st.consoleHas = null;
+  const id = `${k}#${n.seq}`;
+  st.packet = { 'Node ID': `KAL-N-${k}1 (emulated node)`, Sequence: n.seq, 'Spatial ID': `BRGY-${k}-GF-${st.spot[k].toUpperCase()}`, Status: button, 'Intensity / PGA': felt ? `${felt.toFixed(3)} g` : 'no shaking felt', Battery: '3.31 V (≈ 82 %, illustrative)', 'RSSI / SNR (estimate)': rxText(L, 0), 'Size · time on air': `${ALERT_BYTES} bytes · ≈ ${f0(toa(ALERT_BYTES) * 1000)} ms at SF9 BW125`, 'Sim time': `${f1(st.t)} s` };
+  log(`House ${k} node sends ${button} (sequence ${n.seq}) · LED blinking red`);
+  exchange({
+    name: `House ${k} → relay ${r.key}`, up: () => linkNode(k), down: () => linkNode(k, true), a: () => nodeTip(k), b: relayTip, dur: .6, color: RED, tries: 5, waits: [2, 4, 8, 8],
+    done: () => n.relayAck || n.consoleAck,
+    // Once the console ACK has reached the node, a late retry no longer changes what the first hop shows.
+    sent: (i, l, f) => n.consoleAck || hop(0, 'sent', `try ${i}: margin ${sgn(l.margin)} dB, fade ${sgn(f)} dB`), lost: () => n.consoleAck || hop(0, 'lost'),
+    ackLost: () => n.consoleAck || hop(0, 'lost', 'the relay has it; its ACK was lost'),
+    got: (i, l, f) => {
+      if (st.packet) st.packet['RSSI / SNR (estimate)'] = rxText(l, f);
+      if (st.relayHas === id) { log(`Relay ${r.key} hears sequence ${n.seq} again (try ${i}): it ACKs again and does not forward a second copy`); return; }
+      st.relayHas = id; log(`Relay ${r.key} receives the alert (try ${i}, ≈ ${dbm(l.prx + f)} dBm with the fade), stores it and sends an ACK`);
+      at(.6, () => forward(k, id)); // store and forward: the relay forwards after its ACK, whether or not the node hears it
+    },
+    acked: () => { n.relayAck = true; if (!n.consoleAck) n.led = 'blue-blink'; hop(0, 'ack'); log(`House ${k} node: relay ACK · LED blinking blue`); },
+    gaveUp: () => {
+      if (st.relayHas === id) { log(`House ${k} node: no ACK heard after 5 tries, but the relay has the alert and forwards it`); return; }
+      hop(0, 'lost'); log(`No ACK after 5 tries: no link from House ${k} to spot ${r.key}. Pick another relay spot (Auto order P1 → P2 → H → E).`); st.result = 'failed'; st.playing = false;
+    },
+  });
+}
+// Relay → console, then the console's ACK back to the node and, after the operator's decision, the help message.
+function forward(k, id) {
+  const n = st.nodes[k];
+  exchange({
+    name: 'Relay → console', up: () => linkConsole(), down: () => linkConsole(true), a: relayTip, b: consoleTip, dur: .8, color: RED, tries: 5, waits: [2, 2, 4, 4],
+    sent: (i, l) => hop(1, 'sent', `try ${i}: margin ${sgn(l.margin)} dB`), lost: () => hop(1, 'lost'), ackLost: () => hop(1, 'lost', 'the console has it; its ACK was lost'),
+    got: i => {
+      if (st.consoleHas === id) { log(`Console hears the alert again (try ${i}): it ACKs again; the dashboard shows it once`); return; }
+      st.consoleHas = id; log('Console receives the alert · USB serial to the laptop · console sends its ACK'); hop(2, 'sent', 'USB serial');
+      at(.2, () => { st.laptop = { k, button: st.packet?.Status, t: st.t }; hop(2, 'ack', 'shown on the dashboard'); log('Laptop: the alert is on the dashboard'); });
+      at(5.2, () => dispatch(k));
+    },
+    acked: () => {
+      hop(1, 'ack'); log(`Relay: console ACK received · passing it on to House ${k}`);
+      toNode(k, 'console ACK', BLUE, () => { n.consoleAck = true; n.led = 'blue'; if (st.hops[0].state !== 'ack') hop(0, 'ack', 'confirmed by the console ACK'); log(`House ${k} node: console ACK · LED steady blue`); });
+    },
+    gaveUp: () => {
+      if (st.consoleHas === id) { hop(1, 'sent', 'the console has it; no ACK heard'); log('Relay: no console ACK heard after 5 tries, but the console has the alert'); return; }
+      hop(1, 'lost'); log('Relay: no ACK from the console after 5 tries. The alert stays stored in the relay.'); st.result = 'failed'; st.playing = false;
+    },
+  });
+}
+// A message from the relay to the node, which confirms it with a short ACK. onGot runs once, when the node first hears it.
+function toNode(k, what, color, onGot, onEnd) {
+  let heard = false, confirmed = false; const r = relaySpot();
+  exchange({
+    name: `Relay ${r.key} → House ${k} (${what})`, up: () => linkNode(k, true), down: () => linkNode(k), a: relayTip, b: () => nodeTip(k), dur: .6, color, tries: 4, waits: [2, 4, 4],
+    done: () => confirmed,
+    got: () => { if (!heard) { heard = true; onGot(); } },
+    acked: () => { confirmed = true; onEnd?.(true); },
+    gaveUp: () => { log(`Relay: House ${k} node did not confirm the ${what} after 4 tries${heard ? ' (it did hear it)' : ''}`); onEnd?.(heard); },
+  });
+}
+function dispatch(k) {
+  const n = st.nodes[k]; let atRelay = false;
+  log('Operator dispatches a response team'); hop(3, 'sent');
+  const end = () => { st.result = 'done'; st.playing = false; };
+  exchange({
+    name: 'Console → relay (help)', up: () => linkConsole(true), down: () => linkConsole(), a: consoleTip, b: relayTip, dur: .8, color: GREEN, tries: 5, waits: [2, 2, 4, 4],
+    got: () => {
+      if (atRelay) { log('Relay hears the help message again: it ACKs again and sends it on once'); return; } atRelay = true;
+      at(.8, () => toNode(k, 'help message', GREEN, () => { n.led = 'green'; hop(3, 'ack'); log(`House ${k} node: help is on the way · LED green`); },
+        heard => { if (!heard) { hop(3, 'lost', 'the team is on its way; the node did not hear it'); log(`House ${k} node did not get the help message; the response team is still on its way`); } end(); }));
+    },
+    gaveUp: () => {
+      if (atRelay) { log('Console: no ACK heard for the help message, but the relay has it'); return; }
+      hop(3, 'lost', 'the team is on its way; the relay did not hear it'); log('Console: the relay did not get the help message; the response team is still on its way'); end();
+    },
   });
 }
 function advance(dt) { const end = st.t + dt; while (st.queue.length && st.queue[0].t <= end) { const e = st.queue.shift(); st.t = e.t; e.fn(); } st.t = end; }
@@ -286,17 +365,17 @@ const css = `
 #site-panel{display:flex;flex-direction:column;gap:12px;padding:12px 14px;overflow-y:auto;overflow-x:hidden;min-height:0;font-size:13px}#site-panel[hidden]{display:none}
 #site-panel h3{margin:0 0 6px;font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--mut)}
 #site-panel section[hidden]{display:none}#site-panel label{display:flex;align-items:center;gap:6px;margin:3px 0;white-space:nowrap}#site-panel select{font:inherit;font-size:12px;background:var(--panel);color:var(--tx);border:1px solid var(--line);border-radius:6px;padding:3px 5px;flex:1;min-width:0}
-#site-panel .row{display:flex;flex-wrap:wrap;gap:4px;align-items:center}#site-panel button{border:1px solid var(--line);background:none;color:var(--tx);border-radius:8px;padding:5px 10px;font:inherit;font-size:12px;cursor:pointer}#site-panel button.on{background:var(--acc);border-color:var(--acc);color:#fff}
+#site-panel .row{display:flex;flex-wrap:wrap;gap:4px;align-items:center}#site-panel button{border:1px solid var(--line);background:none;color:var(--tx);border-radius:8px;padding:5px 10px;font:inherit;font-size:12px;cursor:pointer}#site-panel button.on{background:#c2410c;border-color:#c2410c;color:#fff}
 #site-panel .status,#site-panel .note{font-size:12px;color:var(--mut)}#site-panel .lg{display:grid;grid-template-columns:auto 1fr;gap:3px 8px;font-size:12px;align-items:center}#site-panel .lg i{width:22px;height:4px;border-radius:2px;display:inline-block}
 #site-info:empty{display:none}#site-info{border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:12px}#site-info b{display:block;margin-bottom:4px}
 #app.site-mode .ttl{background:rgba(16,22,29,.72);border-radius:10px;padding:8px 10px;color:#e7ecf2}#app.site-mode #node-subtitle{color:#cfd8e3}
 #site-labels{position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:1}#site-labels[hidden]{display:none}
 .site-label{position:absolute;left:0;top:0;transform:translate(-50%,-50%);white-space:nowrap;font:600 11px/1.2 system-ui;color:#fff;background:rgba(16,22,29,.72);border-radius:6px;padding:2px 6px;border:1px solid transparent}
-.site-label.link{font-weight:500;font-size:10px;border-width:1px 1px 1px 4px}.site-label.spot{background:rgba(255,122,47,.85)}.site-label.house{font-size:12px}.site-label.node{font-weight:500;font-size:10px}
+.site-label.link{font-weight:500;font-size:10px;border-width:1px 1px 1px 4px}.site-label.spot{background:rgba(255,122,47,.92);color:#111}.site-label.house{font-size:12px}.site-label.node{font-weight:500;font-size:10px}
 .site-page{position:absolute;inset:0;z-index:24;overflow:auto;background:var(--panel);padding:18px 22px;box-sizing:border-box;font-size:13px}.site-page[hidden]{display:none}.site-page h2{margin:0 0 4px;font-size:18px}.site-page .sub{margin:0 0 14px;color:var(--mut);font-size:12px}
 .hops{display:grid;grid-template-columns:minmax(76px,auto) minmax(64px,1fr) minmax(76px,auto) minmax(64px,1fr) minmax(76px,auto) minmax(64px,1fr) minmax(76px,auto);align-items:center;gap:6px;margin-bottom:10px}.hops .dev{border:1px solid var(--line);border-radius:10px;padding:10px 8px;text-align:center;font-weight:600}.hops .dev small{display:block;font-weight:400;color:var(--mut);margin-top:3px}
 .hops .arrow{display:flex;flex-direction:column;justify-content:center;align-items:center;font-size:11px;color:var(--mut);text-align:center}.hops .arrow::before{content:"";display:block;width:100%;height:2px;background:var(--line);margin-bottom:4px}
-.badge-st{display:inline-block;border-radius:999px;padding:1px 8px;font-size:11px;font-weight:600;color:#fff;background:#8b97ab}.badge-st.sent{background:#e0a021}.badge-st.ack{background:#2fb36b}.badge-st.lost{background:#d9534f}
+.badge-st{display:inline-block;border-radius:999px;padding:1px 8px;font-size:11px;font-weight:600;color:#fff;background:#5f6b7d}.badge-st.sent{background:#e0a021;color:#111}.badge-st.ack{background:#1f5fe0}.badge-st.lost{background:#b52b27}
 .flow-cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:16px}.flow-cols dl{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:0}.flow-cols dt{color:var(--mut)}.flow-cols dd{margin:0}
 .flow-cols ol{margin:0;padding-left:0;list-style:none;font-size:12px;max-height:340px;overflow:auto}.flow-cols li{padding:3px 0;border-bottom:1px solid var(--line)}.flow-cols li time{color:var(--mut);margin-right:8px;font-variant-numeric:tabular-nums}
 .help-row{margin:4px 0 16px;font-size:12px}
@@ -305,28 +384,37 @@ const css = `
 .led.red,.led.red-blink{background:#ff2a2a;box-shadow:0 0 10px #ff2a2a}.led.blue,.led.blue-blink{background:#2a6bff;box-shadow:0 0 10px #2a6bff}.led.green{background:#2aff6a;box-shadow:0 0 10px #2aff6a}.led.red-blink,.led.blue-blink{animation:legend-blink 1.4s ease-in-out infinite}
 .lidp .btns{display:flex;gap:14px;flex-wrap:wrap}.sbtn{position:relative;width:110px;height:110px;border-radius:50%;border:0;cursor:pointer;font:700 13px/1.1 system-ui;color:#111;touch-action:none;user-select:none}
 .sbtn svg{position:absolute;inset:-8px;width:126px;height:126px;pointer-events:none;transform:rotate(-90deg)}.sbtn circle{fill:none;stroke:#fff;stroke-width:5;stroke-dasharray:377;stroke-dashoffset:377}
-.sbtn.safe{background:#2fb36b}.sbtn.help{background:#f2c230}.sbtn.trap{background:#e0453a;color:#fff}.sbtn:disabled{opacity:.45;cursor:not-allowed}.guard{margin-top:6px;font-size:12px;display:flex;gap:6px;align-items:center}
+.sbtn.safe{background:#2fb36b}.sbtn.help{background:#f2c230}.sbtn.trap{background:#c8312a;color:#fff}.sbtn:disabled{opacity:.45;cursor:not-allowed}.guard{margin-top:6px;font-size:12px;display:flex;gap:6px;align-items:center}
 .sv-legend{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px 14px;font-size:12px;max-width:520px}.sv-legend span{display:flex;align-items:center;gap:7px}.sv-legend i{width:9px;height:9px;border-radius:50%;display:inline-block;flex-shrink:0}.sv-legend i.blink{animation:legend-blink 1.4s ease-in-out infinite}
-@media(max-width:760px){.hops{grid-template-columns:1fr}.hops .arrow{padding:2px 0}.sv-legend{grid-template-columns:1fr}.flow-cols{grid-template-columns:1fr}.sbtn{width:88px;height:88px}.sbtn svg{width:104px;height:104px}.site-page{padding:12px}}`;
+#site-quake{position:absolute;top:12px;right:12px;z-index:3;background:#b52b27;color:#fff;font:700 13px/1 system-ui;letter-spacing:.06em;padding:7px 12px;border-radius:999px;pointer-events:none}#site-quake[hidden]{display:none}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+@media(prefers-reduced-motion:reduce){.led.red-blink,.led.blue-blink,.sv-legend i.blink{animation:none}}
+@media(max-width:760px){#site-quake{top:auto;bottom:64px;right:auto;left:12px}.hops{grid-template-columns:1fr}.hops .arrow{padding:2px 0}.sv-legend{grid-template-columns:1fr}.flow-cols{grid-template-columns:1fr}.sbtn{width:88px;height:88px}.sbtn svg{width:104px;height:104px}.site-page{padding:12px}}`;
 document.head.append(Object.assign(el('style'), { textContent: css }));
 const app = $('#app'), aside = $('aside');
 const labelLayer = el('div'); labelLayer.id = 'site-labels'; labelLayer.hidden = true; stage.insertBefore(labelLayer, $('#tags'));
+const quakeTag = el('div', '', 'SHAKING'); quakeTag.id = 'site-quake'; quakeTag.hidden = true; quakeTag.setAttribute('role', 'status'); stage.append(quakeTag);
+const calm = matchMedia('(prefers-reduced-motion: reduce)'); // no shaking camera and no blinking for people who asked for less motion
 const panel = el('div'); panel.id = 'site-panel'; panel.hidden = true; aside.append(panel);
 const opt = (v, t, cur) => `<option value="${v}"${v === cur ? ' selected' : ''}>${t}</option>`;
 panel.innerHTML = `
 <section data-in="control dataflow"><h3>Run</h3><div class="row"><button data-act="play">Play</button><button data-act="pause">Pause</button><button data-act="step">Step</button><button data-act="reset">Reset</button></div>
- <div class="row" style="margin-top:6px">Speed <button data-speed="0.5">0.5×</button><button data-speed="1">1×</button><button data-speed="2">2×</button></div><p class="status" id="site-status"></p></section>
+ <div class="row" style="margin-top:6px">Speed <button data-speed="0.5">0.5×</button><button data-speed="1">1×</button><button data-speed="2">2×</button></div><p class="status" id="site-status"></p>
+ <p class="note">Space plays or pauses. Run seed ${st.seed}: the same seed gives the same run.</p><p class="sr" id="site-live" aria-live="polite"></p></section>
 <section data-in="control dataflow"><h3>Scenario</h3>
  <label>Survivor in <select data-set="house">${HOUSES.map(h => opt(h.key, 'House ' + h.key, st.house)).join('')}</select></label>
  <label>Button <select data-set="button">${BUTTONS.map(b => opt(b, b, st.button)).join('')}</select></label>
- <label>Intensity <select data-set="intensity">${Object.keys(INTENSITY).map(k => opt(k, `${k} · PGA ${INTENSITY[k]} g`, st.intensity)).join('')}</select></label></section>
+ <label>Intensity <select data-set="intensity">${Object.keys(INTENSITY).map(k => opt(k, `${k} · PGA ${INTENSITY[k]} g`, st.intensity)).join('')}</select></label>
+ <p class="note">Intensity → PGA and the ${WAKE_G} g wake threshold are illustrative (PHIVOLCS PEIS read as ≈ MMI bands); the wake duration comes from a shake test.</p></section>
 <section data-in="placement"><h3>Node spot, one node per house</h3>${HOUSES.map(h => `<label>House ${h.key} <select data-house="${h.key}">${NODE_SPOTS.map(s => opt(s.key, s.name, st.spot[h.key])).join('')}</select></label>`).join('')}
  <p class="note">Mounting height ⚠️ not set (reach range, BP 344); drawn at ${MOUNT_H} m.</p></section>
 <section data-in="placement control dataflow"><h3>Relay mast spot</h3><label>Spot <select data-set="relayPick">${opt('auto', 'Auto (P1 → P2 → H → E)', 'auto')}${RELAY_SPOTS.map(s => opt(s.key, s.name, '')).join('')}</select></label>
  ${['P1', 'P2', 'H'].map(k => `<label><input type="checkbox" data-access="${k}" checked> ${k} accessible</label>`).join('')}<p class="status" id="site-relay"></p></section>
 <section data-in="control dataflow"><h3>Show</h3><label><input type="checkbox" data-show="links" checked> Links</label><label><input type="checkbox" data-show="labels" checked> Labels</label></section>
-<section data-in="placement control"><h3>Legend</h3><div class="lg"><i style="background:#2fb36b"></i>Link margin ≥ 10 dB<i style="background:#e0a021"></i>0–10 dB<i style="background:#d9534f"></i>below 0 dB: packets lost</div>
- <p class="note">Illustrative budget: 915 MHz log-distance path loss (n = 2 raised, 3 at ground level) + 12 dB per concrete wall, against SX1262 SF9 BW125 ≈ −129 dBm. Node 14 dBm + 2 dBi (cap not set yet), relay 15 dBm + 8 dBi, console 3 dBi. Ground-level links cross every house on the way. Distances between groups are shortened on screen; labels show the real ones. Nodes drawn ${BIG.node}×, console ${BIG.console}× size. Click a link, a node or the laptop.</p></section>
+<section data-in="placement control"><h3>Legend</h3><div class="lg"><i style="background:#2fb36b"></i>Link margin ≥ ${FADE_MARGIN} dB (the fading margin wanted)<i style="background:#e0a021"></i>0–${FADE_MARGIN} dB: works, little room for fading<i style="background:#d9534f"></i>below 0 dB: most packets lost</div>
+ <div class="lg" style="margin-top:6px"><i style="background:#ff2a2a;height:9px;width:9px;border-radius:50%"></i>Pulse: alert<i style="background:#2a6bff;height:9px;width:9px;border-radius:50%"></i>Pulse: ACK<i style="background:#2fb36b;height:9px;width:9px;border-radius:50%"></i>Pulse: help message · a pulse that fades halfway was lost</div>
+ <p class="note">Illustrative budget at 915 MHz: free-space loss up to the two-ray breakpoint (4·hT·hR/λ, from the antenna heights), then n = ${N_FAR}; + ${WALL_DB} dB per concrete wall; − cable loss at each end (node ${CABLE.node}, relay ${CABLE.relay}, console ${CABLE.console} dB, estimates); against SX1262 SF9 BW125 ≈ ${dbm(SENS)} dBm. TX: node and console ${TX.node} dBm (S3-05 radio sheet, assumed), relay ${TX.relay} dBm (≈ 200 mW EIRP with its 8 dBi antenna); antennas ${GAIN.node} / ${GAIN.relay} / ${GAIN.console} dBi (parts register). Fading: random normal, σ = ${FADE_SIGMA} dB. Street-level relay spots count every wall on the way.
+ Distances between groups are shortened on screen; labels show the assumed plan distances. Timing is not to scale: pulses are slowed down to be seen (an alert is ≈ ${f0(toa(ALERT_BYTES) * 1000)} ms on air, an ACK ≈ ${f0(toa(ACK_BYTES) * 1000)} ms) and the waits are shortened. Nodes drawn ${BIG.node}×, console ${BIG.console}× size. Click a link, a node or the laptop.</p></section>
 <section id="site-info" data-in="placement control dataflow"></section>`;
 panel.addEventListener('click', e => {
   const a = e.target.closest('[data-act]')?.dataset.act, sp = e.target.closest('[data-speed]')?.dataset.speed;
@@ -338,33 +426,66 @@ panel.addEventListener('change', e => {
   const t = e.target;
   if (t.dataset.set) st[t.dataset.set] = t.value; if (t.dataset.house) st.spot[t.dataset.house] = t.value;
   if (t.dataset.access) st.access[t.dataset.access] = t.checked; if (t.dataset.show) st[t.dataset.show] = t.checked;
+  // A hand-picked relay spot that becomes unreachable falls back to Auto.
+  if (t.dataset.access && !t.checked && st.relayPick === t.dataset.access) {
+    st.relayPick = 'auto'; panel.querySelector('[data-set="relayPick"]').value = 'auto';
+    info(`<b>Spot ${t.dataset.access} is not accessible</b>The relay goes back to Auto (P1 → P2 → H → E).`);
+  }
   placeAll();
 });
+// Space plays or pauses the run on the simulation pages (not while a control has focus).
+addEventListener('keydown', e => {
+  if (e.key !== ' ' || e.repeat || !Site.on || !['placement', 'control', 'dataflow'].includes(view) || e.target.closest?.('button, input, select, textarea, a, summary')) return;
+  e.preventDefault(); if (st.playing) st.playing = false; else play(); syncPanel();
+});
+const worstLink = () => Math.min(linkConsole().margin, linkConsole(true).margin, ...HOUSES.flatMap(h => [linkNode(h.key).margin, linkNode(h.key, true).margin]));
+let liveSaid = '';
 function syncPanel() {
-  panel.querySelectorAll('[data-speed]').forEach(b => b.classList.toggle('on', Number(b.dataset.speed) === st.speed));
-  panel.querySelector('[data-act="play"]').classList.toggle('on', st.playing);
+  panel.querySelectorAll('[data-speed]').forEach(b => { const on = Number(b.dataset.speed) === st.speed; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
+  const pb = panel.querySelector('[data-act="play"]'); pb.classList.toggle('on', st.playing); pb.setAttribute('aria-pressed', String(st.playing));
   panel.querySelectorAll('[data-set="relayPick"] option').forEach(o => { if (RELAY_SPOTS.some(s => s.key === o.value)) o.disabled = o.value !== 'E' && !st.access[o.value]; });
-  const r = relaySpot(), L = linkConsole();
-  $('#site-relay').textContent = `Relay at ${r.name}${st.relayPick === 'auto' ? ' (Auto)' : ''} · to the console ${sgn(L.margin)} dB`;
+  const r = relaySpot(), L = linkConsole(), worst = worstLink();
+  $('#site-relay').textContent = `Relay at ${r.name}${st.relayPick === 'auto' ? ' (Auto)' : ''} · to the console ${sgn(L.margin)} dB` +
+    (worst < FADE_MARGIN ? ` · ⚠️ weakest link ${sgn(worst)} dB, under the ${FADE_MARGIN} dB fading margin` : '');
   const last = st.log[st.log.length - 1];
   $('#site-status').textContent = `t = ${f1(st.t)} s · ${st.playing ? 'playing' : st.result === 'done' ? 'done' : st.result === 'failed' ? 'stopped: no link' : st.started ? 'paused' : 'ready'}${last ? ' · ' + last[1] : ''}`;
+  // Screen readers hear each new event once, not the running clock.
+  if (last && last[1] !== liveSaid) { liveSaid = last[1]; $('#site-live').textContent = last[1]; }
 }
 function info(html) { $('#site-info').innerHTML = html; }
 function linkInfo(L) {
-  return `<b>${L.from} → ${L.to}</b>Real distance ${f0(L.d)} m · n = ${L.n} (${L.n === 3 ? 'ground level' : 'raised'}) · ${L.walls} concrete wall${L.walls === 1 ? '' : 's'} × ${WALL_DB} dB<br>Path loss ${f1(FSPL1)} + ${10 * L.n}·log10(${f0(L.d)}) + ${L.walls * WALL_DB} = ${f1(L.pl)} dB<br>Received ≈ ${f0(L.prx)} dBm · margin ${sgn(L.margin)} dB over ${SENS} dBm · SNR ≈ ${sgn(L.snr)} dB<br><i>Illustrative, not a radio survey.</i>`;
+  const s = L.walls === 1 ? '' : 's';
+  return `<b>${L.from} → ${L.to}</b>Plan distance (assumed) ${f0(L.d)} m · antennas at ${f1(L.hT)} m and ${f1(L.hR)} m · two-ray breakpoint 4·hT·hR/λ ≈ ${f0(L.bp)} m<br>` +
+    `Path loss: free space to ${f0(Math.min(L.d, L.bp))} m ${f1(L.fs)} dB${L.far ? ` + beyond the breakpoint ${10 * N_FAR}·log10(${f0(L.d)} / ${f0(L.bp)}) = ${f1(L.far)} dB` : ''} + ${L.walls} concrete wall${s} × ${WALL_DB} dB = ${f1(L.pl)} dB<br>` +
+    `EIRP ${f1(L.eirp)} dBm (TX ${TX[L.tx]} dBm − cable ${CABLE[L.tx]} dB + ${GAIN[L.tx]} dBi) · receive antenna ${GAIN[L.rx]} dBi − cable ${CABLE[L.rx]} dB<br>` +
+    `Received ≈ ${dbm(L.prx)} dBm · margin ${sgn(L.margin)} dB over ${dbm(SENS)} dBm (${FADE_MARGIN} dB wanted for fading) · SNR ≈ ${sgn(L.snr)} dB<br>` +
+    `Fading in the run: random normal, σ = ${FADE_SIGMA} dB, seed ${st.seed}.<br><i>Illustrative, not a radio survey.</i>`;
 }
+// Both directions of a link: the reverse one has the other end's TX power.
+const pairInfo = (a, b) => `${linkInfo(a)}<br><br>${linkInfo(b)}`;
 
 // Data flow page
 const flow = el('div', 'site-page'); flow.id = 'site-flow'; flow.hidden = true; stage.append(flow);
+flow.innerHTML = `<h2>Data flow</h2><p class="sub" data-f="sub"></p><div class="hops" data-f="hops"></div><p class="help-row" data-f="help"></p>
+ <div class="flow-cols"><div><h3>Packet <small class="sub">(emulated node, not a real device)</small></h3><div data-f="packet"></div></div><div><h3>Event log</h3><ol data-f="log"></ol></div></div>`;
+const fpart = Object.fromEntries([...flow.querySelectorAll('[data-f]')].map(e => [e.dataset.f, e]));
+const setHTML = (e, h) => { if (e.dataset.h !== h) { e.dataset.h = h; e.innerHTML = h; } }; // only touch what changed
+const BADGE = { pending: '… pending', sent: '→ sent', ack: '✓ ACK', lost: '✕ lost' };
+let logRef = null, logShown = 0;
+// Updated in place, so the event log keeps its scroll and the page does not flicker.
 function renderFlow() {
   const k = st.alertK || st.hold?.k || st.house, h = st.hops, r = relaySpot();
-  const badge = s => `<span class="badge-st ${s}">${s === 'ack' ? 'ACK' : s}</span>`;
+  const badge = s => `<span class="badge-st ${s}">${BADGE[s]}</span>`;
   const arrow = (i, x) => `<div class="arrow">${badge(h[i].state)}<span>${x}${h[i].note ? ' · ' + h[i].note : ''}</span></div>`;
-  flow.innerHTML = `<h2>Data flow</h2><p class="sub">Simulated · sim time ${f1(st.t)} s · relay at ${r.key} · one alert from House ${k}. Hop states: pending · sent · ACK · lost.</p>
-   <div class="hops"><div class="dev">Node<small>House ${k} · ${ledName[st.nodes[k].led]}</small></div>${arrow(0, 'LoRa 915 MHz')}<div class="dev">Relay<small>spot ${r.key}</small></div>${arrow(1, 'LoRa 915 MHz')}<div class="dev">Console<small>barangay hall</small></div>${arrow(2, 'USB serial')}<div class="dev">Laptop<small>dashboard</small></div></div>
-   <p class="help-row">${badge(h[3].state)} ${h[3].name}</p>
-   <div class="flow-cols"><div><h3>Packet</h3>${st.packet ? `<dl>${Object.entries(st.packet).map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl>` : '<p class="sub">No alert sent yet. Press Play (Simulation control) or hold a button in Interfaces → Survivor UI.</p>'}</div>
-   <div><h3>Event log</h3><ol>${st.log.slice(-80).reverse().map(([t, x]) => `<li><time>${f1(t)} s</time>${x}</li>`).join('') || '<li>Nothing yet.</li>'}</ol></div></div>`;
+  setHTML(fpart.sub, `Simulated · sim time ${f1(st.t)} s · relay at ${r.key} · one alert from House ${k} · seed ${st.seed}. Hop states: … pending · → sent · ✓ ACK · ✕ lost.`);
+  setHTML(fpart.hops, `<div class="dev">Node<small>House ${k} · ${ledName[st.nodes[k].led]}</small></div>${arrow(0, 'LoRa 915 MHz')}<div class="dev">Relay<small>spot ${r.key}</small></div>${arrow(1, 'LoRa 915 MHz')}<div class="dev">Console<small>barangay hall</small></div>${arrow(2, 'USB serial')}<div class="dev">Laptop<small>dashboard</small></div>`);
+  setHTML(fpart.help, `${badge(h[3].state)} ${h[3].name}${h[3].note ? ' · ' + h[3].note : ''}`);
+  setHTML(fpart.packet, st.packet ? `<dl>${Object.entries(st.packet).map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl>` : '<p class="sub">No alert sent yet. Press Play (Simulation control) or hold a button in Interfaces → Survivor UI.</p>');
+  const ol = fpart.log;
+  if (logRef !== st.log) { logRef = st.log; logShown = 0; ol.replaceChildren(); }
+  if (!st.log.length) { if (!ol.children.length) ol.append(el('li', 'empty', 'Nothing yet.')); return; }
+  ol.querySelector('.empty')?.remove();
+  for (; logShown < st.log.length; logShown++) { const [t, x] = st.log[logShown], li = el('li'); li.append(el('time', '', f1(t) + ' s'), document.createTextNode(x)); ol.prepend(li); }
 }
 
 // Survivor UI page: the node lid's front panel
@@ -375,7 +496,7 @@ surv.innerHTML = `<h2>Survivor UI · node front panel</h2><p class="sub">Shares 
  <div class="lidp"><div class="leds"><span><span class="led" id="sv-rgb"></span>Status</span><span><span class="led" id="sv-low"></span>Low battery</span></div>
   <div class="btns">${[['SAFE', 'safe'], ['NEED HELP', 'help'], ['TRAPPED', 'trap']].map(([b, c]) => `<button type="button" class="sbtn ${c}" data-btn="${b}"><svg viewBox="0 0 126 126"><circle cx="63" cy="63" r="60"/></svg>${b}</button>`).join('')}</div>
   <label class="guard"><input type="checkbox" id="sv-guard"> TRAPPED guard lifted</label></div>
- <p id="sv-state" class="sub"></p><div id="sv-legend"></div>`;
+ <p id="sv-state" class="sub" aria-live="polite"></p><div id="sv-legend"></div>`;
 $('#sv-legend').innerHTML = `<div class="sv-legend">${$('#light-legend').innerHTML}</div>`;
 $('#sv-house').onchange = e => { uiHouse = e.target.value; };
 $('#sv-guard').onchange = e => { guardUp = e.target.checked; };
@@ -396,7 +517,8 @@ function uiSend(k, button) {
 function renderSurvivor() {
   const n = st.nodes[uiHouse]; $('#sv-rgb').className = 'led ' + (n.led === 'off' ? '' : n.led);
   surv.querySelector('[data-btn="TRAPPED"]').disabled = !guardUp;
-  $('#sv-state').textContent = `House ${uiHouse} node · ${n.awake ? 'awake' : 'asleep'} · status LED ${ledName[n.led]}${st.hold?.k === uiHouse ? ` · survivor holding ${st.hold.button}` : ''}`;
+  const say = `House ${uiHouse} node · ${n.awake ? 'awake' : 'asleep'} · status LED ${ledName[n.led]}${st.hold?.k === uiHouse ? ` · survivor holding ${st.hold.button}` : ''}`;
+  if ($('#sv-state').textContent !== say) $('#sv-state').textContent = say; // set only on change, so it is announced once
   surv.querySelectorAll('[data-btn]').forEach(b => {
     let p = 0;
     if (uiHold?.b === b) p = (performance.now() - uiHold.t0) / 3000;
@@ -430,10 +552,10 @@ cv.addEventListener('pointerup', e => {
   // A node, the relay or the laptop wins over a link line passing close by.
   const hits = ray.intersectObjects(pickables.filter(o => o.visible), false), hit = (hits.find(h => !h.object.isLine) || hits[0])?.object.userData.pick; if (!hit) return;
   if (hit === 'laptop') { window.Nav?.go('#/interfaces/dashboard'); return; }
-  if (hit === 'relay') { const r = relaySpot(); info(`<b>Relay tower at ${r.name}</b>${r.ground ? 'Street level: links count every wall on the way (n = 3).' : 'Raised: links pass over the roofs (n = 2).'}<br>${linkInfo(linkConsole())}`); return; }
+  if (hit === 'relay') { const r = relaySpot(); info(`<b>Relay tower at ${r.name}</b>Antenna tip ≈ ${f1(relayH())} m above the street${r.y ? ` (mast on a ${r.y} m roof)` : ''}. ${r.ground ? 'Street-level spot: links count every wall on the way.' : 'Links count only the walls of the house they leave.'}<br>${pairInfo(linkConsole(), linkConsole(true))}`); return; }
   const [kind, k] = hit.split(':');
-  if (kind === 'link') info(linkInfo(k === 'console' ? linkConsole() : linkNode(k)));
-  if (kind === 'node') { const n = st.nodes[k]; info(`<b>House ${k} node</b>${nodeSpot(k).name} · height ⚠️ not set (drawn at ${MOUNT_H} m)<br>${n.awake ? `Awake · felt ≈ ${n.felt.toFixed(3)} g` : 'Asleep'} · LED ${ledName[n.led]}<br>${linkInfo(linkNode(k))}`); }
+  if (kind === 'link') info(k === 'console' ? pairInfo(linkConsole(), linkConsole(true)) : pairInfo(linkNode(k), linkNode(k, true)));
+  if (kind === 'node') { const n = st.nodes[k]; info(`<b>House ${k} node</b>${nodeSpot(k).name} · height ⚠️ not set (drawn at ${MOUNT_H} m)<br>${n.awake ? `Awake · felt ≈ ${n.felt.toFixed(3)} g` : 'Asleep'} · LED ${ledName[n.led]}<br>${pairInfo(linkNode(k), linkNode(k, true))}`); }
 });
 
 /* ---------- per-frame update ---------- */
@@ -445,12 +567,13 @@ function update(dt) {
   const now = performance.now();
   if (!surv.hidden) renderSurvivor();
   if (!Site.on) return;
-  // earthquake: the whole site shakes, the houses sway a little on their own
-  const q = st.playing && st.quake, a = q ? Math.max(0, q.pga * 6 * Math.min(1, st.t - q.t0, (q.t0 + q.dur - st.t) / 1.5)) : 0;
+  // earthquake: the whole site shakes, the houses sway a little on their own (a banner only, under reduced motion)
+  quakeTag.hidden = !st.quake; if (st.quake) quakeTag.textContent = `SHAKING · intensity ${st.intensity}`;
+  const q = st.playing && !calm.matches && st.quake, a = q ? Math.max(0, q.pga * 6 * Math.min(1, st.t - q.t0, (q.t0 + q.dur - st.t) / 1.5)) : 0;
   world.position.set(a ? (Math.random() - .5) * a : 0, a ? (Math.random() - .5) * a * .5 : 0, a ? (Math.random() - .5) * a : 0);
   world.children.forEach(g => { if (g.userData.house) g.rotation.z = a ? Math.sin(now / 90 + g.position.x) * a * .004 : 0; });
   // LEDs: model lens and the marker above each node
-  const blinkOn = (now % 1400) < 700;
+  const blinkOn = calm.matches || (now % 1400) < 700;
   for (const h of HOUSES) {
     const n = st.nodes[h.key], o = nodeObjs[h.key], hex = LED_HEX[n.led], lit = n.led !== 'off' && (!n.led.endsWith('blink') || blinkOn);
     if (o.mats.rgb) { o.mats.rgb.color.setHex(lit ? hex : 0xc6d2d8); o.mats.rgb.emissive.setHex(lit ? hex : 0); o.mats.rgb.emissiveIntensity = lit ? 1.4 : 0; }
@@ -504,7 +627,7 @@ const Site = window.Site = {
       $('#cap').style.display = 'none'; cam.far = 3000; cam.updateProjectionMatrix();
       placeAll(); buildViewpoints(); setFree(true); goTo(currentVp(), true);
     } else if (this.on) {
-      this.on = false; site.visible = false; labelLayer.hidden = true; app.classList.remove('site-mode');
+      this.on = false; site.visible = false; labelLayer.hidden = quakeTag.hidden = true; app.classList.remove('site-mode');
     }
   },
   view(name) {
