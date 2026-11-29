@@ -114,7 +114,7 @@ await snapshot('kalasag-distress-bom-xray');
 await check('relay battery sits outside the mast box',()=>relayParts.some(p=>p.name==='Battery case at the tripod foot')&&relayParts.find(p=>p.name==='12 V 7 Ah battery').obj.parent===relayRoot&&relayParts.find(p=>p.name==='Inline 2 A fuse F1'));
 await check('every register-backed part shows its register row',()=>[...parts,...relayParts,...consoleParts].filter(p=>p.reg).length>=50);
 await page.setViewportSize({width:1440,height:1000});
-for(const tab of ['Distress Node','Relay Tower','Console']){await page.getByRole('tab',{name:tab,exact:true}).click();await page.getByRole('button',{name:'Measured',exact:true}).click();await settle();
+for(const tab of ['Distress Node','Relay Tower','Console']){await page.getByRole('tab',{name:tab,exact:true}).click();await page.getByRole('button',{name:'True scale',exact:true}).click();await settle();
  await check('a view switch returns to free cam: '+tab,()=>measuredOn()&&free);
  await check('measured part labels list their wires: '+tab,()=>measuredOn()&&activeParts.some(p=>(p.chips||[]).some(c=>/GPIO\d+ →/.test(c.textContent))));
  for(const id of ['m-dims','m-links','m-power']){await page.locator('#'+id).click();await page.locator('#'+id).click()}
@@ -123,7 +123,7 @@ for(const tab of ['Distress Node','Relay Tower','Console']){await page.getByRole
  await page.locator('#viewpoints button').first().click();await page.getByRole('button',{name:'Exploded',exact:true}).click();await settle();
  await check('measured parts use the packed exploded offsets: '+tab,()=>activeParts.some(p=>p.offset&&p.offset.length()>1)&&activeParts.every(p=>!p.offset||p.obj.position.distanceTo(p.offset)<.01));await noOverlap('parts');
  await page.getByRole('button',{name:'3D model',exact:true}).click()}
-await page.getByRole('tab',{name:'Distress Node',exact:true}).click();await page.getByRole('button',{name:'Measured',exact:true}).click();await page.waitForTimeout(500);
+await page.getByRole('tab',{name:'Distress Node',exact:true}).click();await page.getByRole('button',{name:'True scale',exact:true}).click();await page.waitForTimeout(500);
 await check('same-kind parts share one label',()=>activeParts.some(p=>p.members&&p.members.length===4)&&activeParts.some(p=>p.members&&p.members.length===3));
 await page.locator('#lbm').selectOption('side');await page.waitForTimeout(400);
 await check('side labels sit at the edges with leader lines',()=>activeParts.filter(p=>p.tag.style.display!=='none').length>10&&$('#leaders path').getAttribute('d').length>100);
@@ -140,30 +140,56 @@ await page.getByRole('tab',{name:'Multisim',exact:true}).click();await check('Mu
 await page.locator('.nav-set[data-for="multisim"] button').nth(2).click();await check('the second row picks the sub-circuit',()=>location.hash==='#/multisim/3'&&$('#drawing-view .dv-doc h3').textContent.startsWith('Sub-circuit 3'));
 for(const route of ['#/devices/console/schematic/2','#/multisim/5','#/interfaces/dashboard','#/simulation/control','#relay']){await page.goto(baseURL+route);await settle();
  await check('route opens directly: '+route,r=>{const want=r==='#relay'?'#/devices/relay/3d':r;return location.hash===want&&(r.includes('dashboard')?stage.classList.contains('console-mode'):r.includes('simulation')?Site.on:true)},route)}
-// Real-world simulation: placement, the Auto relay rule, a full run, a lost packet and retry, Data flow and the Survivor UI.
+// Real-world simulation: the map, pointing labels, the Auto relay rule, a full run, a lost packet and retry, the relay
+// network, Data flow and the Survivor UI.
 await page.goto(baseURL+'#/simulation/placement');await settle();
-await check('the site shows three houses, four relay spots and the hall',()=>Site.on&&document.querySelectorAll('.site-label.house').length===4&&document.querySelectorAll('.site-label.spot').length===4&&Site.relaySpot().key==='P1');
-await check('the site viewpoints replace the device ones',()=>[...document.querySelectorAll('#viewpoints button')].map(b=>b.textContent).join()==='Whole site,Houses,House A,House B,House C,Relay,Barangay hall');
+await check('the map shows four settings, five relay spots, the hall and its illustrative note',()=>Site.on&&Site.places().join()==='A,B,C,D'&&document.querySelectorAll('.site-label.spot').length===5&&document.querySelectorAll('.site-label.area').length>=10&&/not a survey of Barangay 175/.test($('#site-scene-note').textContent)&&Site.relaySpot().key==='P1');
+await check('the site viewpoints replace the device ones',()=>[...document.querySelectorAll('#viewpoints button')].map(b=>b.textContent).join()==='Whole site,A · dense area,B · subdivision,C · main road,D · NHA,P1,P2,H,M,E,Hall');
+await check('the map is instanced: few draw calls at the whole site',()=>renderer.info.render.calls<300);
+await check('labels point at their objects with leader lines by default',()=>Site.state.labels==='point'&&$('#site-labels path').getAttribute('d').length>100);
+await page.locator('#site-panel [data-set="labels"]').selectOption('over');await page.waitForTimeout(200);
+await check('Over it centres the labels without lines, and the choice is remembered',()=>$('#site-labels path').getAttribute('d')===''&&localStorage.getItem('kalasag-site-labels')==='over');
+await page.locator('#site-panel [data-set="labels"]').selectOption('off');await page.waitForTimeout(200);await check('Labels off hides them',()=>$('#site-labels').hidden);
+await page.locator('#site-panel [data-set="labels"]').selectOption('point');
 await page.evaluate(()=>{const d=Site.links().A.d;const e=document.querySelector('#site-panel [data-house="A"]');e.value='back';e.dispatchEvent(new Event('change',{bubbles:true}));window.__moved=Site.links().A.d!==d});await check('a house spot switch moves its node',()=>window.__moved);
 for(const [k,want] of [['P1','P2'],['P2','H'],['H','E']]){await page.locator(`#site-panel [data-access="${k}"]`).uncheck();await check(`Auto moves the relay to ${want} when ${k} is not accessible`,w=>Site.relaySpot().key===w,want)}
 for(const k of ['P1','P2','H'])await page.locator(`#site-panel [data-access="${k}"]`).check();
 await page.getByRole('button',{name:'Simulation control',exact:true}).click();await page.locator('#site-panel [data-act="play"]').click();
 await page.evaluate(()=>{let n=0;while(Site.state.playing&&n++<400)Site.update(.25)});
-await check('a full run reaches green',()=>Site.state.result==='done'&&Site.state.nodes.B.led==='green'&&Site.state.hops.every(h=>h.state==='ack'));
+await check('a full run reaches green',()=>Site.state.result==='done'&&Site.state.nodes.B.led==='green'&&Site.state.alerts.B.hops.every(h=>h.state==='ack')&&Site.state.alerts.B.kind==='Confirmed');
+await check('the other awake nodes send AUTO and the operator takes the confirmed TRAPPED first',()=>['A','C','D'].every(k=>Site.state.alerts[k]?.kind==='AUTO')&&Site.state.log.findIndex(([,x])=>/^Operator: TRAPPED, confirmed/.test(x))<Site.state.log.findIndex(([,x])=>/^Operator: AUTO/.test(x)));
+await page.evaluate(()=>{const e=document.querySelector('#site-panel [data-set="button"]');e.value='SAFE';e.dispatchEvent(new Event('change',{bubbles:true}));Site.reset();Site.play();let n=0;while(Site.state.playing&&n++<600)Site.update(.25);e.value='TRAPPED';e.dispatchEvent(new Event('change',{bubbles:true}))});
+await check('SAFE is logged and no team is sent (proposed rule)',()=>Site.state.alerts.B.kind==='SAFE'&&Site.state.alerts.B.end==='logged'&&Site.state.alerts.B.hops.at(-1).state==='pending');
+await page.evaluate(()=>{const e=document.querySelector('#site-panel [data-set="intensity"]');e.value='IV';e.dispatchEvent(new Event('change',{bubbles:true}));Site.reset();Site.play();let n=0;while(Site.state.playing&&n++<600)Site.update(.25);e.value='VII';e.dispatchEvent(new Event('change',{bubbles:true}))});
+await check('a press with no shaking felt is Unverified, checked, then answered',()=>Site.state.alerts.B.kind==='Unverified'&&Site.state.log.some(([,x])=>/checks first/.test(x))&&Site.state.nodes.B.led==='green');
+await page.evaluate(()=>{const p=document.querySelector('#site-panel [data-preset="worst"]');window.__m=Site.links().C.margin;p.click();window.__w=[Site.relaySpot().key,Site.links().C.margin];document.querySelector('#site-panel [data-preset="nominal"]').click()});
+await check('the Worst case preset leaves one tower, at E, and cuts the margins; Nominal brings the network back',()=>window.__w[0]==='E'&&window.__w[1]<window.__m-20&&Site.relaySpot().key==='P1'&&Site.state.net==='network');
 await page.locator('#site-panel [data-set="relayPick"]').selectOption('E');await page.locator('#site-panel [data-set="house"]').selectOption('C');await page.locator('#site-panel [data-act="reset"]').click();await page.locator('#site-panel [data-act="play"]').click();
 await page.evaluate(()=>{let n=0;while(Site.state.playing&&n++<600)Site.update(.25)});
-await check('spot E and the far house: negative margin, lost packets and retries',()=>Site.links().C.margin<0&&Site.state.log.some(([,x])=>/lost/.test(x))&&Site.state.log.some(([,x])=>/retry/.test(x)));
+await check('one tower at E: the ground link to the console is below 0 dB, so frames are lost, retried and stored for another round',()=>Site.link('E','console').margin<0&&Site.state.log.some(([,x])=>/lost/.test(x))&&Site.state.log.some(([,x])=>/retry/.test(x))&&Site.state.log.some(([,x])=>/tries again in 15 s/.test(x)));
+await check('the same seed gives the same run',()=>{const a=Site.state.log.map(([t,x])=>t+x).join('|');Site.reset();Site.play();let n=0;while(Site.state.playing&&n++<600)Site.update(.25);return Site.state.log.map(([t,x])=>t+x).join('|')===a});
 await page.getByRole('button',{name:'Data flow',exact:true}).click();await page.waitForTimeout(400);
-await check('Data flow shows the hops, the packet and the log in step with the run',()=>!$('#site-flow').hidden&&$('#site-flow').querySelectorAll('.badge-st').length===4&&$('#site-flow .badge-st').textContent==='lost'&&$('#site-flow li').length>5);
+await check('Data flow shows the hops, the packet and the log in step with the run',()=>!$('#site-flow').hidden&&$('#site-flow').querySelectorAll('.badge-st').length===Site.state.alerts[Site.state.focus].hops.length&&$('#site-flow .badge-st').classList.contains(Site.state.alerts[Site.state.focus].hops[0].state)&&$('#site-flow li').length>5&&$('#site-flow .chips button').length===Object.keys(Site.state.alerts).length);
 await snapshot('kalasag-data-flow');
 await page.locator('#site-panel [data-set="relayPick"]').selectOption('auto');await page.locator('#site-panel [data-act="reset"]').click();
 await page.getByRole('tab',{name:'Interfaces',exact:true}).click();await page.getByRole('button',{name:'Survivor UI',exact:true}).click();await page.locator('#sv-house').selectOption('A');
 await page.locator('#survivor-ui [data-btn="NEED HELP"]').focus();await page.keyboard.down(' ');await page.waitForTimeout(3300);await page.keyboard.up(' ');
-await check('a 3 s hold on the Survivor UI sends from that house and runs the rest',()=>Site.state.alertK==='A'&&Site.state.nodes.A.led!=='off'&&Site.state.playing);
+await check('a 3 s hold on the Survivor UI sends from that house and runs the rest',()=>Site.state.alerts.A?.button==='NEED HELP'&&Site.state.nodes.A.led!=='off'&&Site.state.playing);
 await page.evaluate(()=>{let n=0;while(Site.state.playing&&n++<400)Site.update(.25)});await page.waitForTimeout(300);
 await check('the Survivor UI LED follows the run to green',()=>$('#sv-rgb').classList.contains('green'));
 await check('TRAPPED needs the guard lifted',()=>$('#survivor-ui [data-btn="TRAPPED"]').disabled);
 await snapshot('kalasag-survivor-ui');
+await page.goto(baseURL+'#/simulation/control');await settle();
+await page.locator('#site-panel [data-net="network"]').click();await page.locator('#site-panel [data-act="reset"]').click();await page.locator('#site-panel [data-act="play"]').click();
+await page.evaluate(()=>{let n=0;while(Site.state.playing&&n++<800)Site.update(.25)});
+await check('Network: the alert goes tower to tower, and the ACKs and help come back along the route',()=>Site.state.result==='done'&&Site.state.alerts.B.route.length>1&&Site.state.alerts.B.hops.every(h=>h.state==='ack')&&Site.state.log.some(([,x])=>/receives the House B alert from relay/.test(x))&&Site.state.log.some(([,x])=>/has the help message for House B and passes it on/.test(x)));
+await page.locator('#site-panel [data-net="one"]').click();await check('As built: 1 tower sends every node straight through P1 to the console',()=>Object.values(Site.route().node).every(r=>r.path.length===3&&r.path[1]==='P1'));
+await page.locator('#site-panel [data-net="network"]').click();await page.locator('#site-panel [data-access="M"]').uncheck();
+await check('blocking a spot reroutes around it',()=>Object.values(Site.route().node).every(r=>!r.path.includes('M')));
+await page.locator('#site-panel [data-access="M"]').check();
+await page.locator('#site-panel [data-set="floor"]').selectOption('1');await page.evaluate(()=>{window.__f1=Site.links().D.margin});await page.locator('#site-panel [data-set="floor"]').selectOption('5');
+await check('D on Floor 5 has more margin than on Floor 1',()=>Site.links().D.margin>window.__f1);
+await page.locator('#site-panel [data-act="demo"]').click();await check('Reset demo brings back the defaults',()=>Site.state.net==='network'&&Site.state.house==='B'&&Number(Site.state.floor)===3&&!Site.state.started&&!free);
 await page.goto(baseURL+'#/devices/relay/3d');await settle();
 const flyStart=await page.evaluate(()=>cam.position.toArray());await page.keyboard.down('w');await page.waitForTimeout(500);await page.keyboard.up('w');
 assert(await page.evaluate(p0=>free&&cam.position.distanceTo(new T.Vector3(...p0))>.05,flyStart),'free cam flies forward');console.log('PASS free cam flies forward with W');
