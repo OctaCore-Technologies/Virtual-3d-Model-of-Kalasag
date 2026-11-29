@@ -706,7 +706,8 @@ function uiSend(k, button) {
   if (st.result || !st.started) { resetRun(); st.started = true; log('Survivor UI: no earthquake in this run'); }
   st.nodes[k].pressed = true; if (st.hold?.k === k) st.hold = null;
   log(`Survivor UI: ${place(k).name}, ${button} held 3 s`); send(k, button); st.playing = true;
-  try { navigator.vibrate?.(150); } catch { /* not on this device */ }
+  // Vibrate only after a real tap or key press: browsers block (and log) it otherwise.
+  try { if (navigator.userActivation?.hasBeenActive) navigator.vibrate?.(150); } catch { /* not on this device */ }
 }
 const CARD = { off: '', 'red-blink': 'Sending… waiting for the relay.', 'blue-blink': 'The relay has your alert.', blue: 'The barangay console has your alert.', green: 'Help is on the way.' };
 function renderSurvivor() {
