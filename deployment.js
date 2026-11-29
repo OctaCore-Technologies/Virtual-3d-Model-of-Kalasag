@@ -91,10 +91,14 @@ function budget(tx, rx, dReal, walls, hT, hR, debris = 0) {
 /* ---------- state ---------- */
 const DEFAULTS = {
   scene: 'houses', spot: { A: 'rec', B: 'rec', C: 'rec' }, relayPick: 'auto', access: { P1: true, P2: true, H: true },
-  house: 'B', button: 'TRAPPED', intensity: 'VII', press: 'yes', links: true, labels: true, follow: false, big: false, speed: 1, radio: RADIO0,
+  house: 'B', button: 'TRAPPED', intensity: 'VII', press: 'yes', links: true, labels: 'point', follow: false, big: false, speed: 1, radio: RADIO0,
 };
+// The label mode ("Pointing at it", "Over it", "Off") is remembered in this browser.
+const LABEL_MODES = ['point', 'over', 'off'];
+let savedLabels = 'point'; try { savedLabels = localStorage.getItem('kalasag-site-labels') || 'point'; } catch { /* storage blocked */ }
+const saveLabels = () => { try { localStorage.setItem('kalasag-site-labels', st.labels); } catch { /* storage blocked */ } };
 const st = {
-  ...JSON.parse(JSON.stringify(DEFAULTS)),
+  ...JSON.parse(JSON.stringify(DEFAULTS)), labels: LABEL_MODES.includes(savedLabels) ? savedLabels : 'point',
   playing: false, started: false, t: 0, queue: [], log: [], nodes: {}, alerts: {}, focus: null, pulses: [], quake: null, hold: null, result: '', opQ: [], opBusy: false,
 };
 const freshNodes = () => Object.fromEntries(ALL.map(p => [p.key, { led: 'off', awake: false, felt: 0, seq: 0, pressed: false }]));
@@ -156,8 +160,45 @@ function snapshot(src, hide, size, anchor) {
   return out;
 }
 
-// A label with a scene ('houses' / 'block') shows only in that scene.
-function addLabel(text, pos, cls = '', sceneKey = null) { const e = el('span', 'site-label ' + cls, text); labelLayer.append(e); const l = { e, pos, scene: sceneKey }; labels.push(l); return l; }
+// A label names the object at pos. "Pointing at it" sets it off the object with a leader line to a dot on pos; "Over it"
+// centres it lift metres above pos. pri: placing order when pointing (0 nodes, 1 relays, 2 hall, 3 places, 4 links);
+// short: the tag it shrinks to when it has no room. A label with a scene ('houses' / 'block') shows only in that scene.
+function addLabel(text, pos, cls = '', o = {}) { const e = el('span', 'site-label ' + cls, text); labelLayer.append(e); const l = { e, pos, text, short: o.short || '', lift: o.lift || 0, pri: o.pri ?? 3, scene: o.scene || null, on: true }; labels.push(l); return l; }
+// Labels in "Pointing at it": each tries a fan of places above its dot (then below), most important first, and shrinks to
+// its short tag when none is free. The leader runs from the label's nearest edge to a dot on the object (as placeTags()).
+const FAN = [[0, -36], [-64, -36], [64, -36], [0, -64], [-96, -64], [96, -64], [0, -92], [-128, -36], [128, -36], [0, -120], [0, 36], [-64, 36], [64, 36]];
+const leaderDot = (x, y) => `M${x - 2.2} ${y}a2.2 2.2 0 1 0 4.4 0a2.2 2.2 0 1 0 -4.4 0`;
+function placeLabels() {
+  const mode = st.labels, W = stage.clientWidth, H = stage.clientHeight, shown = [];
+  labelLayer.hidden = mode === 'off'; if (mode === 'off') return;
+  for (const l of labels) {
+    const vis = l.on && !(l.scene && l.scene !== st.scene) && !(l.e.classList.contains('link') && !st.links);
+    if (vis) { tmp.copy(l.pos); if (mode === 'over') tmp.y += l.lift * U; tmp.add(world.position).project(cam); }
+    if (!vis || tmp.z >= 1 || Math.abs(tmp.x) > 1.1 || Math.abs(tmp.y) > 1.1) { if (l.e.style.display !== 'none') l.e.style.display = 'none'; continue; }
+    if (l.e.style.display) l.e.style.display = '';
+    if (l.e.textContent !== l.text) l.e.textContent = l.text; l.e.classList.remove('compact');
+    shown.push({ l, x: (tmp.x + 1) / 2 * W, y: (1 - tmp.y) / 2 * H });
+  }
+  for (const q of shown) { q.w = q.l.e.offsetWidth; q.h = q.l.e.offsetHeight; }
+  let d = '';
+  if (mode === 'over') for (const q of shown) { q.tx = q.x - q.w / 2; q.ty = q.y - q.h / 2; }
+  else {
+    // The dots are taken first, so no label covers another object's dot.
+    const taken = shown.map(q => [q.x - 4, q.y - 4, 8, 8]), free = (x, y, w, h) => x >= 2 && y >= 2 && x + w <= W - 2 && y + h <= H - 2 && !taken.some(t => x < t[0] + t[2] + 2 && t[0] < x + w + 2 && y < t[1] + t[3] + 2 && t[1] < y + h + 2);
+    shown.sort((a, b) => a.l.pri - b.l.pri);
+    for (const q of shown) {
+      const fit = () => { for (const [dx, dy] of FAN) { const x = q.x + dx - q.w / 2, y = q.y + dy - q.h / 2; if (free(x, y, q.w, q.h)) return [x, y]; } return null; };
+      let at = fit();
+      if (!at && q.l.short) { q.l.e.textContent = q.l.short; q.l.e.classList.add('compact'); q.w = q.l.e.offsetWidth; q.h = q.l.e.offsetHeight; at = fit(); }
+      [q.tx, q.ty] = at || [q.x - q.w / 2, q.y + FAN[0][1] - q.h / 2];
+      taken.push([q.tx, q.ty, q.w, q.h]);
+      const lx = clamp(q.x, q.tx + 3, q.tx + q.w - 3), ly = q.y < q.ty ? q.ty : q.y > q.ty + q.h ? q.ty + q.h : q.ty + q.h / 2;
+      d += `M${Math.round(lx)} ${Math.round(ly)}L${Math.round(q.x)} ${Math.round(q.y)}` + leaderDot(Math.round(q.x), Math.round(q.y));
+    }
+  }
+  for (const q of shown) q.l.e.style.transform = `translate(${Math.round(q.tx)}px,${Math.round(q.ty)}px)`;
+  if (leaderPath.getAttribute('d') !== d) leaderPath.setAttribute('d', d);
+}
 function sprite(color) {
   const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d');
   g.fillStyle = '#fff'; g.beginPath(); g.arc(32, 32, 26, 0, 7); g.fill(); g.lineWidth = 6; g.strokeStyle = 'rgba(0,0,0,.55)'; g.stroke();
@@ -180,7 +221,7 @@ function buildHouse(h) {
   rm.position.set(0, (H2 + .15) * U, -(HD + .4) * U); g.add(rm);
   // the other node spots, as small marks
   for (const s of NODE_SPOTS) { const m = new T.Mesh(new T.CircleGeometry(.09 * U, 20), mat(0x1e6fff, { emissive: 0x1e6fff, emissiveIntensity: .4 })); m.position.set((s.at[0] + s.face[0] * .01) * U, MOUNT_H * U, (s.at[1] + s.face[1] * .01) * U); m.rotation.y = Math.atan2(s.face[0], s.face[1]); m.userData.spot = s.key; g.add(m); }
-  world.add(g); addLabel(`House ${h.key}`, V3(h.at[0], 8.2, h.at[1]), 'house', 'houses'); return g;
+  world.add(g); addLabel(`House ${h.key}`, V3(h.at[0], 7.6, h.at[1]), 'house', { scene: 'houses', lift: .6, short: h.key }); return g;
 }
 // Five-storey NHA block: see-through front wall and slabs, so every floor's node shows from the street.
 function buildBlock() {
@@ -192,8 +233,8 @@ function buildBlock() {
   g.add(wb(WALL_T, 2 * hd, stairX, 0, wallM));                             // stairwell wall, the nodes are on its landing side
   g.add(wb(1.2, .06, (stairX + hw) / 2, hd + .06, mat(0x5b3a24), 2.1));     // stairwell door
   for (let f = 1; f <= floors; f++) g.add(wb(2 * hw + .3, 2 * hd + .3, 0, 0, slabM, .15, f * STOREY));
-  for (let f = 0; f < floors; f++) addLabel(`Floor ${f + 1}`, V3(BLOCK.at[0] - hw - 1.4, f * STOREY + 1.5, BLOCK.at[1] + hd), 'lvl', 'block');
-  world.add(g); addLabel('NHA block · 5 storeys (illustrative)', V3(BLOCK.at[0], H + 1.6, BLOCK.at[1]), 'bldg', 'block'); return g;
+  for (let f = 0; f < floors; f++) addLabel(`Floor ${f + 1}`, V3(BLOCK.at[0] - hw, f * STOREY + 1.5, BLOCK.at[1] + hd), 'lvl', { scene: 'block', short: `F${f + 1}` });
+  world.add(g); addLabel('NHA block · 5 storeys (illustrative)', V3(BLOCK.at[0], H, BLOCK.at[1]), 'bldg', { scene: 'block', lift: 1.6, short: 'NHA' }); return g;
 }
 // A 1.6 m person beside the survivor's node, for scale.
 function buildPerson() {
@@ -218,7 +259,7 @@ function build() {
     ring.rotation.x = -Math.PI / 2; ring.position.set(s.at[0] * U, (s.y + .03) * U, s.at[1] * U); world.add(ring); spotRings[s.key] = ring;
     const heap = new T.Group(); for (let i = 0; i < 6; i++) heap.add(box((.6 + i % 3 * .3) * U, (.3 + i % 2 * .3) * U, (.5 + i % 2 * .4) * U, mat(0x3a3836), (s.at[0] + Math.cos(i) * 1.2) * U, (s.y + .2) * U, (s.at[1] + Math.sin(i * 2) * 1.2) * U));
     world.add(heap); rubble[s.key] = heap;
-    s.label = addLabel(s.key, V3(s.at[0], s.y + .4, s.at[1] + 2.6), 'spot');
+    s.label = addLabel(s.key, V3(s.at[0], s.y, s.at[1] + 2.1), 'spot', { lift: .4, short: s.key, pri: 1 });
   }
   // barangay hall: see-through front wall, desk, laptop, console
   const hall = new T.Group(); hall.position.set(HALL.at[0] * U, 0, HALL.at[1] * U); world.add(hall);
@@ -234,7 +275,7 @@ function build() {
   const lid = new T.Group(); lid.position.set(0, .02 * U, -.12 * U); lid.rotation.x = -.26; lap.add(lid);
   lid.add(box(.34 * U, .22 * U, .012 * U, mat(0x2b3036), 0, .11 * U, -.007 * U)); laptopScreen.position.set(0, .11 * U, .0 * U); lid.add(laptopScreen);
   laptopScreen.userData.pick = 'laptop'; pickables.push(laptopScreen);
-  addLabel('Barangay hall · BDRRMC post', V3(HALL.at[0], HALL.h + 1.2, HALL.at[1]), 'house');
+  addLabel('Barangay hall · BDRRMC post', V3(HALL.at[0], HALL.h, HALL.at[1]), 'house', { lift: 1.2, short: 'Hall', pri: 2 });
   // the real devices, cloned once from the assembled models at true size ("Enlarge devices" scales them up)
   const nodeModel = snapshot(root, [], .207, 'back');
   const rgbM = rgb.m, lowM = low.m;
@@ -243,7 +284,7 @@ function build() {
     n.traverse(o => { if (o.isMesh && o.material === rgbM) o.material = mats.rgb = rgbM.clone(); else if (o.isMesh && o.material === lowM) o.material = mats.low = lowM.clone(); });
     const mark = sprite(0xc6d2d8); mark.userData.pick = 'node:' + p.key; pickables.push(mark);
     const g = new T.Group(); g.add(n); world.add(g, mark);
-    nodeObjs[p.key] = { g, mats, mark, label: addLabel('', new T.Vector3(), 'node', p.house ? 'houses' : 'block') };
+    nodeObjs[p.key] = { g, mats, mark, label: addLabel('', new T.Vector3(), 'node', { scene: p.house ? 'houses' : 'block', short: p.key, pri: 0 }) };
   }
   relayObj = snapshot(relayRoot, [], 4.1, 'bottom'); world.add(relayObj);
   relayObj.userData.mark = sprite(0xff7a2f); relayObj.userData.mark.userData.pick = 'relay'; pickables.push(relayObj.userData.mark); world.add(relayObj.userData.mark);
@@ -254,7 +295,7 @@ function build() {
   for (const key of [...ALL.map(p => p.key), 'console']) {
     const line = new T.Line(new T.BufferGeometry().setFromPoints([new T.Vector3(), new T.Vector3()]), new T.LineBasicMaterial({ color: 0xffffff, depthTest: false, transparent: true }));
     line.renderOrder = 9; line.userData.pick = 'link:' + key; pickables.push(line); world.add(line);
-    linkObjs[key] = { line, label: addLabel('', new T.Vector3(), 'link', key === 'console' ? null : place(key).house ? 'houses' : 'block') };
+    linkObjs[key] = { line, label: addLabel('', new T.Vector3(), 'link', { scene: key === 'console' ? null : place(key).house ? 'houses' : 'block', pri: 4 }) };
   }
   placeAll();
 }
@@ -271,7 +312,7 @@ function placeAll() {
   for (const p of ALL) {
     const o = nodeObjs[p.key], on = inScene(p.key), pos = nodePos(p.key), [fx, fz] = nodeFace(p.key);
     o.g.visible = o.mark.visible = on; o.g.position.copy(pos); o.g.rotation.y = Math.atan2(fx, fz); o.g.scale.setScalar(st.big ? 3 : 1);
-    o.mark.position.copy(pos).add(V3(0, st.big ? .75 : .45, 0)); o.label.pos.copy(pos).add(V3(0, st.big ? 1.1 : .8, 0));
+    o.mark.position.copy(pos).add(V3(0, st.big ? .75 : .45, 0)); o.label.pos.copy(pos).add(V3(0, st.big ? .3 : .1, 0)); o.label.lift = .7;
   }
   consoleObj.scale.setScalar(st.big ? 2 : 1);
   world.children.forEach(g => {
@@ -284,9 +325,9 @@ function placeAll() {
   const r = relaySpot(); relayObj.position.copy(V3(r.at[0], r.y, r.at[1])); relayObj.userData.mark.position.copy(V3(r.at[0], r.y + 5, r.at[1]));
   for (const s of RELAY_SPOTS) {
     const ok = s.key === 'E' || st.access[s.key]; spotRings[s.key].material.color.setHex(s === r ? 0xff7a2f : ok ? 0xffffff : 0xd9534f); rubble[s.key].visible = !ok;
-    s.label.e.textContent = `${s.key}${s === r ? ' · relay here' : ok ? '' : ' · not accessible'}`;
+    s.label.text = `${s.key}${s === r ? ' · relay here' : ok ? '' : ' · not accessible'}`;
   }
-  const set = (key, a, b, L) => { const o = linkObjs[key]; o.line.geometry.setFromPoints([a, b]); o.line.geometry.computeBoundingSphere(); o.line.material.color.setHex(marginColor(L.margin)); o.label.pos.copy(a).add(b).multiplyScalar(.5); o.label.e.textContent = `${sgn(L.margin)} dB · ${f0(L.d)} m · ${L.walls} wall${L.walls === 1 ? '' : 's'}`; o.label.e.style.borderColor = '#' + marginColor(L.margin).toString(16).padStart(6, '0'); };
+  const set = (key, a, b, L) => { const o = linkObjs[key]; o.line.geometry.setFromPoints([a, b]); o.line.geometry.computeBoundingSphere(); o.line.material.color.setHex(marginColor(L.margin)); o.label.pos.copy(a).add(b).multiplyScalar(.5); o.label.text = `${sgn(L.margin)} dB · ${f0(L.d)} m · ${L.walls} wall${L.walls === 1 ? '' : 's'}`; o.label.short = sgn(L.margin); o.label.e.style.borderColor = '#' + marginColor(L.margin).toString(16).padStart(6, '0'); };
   for (const p of scenePlaces()) set(p.key, nodeTip(p.key), relayTip(), linkNode(p.key));
   set('console', relayTip(), consoleTip(), linkConsole());
   for (const [key, o] of Object.entries(linkObjs)) o.line.visible = st.links && inScene(key);
@@ -467,7 +508,8 @@ const css = `
 #site-info:empty{display:none}#site-info{border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:12px}#site-info b{display:block;margin-bottom:4px}
 #app.site-mode .ttl{background:rgba(16,22,29,.72);border-radius:10px;padding:8px 10px;color:#e7ecf2}#app.site-mode #node-subtitle{color:#cfd8e3}
 #site-labels{position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:1}#site-labels[hidden]{display:none}
-.site-label{position:absolute;left:0;top:0;transform:translate(-50%,-50%);white-space:nowrap;font:600 11px/1.2 system-ui;color:#fff;background:rgba(16,22,29,.72);border-radius:6px;padding:2px 6px;border:1px solid transparent}
+#site-labels svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}#site-labels path{fill:none;stroke:var(--acc);stroke-width:1.2;opacity:.85}
+.site-label{position:absolute;left:0;top:0;white-space:nowrap;font:600 11px/1.2 system-ui;color:#fff;background:rgba(16,22,29,.78);border-radius:6px;padding:2px 6px;border:1px solid transparent}.site-label.compact{padding:1px 4px}
 .site-label.link{font-weight:500;font-size:10px;border-width:1px 1px 1px 4px}.site-label.spot{background:rgba(255,122,47,.92);color:#111}.site-label.house,.site-label.bldg{font-size:12px}.site-label.node,.site-label.lvl{font-weight:500;font-size:10px}
 #site-quake{position:absolute;top:12px;right:12px;z-index:3;background:#b52b27;color:#fff;font:700 13px/1 system-ui;letter-spacing:.06em;padding:7px 12px;border-radius:999px;pointer-events:none}#site-quake[hidden]{display:none}
 #site-story{position:absolute;left:50%;transform:translateX(-50%);bottom:64px;z-index:3;width:max-content;max-width:calc(100% - 24px);box-sizing:border-box;background:rgba(16,22,29,.88);color:#e7ecf2;border-radius:12px;padding:8px 10px;font-size:12px;pointer-events:none}#site-story[hidden]{display:none}
@@ -499,6 +541,8 @@ const css = `
 document.head.append(Object.assign(el('style'), { textContent: css }));
 const app = $('#app'), aside = $('aside');
 const labelLayer = el('div'); labelLayer.id = 'site-labels'; labelLayer.hidden = true; stage.insertBefore(labelLayer, $('#tags'));
+const SVGNS = 'http://www.w3.org/2000/svg', leaderSvg = document.createElementNS(SVGNS, 'svg'), leaderPath = document.createElementNS(SVGNS, 'path');
+leaderSvg.setAttribute('aria-hidden', 'true'); leaderSvg.append(leaderPath); labelLayer.append(leaderSvg);
 const quakeTag = el('div', '', 'SHAKING'); quakeTag.id = 'site-quake'; quakeTag.hidden = true; quakeTag.setAttribute('role', 'status'); stage.append(quakeTag);
 const STEPS = ['Shaking', 'Nodes wake', 'Button held', 'Node → relay', 'Relay → console', 'On the laptop', 'Help to the node'];
 const story = el('div'); story.id = 'site-story'; story.hidden = true; story.innerHTML = `<ol>${STEPS.map((s, i) => `<li data-i="${i}">${s}</li>`).join('')}</ol><p></p>`; stage.append(story);
@@ -527,7 +571,7 @@ panel.innerHTML = `
 <section data-in="placement control"><h3>Radio what-if</h3><div class="row"><button data-preset="nominal">Nominal</button><button data-preset="worst">Worst case</button></div>
  ${RADIO_UI.map(([k, label, min, max, stp]) => `<label class="rng">${label}<input type="range" data-radio="${k}" min="${min}" max="${max}" step="${stp}" value="${st.radio[k]}"><output data-out="${k}"></output></label>`).join('')}
  <label>Seed <input type="number" data-radio="seed" min="1" max="99999" step="1" value="${st.radio.seed}"><button data-act="newseed">New seed</button></label><p class="note" id="site-radio-note"></p></section>
-<section data-in="control dataflow placement"><h3>Show</h3><label><input type="checkbox" data-show="links" checked> Links</label><label><input type="checkbox" data-show="labels" checked> Labels</label>
+<section data-in="control dataflow placement"><h3>Show</h3><label><input type="checkbox" data-show="links" checked> Links</label><label>Labels <select data-set="labels">${opt('point', 'Pointing at it', st.labels)}${opt('over', 'Over it', st.labels)}${opt('off', 'Off', st.labels)}</select></label>
  <label><input type="checkbox" data-show="follow"> Follow the alert (camera)</label><label><input type="checkbox" data-show="big"> Enlarge devices (nodes 3×, console 2×)</label></section>
 <section data-in="placement control"><h3>Legend</h3><div class="lg"><i style="background:#2fb36b"></i>Link margin ≥ ${FADE_MARGIN} dB (the fading margin wanted)<i style="background:#e0a021"></i>0–${FADE_MARGIN} dB: works, little room for fading<i style="background:#d9534f"></i>below 0 dB: most packets lost</div>
  <div class="lg" style="margin-top:6px"><i class="dot" style="background:#ff2a2a"></i>Pulse: alert<i class="dot" style="background:#2a6bff"></i>Pulse: ACK<i class="dot" style="background:#2fb36b"></i>Pulse: help message · a pulse that fades halfway was lost</div>
@@ -557,14 +601,14 @@ function setScene(v) {
 }
 // Every control back to the state's values (after Reset demo).
 function syncControls() {
-  for (const k of ['scene', 'house', 'button', 'intensity', 'press', 'relayPick']) { const e = panel.querySelector(`[data-set="${k}"]`); if (e) e.value = st[k]; }
+  for (const k of ['scene', 'house', 'button', 'intensity', 'press', 'relayPick', 'labels']) { const e = panel.querySelector(`[data-set="${k}"]`); if (e) e.value = st[k]; }
   for (const h of HOUSES) panel.querySelector(`[data-house="${h.key}"]`).value = st.spot[h.key];
   for (const k of ['P1', 'P2', 'H']) panel.querySelector(`[data-access="${k}"]`).checked = st.access[k];
-  for (const k of ['links', 'labels', 'follow', 'big']) panel.querySelector(`[data-show="${k}"]`).checked = st[k];
+  for (const k of ['links', 'follow', 'big']) panel.querySelector(`[data-show="${k}"]`).checked = st[k];
   syncRadio();
 }
 function resetDemo() {
-  Object.assign(st, JSON.parse(JSON.stringify(DEFAULTS))); resetRun(); fillPlaces(); syncControls(); placeAll(); info(''); followAt = '';
+  Object.assign(st, JSON.parse(JSON.stringify(DEFAULTS))); saveLabels(); resetRun(); fillPlaces(); syncControls(); placeAll(); info(''); followAt = '';
   if (Site.on) { buildViewpoints(); setFree(false); goTo('overview', false); Site.view(view); }
 }
 const PRESETS = { nominal: () => ({ radio: { ...RADIO0, seed: st.radio.seed }, relayPick: 'auto' }), worst: () => ({ radio: { ...RADIO0, debris: 20, sigma: 6, seed: st.radio.seed }, relayPick: 'E' }) };
@@ -594,7 +638,7 @@ panel.addEventListener('input', e => {
 panel.addEventListener('change', e => {
   const t = e.target;
   if (t.dataset.set === 'scene') { setScene(t.value); return; }
-  if (t.dataset.set) st[t.dataset.set] = t.value; if (t.dataset.house) st.spot[t.dataset.house] = t.value;
+  if (t.dataset.set) st[t.dataset.set] = t.value; if (t.dataset.set === 'labels') saveLabels(); if (t.dataset.house) st.spot[t.dataset.house] = t.value;
   if (t.dataset.access) st.access[t.dataset.access] = t.checked; if (t.dataset.show) st[t.dataset.show] = t.checked;
   if (t.dataset.show === 'follow') followAt = '';
   // A hand-picked relay spot that becomes unreachable falls back to Auto.
@@ -799,7 +843,7 @@ function update(dt) {
     const n = st.nodes[p.key], o = nodeObjs[p.key], hex = LED_HEX[n.led], lit = n.led !== 'off' && (!n.led.endsWith('blink') || blinkOn);
     if (o.mats.rgb) { o.mats.rgb.color.setHex(lit ? hex : 0xc6d2d8); o.mats.rgb.emissive.setHex(lit ? hex : 0); o.mats.rgb.emissiveIntensity = lit ? 1.4 : 0; }
     o.mark.material.color.setHex(lit ? hex : n.awake ? 0xffffff : 0x8b97ab);
-    o.label.e.textContent = `${p.name} node · ${n.awake ? (n.felt ? n.felt.toFixed(3) + ' g' : 'awake') : 'asleep'}`;
+    o.label.text = `${p.name} node · ${n.awake ? (n.felt ? n.felt.toFixed(3) + ' g' : 'awake') : 'asleep'}`;
   }
   // packet pulses along the links
   st.pulses = st.pulses.filter(p => {
@@ -807,16 +851,7 @@ function update(dt) {
     if (k >= 1 || k < 0) { world.remove(p.s); return false; }
     p.s.position.lerpVectors(p.a, p.b, p.lost ? Math.min(k, .55) : k); p.s.material.opacity = p.lost && k > .55 ? 1 - (k - .55) / .45 : 1; return true;
   });
-  // labels: only those of the current scene
-  labelLayer.hidden = !st.labels; if (st.labels) {
-    const W = stage.clientWidth, H = stage.clientHeight;
-    for (const l of labels) {
-      if ((l.scene && l.scene !== st.scene) || (l.e.classList.contains('link') && !st.links)) { l.e.style.display = 'none'; continue; }
-      tmp.copy(l.pos).add(world.position).project(cam);
-      const on = tmp.z < 1 && Math.abs(tmp.x) < 1.1 && Math.abs(tmp.y) < 1.1; l.e.style.display = on ? '' : 'none';
-      if (on) l.e.style.transform = `translate(-50%,-50%) translate(${Math.round((tmp.x + 1) / 2 * W)}px,${Math.round((1 - tmp.y) / 2 * H)}px)`;
-    }
-  }
+  placeLabels(); // only those of the current scene
   if (st.follow && view === 'control') { const tgt = followTarget(); if (tgt && tgt !== followAt) { followAt = tgt; goTo(tgt, false); } }
   if (now - screenAt > 500) { screenAt = now; drawScreen(); }
   if (now - flowAt > 200) { flowAt = now; syncPanel(); story.hidden = !(view === 'control' && st.started); if (!story.hidden) renderStory(); if (!flow.hidden) renderFlow(); }
@@ -847,7 +882,7 @@ const Site = window.Site = {
       this.on = true; sepT = xrT = 0;
       root.visible = relayRoot.visible = consoleRoot.visible = wall.visible = floor.visible = grid.visible = false;
       Object.values(window.Measured?.views || {}).forEach(v => { v.group.visible = false; });
-      site.visible = true; labelLayer.hidden = !st.labels; app.classList.add('site-mode');
+      site.visible = true; labelLayer.hidden = st.labels === 'off'; app.classList.add('site-mode');
       sel = null; activeParts = []; activePick = []; renderPartList([]);
       $('#node-title').textContent = 'KALASAG · real-world simulation';
       $('#node-subtitle').textContent = 'Survivor nodes · relay mast spots P1, P2, H, E · console at the barangay hall · true-size devices · 1 unit = 10 cm, gaps shortened';
