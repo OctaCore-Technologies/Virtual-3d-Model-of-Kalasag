@@ -1,8 +1,8 @@
-/* Real-world simulation: survivor nodes, four relay mast spots and the console beside the BDRRMC laptop at the barangay
-   hall, with a scripted run in simulated time. Two scenes: three two-storey concrete houses with one node each, or a
-   five-storey NHA block (the likely pilot, Camarin Residences, to confirm) with one node per floor.
+/* Real-world simulation: four survivor nodes, relay mast spots on high ground and the console beside the BDRRMC laptop at the
+   barangay hall, with a scripted run in simulated time, on a true-size illustrative barangay map (site-map.js): A dense area,
+   B subdivision, C main road and D NHA blocks, one node each.
    earthquake → nodes wake → a survivor holds a button 3 s → node → relay (ACK) → console → laptop (ACK) → help.
-   Scale 1 unit = 10 cm. Gaps between the groups are shortened on screen; the links use the assumed plan distances.
+   Scale 1 unit = 10 cm. The map is typical of North Caloocan, not a survey of Barangay 175.
    The link budget is illustrative, not a radio survey. The alert rules marked "proposed" wait for the firmware (S3-14).
    Uses the viewer's globals from index.html (T, scene, cam, the three device roots, activeParts, goTo, setFree, …) and is
    driven by nav.js: Site.apply(on), Site.view(name), Site.update(dt) from loop(), Site.viewpoints / Site.frame for the camera. */
@@ -12,30 +12,32 @@ const U = 10; // scene units per metre
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
 const f1 = v => (Math.round(v * 10) / 10).toFixed(1), f0 = v => String(Math.round(v)), sgn = v => (v >= 0 ? '+' : '−') + f0(Math.abs(v)), dbm = v => (Math.round(v) < 0 ? '−' : '') + f0(Math.abs(v));
 
-/* ---------- site plan (metres: x east, z south) ---------- */
-const HW = 4, HD = 3.5, STOREY = 3, WALL_T = .15;
-const HOUSES = [{ key: 'A', at: [-20, 0], site: 1 }, { key: 'B', at: [0, 0], site: 1.15 }, { key: 'C', at: [20, 0], site: .9 }];
+/* ---------- site plan (metres: x east, z south), from the map in site-map.js ---------- */
+const MAP = window.SiteMap, SPOT = MAP.spots, STOREY = MAP.storey, WALL_T = .15;
 const NODE_SPOTS = [
   { key: 'rec', name: 'Inner concrete wall by the exit (recommended)', at: [.12, 1.1], face: [1, 0] },
   { key: 'col', name: 'Column by the front corner', at: [3.7, 3.2], face: [-1, 0] },
   { key: 'back', name: 'Back wall', at: [2, -3.38], face: [0, 1] },
 ];
 const MOUNT_H = 1.4; // mounting height ⚠️ not set (reach range and BP 344); drawn at 1.4 m above each floor
-// NHA block, illustrative size: 24 × 9 m, five storeys, a stairwell at the east end with one node per floor on its landing wall.
-const BLOCK = { at: [0, 0], hw: 12, hd: 4.5, floors: 5, stairX: 8.5, node: [8.62, 1], face: [1, 0] };
-// One node per place. site: how strongly it shakes against the reference house (upper floors sway more; illustrative).
-const PLACES = {
-  houses: HOUSES.map(h => ({ key: h.key, name: `House ${h.key}`, house: h, floor: 0, site: h.site })),
-  block: Array.from({ length: BLOCK.floors }, (_, i) => ({ key: `F${i + 1}`, name: `Floor ${i + 1}`, floor: i, site: 1 + i * .12 })),
-};
-const ALL = [...PLACES.houses, ...PLACES.block];
-const RELAY_SPOTS = [
-  { key: 'P1', name: 'P1 · predetermined, open lot', at: [-12, 26], real: [-60, 150], y: 0, ground: false },
-  { key: 'P2', name: 'P2 · predetermined, covered court', at: [14, 30], real: [70, 190], y: 0, ground: false },
-  { key: 'H', name: 'H · high spot, school rooftop', at: [36, -26], real: [260, -200], y: 10, ground: false },
-  { key: 'E', name: 'E · emergency ground spot (temporary)', at: [-44, 3], real: [-320, 15], y: 0, ground: true },
+// D's NHA block (illustrative size: 24 × 9 m, five storeys, the stairwell at the east end): its node is on the landing wall.
+const BLOCK = MAP.dBlock, D_NODE = [MAP.stairX + .12, 1], D_FACE = [1, 0];
+// One node per setting. site: how strongly it shakes against the reference house (upper floors sway more; illustrative).
+const HOUSE_KEYS = ['A', 'B', 'C'];
+const PLACES = [
+  { key: 'A', name: 'House A', area: 'dense area', house: MAP.nodeHouses.A, site: 1.1 },
+  { key: 'B', name: 'House B', area: 'subdivision', house: MAP.nodeHouses.B, site: 1 },
+  { key: 'C', name: 'Shophouse C', area: 'main road', house: MAP.nodeHouses.C, site: .95 },
+  { key: 'D', get name() { return `NHA D · Floor ${st.floor}`; }, area: 'NHA blocks', site: 1 },
 ];
-const HALL = { at: [-4, -48], real: [-40, -620], hw: 6, hd: 4, h: 3.5 };
+const ALL = PLACES;
+const RELAY_SPOTS = [
+  { key: 'P1', name: 'P1 · NHA block roof, 15 m', ...SPOT.P1 },
+  { key: 'P2', name: 'P2 · four-storey building by the main road, 12 m', ...SPOT.P2 },
+  { key: 'H', name: 'H · school roof, 10 m', ...SPOT.H },
+  { key: 'E', name: 'E · open lot, on the ground (emergency, temporary)', ...SPOT.E, ground: true },
+];
+const HALL = { at: [MAP.hall.x, MAP.hall.z], hw: MAP.hall.w / 2, hd: MAP.hall.d / 2, h: MAP.hall.H };
 // PGA (g) at the reference house for each PHIVOLCS PEIS level, read as ≈ MMI bands: illustrative, not a hazard model
 const INTENSITY = { IV: .015, V: .035, VI: .07, VII: .15, VIII: .3 };
 const WAKE_G = .02; // ICM-20948 wake-on-motion threshold set in firmware (illustrative; its duration comes from a shake test)
@@ -69,8 +71,8 @@ const RADIO_UI = [ // key, label, min, max, step, unit
 function toa(bytes, sf = st.radio.sf, bw = 125e3) { const ts = 2 ** sf / bw, de = ts > .016 ? 1 : 0; return (12.25 + 8 + Math.max(Math.ceil((8 * bytes - 4 * sf + 44) / (4 * (sf - 2 * de))) * 5, 0)) * ts; }
 const ALERT_BYTES = 24, ACK_BYTES = 6;
 const outline = (cx, cz, hw, hd) => [[[-hw, -hd], [hw, -hd]], [[hw, -hd], [hw, hd]], [[hw, hd], [-hw, hd]], [[-hw, hd], [-hw, -hd]]].map(s => s.map(([x, z]) => [cx + x, cz + z]));
-const houseSegs = h => [...outline(h.at[0], h.at[1], HW, HD), [[h.at[0], h.at[1] - HD], [h.at[0], h.at[1] + 1.5]]];
-const blockSegs = () => [...outline(BLOCK.at[0], BLOCK.at[1], BLOCK.hw, BLOCK.hd), [[BLOCK.at[0] + BLOCK.stairX, BLOCK.at[1] - BLOCK.hd], [BLOCK.at[0] + BLOCK.stairX, BLOCK.at[1] + BLOCK.hd]]];
+const houseSegs = h => [...outline(h.x, h.z, h.w / 2, h.d / 2), [[h.x, h.z - h.d / 2], [h.x, h.z + 1.5]]];
+const blockSegs = () => [...outline(BLOCK.x, BLOCK.z, BLOCK.w / 2, BLOCK.d / 2), [[BLOCK.x + MAP.stairX, BLOCK.z - BLOCK.d / 2], [BLOCK.x + MAP.stairX, BLOCK.z + BLOCK.d / 2]]];
 const hallSegs = outline(HALL.at[0], HALL.at[1], HALL.hw, HALL.hd);
 function crosses(p, q, [a, b]) {
   const d = (x1, y1, x2, y2, x3, y3) => (x2 - x1) * (y3 - y1) - (y2 - y1) * (x3 - x1);
@@ -90,7 +92,7 @@ function budget(tx, rx, dReal, walls, hT, hR, debris = 0) {
 
 /* ---------- state ---------- */
 const DEFAULTS = {
-  scene: 'houses', spot: { A: 'rec', B: 'rec', C: 'rec' }, relayPick: 'auto', access: { P1: true, P2: true, H: true },
+  spot: { A: 'rec', B: 'rec', C: 'rec' }, floor: 3, relayPick: 'auto', access: { P1: true, P2: true, H: true },
   house: 'B', button: 'TRAPPED', intensity: 'VII', press: 'yes', links: true, labels: 'point', follow: false, big: false, speed: 1, radio: RADIO0,
 };
 // The label mode ("Pointing at it", "Over it", "Off") is remembered in this browser.
@@ -104,24 +106,24 @@ const st = {
 const freshNodes = () => Object.fromEntries(ALL.map(p => [p.key, { led: 'off', awake: false, felt: 0, seq: 0, pressed: false }]));
 const freshHops = () => [['Node → Relay', 'pending'], ['Relay → Console', 'pending'], ['Console → Laptop (USB)', 'pending'], ['Help: Console → Relay → Node', 'pending']].map(([name, state]) => ({ name, state, note: '' }));
 st.nodes = freshNodes();
-const scenePlaces = () => PLACES[st.scene], place = k => ALL.find(p => p.key === k);
+const place = k => ALL.find(p => p.key === k), floorOf = k => k === 'D' ? Number(st.floor) - 1 : 0, siteOf = p => p.key === 'D' ? 1 + floorOf('D') * .12 : p.site;
 const nodeSpot = k => NODE_SPOTS.find(s => s.key === st.spot[k]);
 const relaySpot = () => RELAY_SPOTS.find(s => st.relayPick === 'auto' ? s.key === 'E' || st.access[s.key] : s.key === st.relayPick);
-const nodePlan = k => { const p = place(k); if (!p.house) return [BLOCK.at[0] + BLOCK.node[0], BLOCK.at[1] + BLOCK.node[1]]; const s = nodeSpot(k); return [p.house.at[0] + s.at[0], p.house.at[1] + s.at[1]]; };
-const nodeFace = k => place(k).house ? nodeSpot(k).face : BLOCK.face;
-const nodeY = k => place(k).floor * STOREY + MOUNT_H;
+const nodePlan = k => { const h = place(k).house; if (!h) return [BLOCK.x + D_NODE[0], BLOCK.z + D_NODE[1]]; const s = nodeSpot(k); return [h.x + s.at[0], h.z + s.at[1]]; };
+const nodeFace = k => place(k).house ? nodeSpot(k).face : D_FACE;
+const nodeY = k => floorOf(k) * STOREY + MOUNT_H;
 const nodeH = k => nodeY(k) + NODE_TIP, relayTipH = () => st.radio.mast + ANT_ON_MAST, relayH = () => relaySpot().y + relayTipH();
-const buildingSegs = () => st.scene === 'block' ? blockSegs() : HOUSES.flatMap(houseSegs);
-const spatialId = k => place(k).house ? `BRGY-${k}-GF-${st.spot[k].toUpperCase()}` : `NHA-B1-F${place(k).floor + 1}-STAIR`;
+const buildingSegs = () => [...HOUSE_KEYS.flatMap(k => houseSegs(MAP.nodeHouses[k])), ...blockSegs()];
+const spatialId = k => place(k).house ? `BRGY-${k}-GF-${st.spot[k].toUpperCase()}` : `NHA-B2-F${st.floor}-STAIR`;
 // down = the reverse direction (relay → node, console → relay): same path, the other end's TX power.
 function linkNode(k, down = false) {
   const r = relaySpot(), p = nodePlan(k), pl = place(k), segs = r.ground ? buildingSegs() : pl.house ? houseSegs(pl.house) : blockSegs();
-  const d = Math.hypot(p[0] - r.real[0], p[1] - r.real[1]), w = wallsOn(p, r.at, segs), deb = st.radio.debris, a = `${pl.name} node`, b = `relay ${r.key}`;
+  const d = Math.hypot(p[0] - r.at[0], p[1] - r.at[1]), w = wallsOn(p, r.at, segs), deb = st.radio.debris, a = `${pl.name} node`, b = `relay ${r.key}`;
   return down ? { ...budget('relay', 'node', d, w, relayH(), nodeH(k), deb), from: b, to: a } : { ...budget('node', 'relay', d, w, nodeH(k), relayH(), deb), from: a, to: b };
 }
 function linkConsole(down = false) {
   const r = relaySpot(), segs = r.ground ? [...hallSegs, ...buildingSegs()] : hallSegs;
-  const d = Math.hypot(r.real[0] - HALL.real[0], r.real[1] - HALL.real[1]), w = wallsOn(r.at, HALL.at, segs), b = `relay ${r.key}`;
+  const d = Math.hypot(r.at[0] - HALL.at[0], r.at[1] - HALL.at[1]), w = wallsOn(r.at, HALL.at, segs), b = `relay ${r.key}`;
   return down ? { ...budget('console', 'relay', d, w, CONSOLE_H, relayH()), from: 'console', to: b } : { ...budget('relay', 'console', d, w, relayH(), CONSOLE_H), from: b, to: 'console' };
 }
 const marginColor = m => m >= FADE_MARGIN ? 0x2fb36b : m >= 0 ? 0xe0a021 : 0xd9534f;
@@ -162,8 +164,8 @@ function snapshot(src, hide, size, anchor) {
 
 // A label names the object at pos. "Pointing at it" sets it off the object with a leader line to a dot on pos; "Over it"
 // centres it lift metres above pos. pri: placing order when pointing (0 nodes, 1 relays, 2 hall, 3 places, 4 links);
-// short: the tag it shrinks to when it has no room. A label with a scene ('houses' / 'block') shows only in that scene.
-function addLabel(text, pos, cls = '', o = {}) { const e = el('span', 'site-label ' + cls, text); labelLayer.append(e); const l = { e, pos, text, short: o.short || '', lift: o.lift || 0, pri: o.pri ?? 3, scene: o.scene || null, on: true }; labels.push(l); return l; }
+// short: the tag it shrinks to when it has no room.
+function addLabel(text, pos, cls = '', o = {}) { const e = el('span', 'site-label ' + cls, text); labelLayer.append(e); const l = { e, pos, text, short: o.short || '', lift: o.lift || 0, pri: o.pri ?? 3, on: true }; labels.push(l); return l; }
 // Labels in "Pointing at it": each tries a fan of places above its dot (then below), most important first, and shrinks to
 // its short tag when none is free. The leader runs from the label's nearest edge to a dot on the object (as placeTags()).
 const FAN = [[0, -36], [-64, -36], [64, -36], [0, -64], [-96, -64], [96, -64], [0, -92], [-128, -36], [128, -36], [0, -120], [0, 36], [-64, 36], [64, 36]];
@@ -172,7 +174,7 @@ function placeLabels() {
   const mode = st.labels, W = stage.clientWidth, H = stage.clientHeight, shown = [];
   labelLayer.hidden = mode === 'off'; if (mode === 'off') return;
   for (const l of labels) {
-    const vis = l.on && !(l.scene && l.scene !== st.scene) && !(l.e.classList.contains('link') && !st.links);
+    const vis = l.on && !(l.e.classList.contains('link') && !st.links);
     if (vis) { tmp.copy(l.pos); if (mode === 'over') tmp.y += l.lift * U; tmp.add(world.position).project(cam); }
     if (!vis || tmp.z >= 1 || Math.abs(tmp.x) > 1.1 || Math.abs(tmp.y) > 1.1) { if (l.e.style.display !== 'none') l.e.style.display = 'none'; continue; }
     if (l.e.style.display) l.e.style.display = '';
@@ -206,35 +208,37 @@ function sprite(color) {
   s.scale.setScalar(.036); s.renderOrder = 10; return s;
 }
 
+// A node's house: see-through front wall, so the inside shows; the other node spots are marked on its walls.
 function buildHouse(h) {
-  const g = new T.Group(); g.position.set(h.at[0] * U, 0, h.at[1] * U); g.userData.house = h.key;
-  const wallM = mat(0x77726a, { roughness: .95 }), slabM = mat(0x4a4640), H2 = 2 * STOREY;
+  const g = new T.Group(); g.position.set(h.x * U, 0, h.z * U); g.userData.house = h.node;
+  const chb = mat(0x8a857b, { roughness: .95 }), light = mat(0xa58c68, { roughness: .9 }), slabM = mat(0x4a4640), H2 = h.floors * STOREY, hw = h.w / 2, hd = h.d / 2;
   const wb = (w, d, x, z, m, ht = H2, y = 0) => box(w * U, ht * U, d * U, m, x * U, (y + ht / 2) * U, z * U);
-  g.add(wb(2 * HW, WALL_T, 0, -HD, wallM), wb(WALL_T, 2 * HD, -HW, 0, wallM), wb(WALL_T, 2 * HD, HW, 0, wallM));
-  g.add(wb(2 * HW, WALL_T, 0, HD, glass(0x77726a)));                       // front wall: see-through, so the inside shows
-  g.add(wb(1, .06, 2.5, HD + .06, mat(0x5b3a24), 2.1));                     // exit door
-  g.add(wb(WALL_T, 5, 0, -1, wallM, STOREY));                              // inner concrete wall (ground floor)
-  for (const x of [-1, 1]) for (const z of [-1, 1]) g.add(wb(.25, .25, x * (HW - .125), z * (HD - .125), slabM));
-  g.add(wb(2 * HW + .3, 2 * HD + .3, 0, 0, slabM, .15, STOREY), wb(2 * HW + .3, 2 * HD + .3, 0, 0, slabM, .15, H2));
-  const roof = new T.Shape(); roof.moveTo(-(HW + .4) * U, 0); roof.lineTo((HW + .4) * U, 0); roof.lineTo(0, 1.6 * U); roof.lineTo(-(HW + .4) * U, 0);
-  const rm = new T.Mesh(new T.ExtrudeGeometry(roof, { depth: (2 * HD + .8) * U, bevelEnabled: false }), mat(0x5a1c12, { transparent: true, opacity: .6, depthWrite: false }));
-  rm.position.set(0, (H2 + .15) * U, -(HD + .4) * U); g.add(rm);
+  const walls = (m, ht, y) => g.add(wb(2 * hw, WALL_T, 0, -hd, m, ht, y), wb(WALL_T, 2 * hd, -hw, 0, m, ht, y), wb(WALL_T, 2 * hd, hw, 0, m, ht, y), wb(2 * hw, WALL_T, 0, hd, glass(m.color.getHex()), ht, y));
+  if (h.upper !== h.wall) { walls(chb, STOREY, 0); walls(light, H2 - STOREY, STOREY); } else walls(chb, H2, 0); // front wall: see-through
+  g.add(wb(1, .06, 2.5, hd + .06, mat(0x5b3a24), 2.1));                     // exit door
+  g.add(wb(WALL_T, 5, 0, -1, chb, STOREY));                                // inner concrete wall (ground floor)
+  for (const x of [-1, 1]) for (const z of [-1, 1]) g.add(wb(.25, .25, x * (hw - .125), z * (hd - .125), slabM));
+  for (let f = 1; f <= h.floors; f++) g.add(wb(2 * hw + .3, 2 * hd + .3, 0, 0, slabM, .15, f * STOREY));
+  if (h.roof === 'gi') {
+    const roof = new T.Shape(); roof.moveTo(-(hw + .4) * U, 0); roof.lineTo((hw + .4) * U, 0); roof.lineTo(0, 1.4 * U); roof.lineTo(-(hw + .4) * U, 0);
+    const rm = new T.Mesh(new T.ExtrudeGeometry(roof, { depth: (2 * hd + .8) * U, bevelEnabled: false }), mat(h.rc ?? 0x5a1c12, { transparent: true, opacity: .6, depthWrite: false }));
+    rm.position.set(0, (H2 + .15) * U, -(hd + .4) * U); g.add(rm);
+  }
   // the other node spots, as small marks
   for (const s of NODE_SPOTS) { const m = new T.Mesh(new T.CircleGeometry(.09 * U, 20), mat(0x1e6fff, { emissive: 0x1e6fff, emissiveIntensity: .4 })); m.position.set((s.at[0] + s.face[0] * .01) * U, MOUNT_H * U, (s.at[1] + s.face[1] * .01) * U); m.rotation.y = Math.atan2(s.face[0], s.face[1]); m.userData.spot = s.key; g.add(m); }
-  world.add(g); addLabel(`House ${h.key}`, V3(h.at[0], 7.6, h.at[1]), 'house', { scene: 'houses', lift: .6, short: h.key }); return g;
+  world.add(g); return g;
 }
-// Five-storey NHA block: see-through front wall and slabs, so every floor's node shows from the street.
-function buildBlock() {
-  const g = new T.Group(); g.position.set(BLOCK.at[0] * U, 0, BLOCK.at[1] * U); g.userData.block = true;
-  const { hw, hd, stairX, floors } = BLOCK, H = floors * STOREY, wallM = mat(0x8a857b, { roughness: .95 }), slabM = mat(0x55514a, { transparent: true, opacity: .55, depthWrite: false });
+// D's five-storey NHA block: see-through front wall and slabs, so every floor's landing shows from outside.
+function buildBlock(b) {
+  const g = new T.Group(); g.position.set(b.x * U, 0, b.z * U); g.userData.block = true;
+  const hw = b.w / 2, hd = b.d / 2, stairX = MAP.stairX, H = b.H, wallM = mat(0x8a857b, { roughness: .95 }), slabM = mat(0x55514a, { transparent: true, opacity: .55, depthWrite: false });
   const wb = (w, d, x, z, m, ht = H, y = 0) => box(w * U, ht * U, d * U, m, x * U, (y + ht / 2) * U, z * U);
   g.add(wb(2 * hw, WALL_T, 0, -hd, wallM), wb(WALL_T, 2 * hd, -hw, 0, wallM), wb(WALL_T, 2 * hd, hw, 0, wallM));
   g.add(wb(2 * hw, WALL_T, 0, hd, glass(0x8a857b)));                       // front wall: see-through
-  g.add(wb(WALL_T, 2 * hd, stairX, 0, wallM));                             // stairwell wall, the nodes are on its landing side
+  g.add(wb(WALL_T, 2 * hd, stairX, 0, wallM));                             // stairwell wall, the node is on its landing side
   g.add(wb(1.2, .06, (stairX + hw) / 2, hd + .06, mat(0x5b3a24), 2.1));     // stairwell door
-  for (let f = 1; f <= floors; f++) g.add(wb(2 * hw + .3, 2 * hd + .3, 0, 0, slabM, .15, f * STOREY));
-  for (let f = 0; f < floors; f++) addLabel(`Floor ${f + 1}`, V3(BLOCK.at[0] - hw, f * STOREY + 1.5, BLOCK.at[1] + hd), 'lvl', { scene: 'block', short: `F${f + 1}` });
-  world.add(g); addLabel('NHA block · 5 storeys (illustrative)', V3(BLOCK.at[0], H, BLOCK.at[1]), 'bldg', { scene: 'block', lift: 1.6, short: 'NHA' }); return g;
+  for (let f = 1; f <= b.floors; f++) g.add(wb(2 * hw + .3, 2 * hd + .3, 0, 0, slabM, .15, f * STOREY));
+  world.add(g); return g;
 }
 // A 1.6 m person beside the survivor's node, for scale.
 function buildPerson() {
@@ -246,26 +250,24 @@ function buildPerson() {
 
 function build() {
   built = true;
-  const ground = new T.Mesh(new T.PlaneGeometry(260 * U, 260 * U), mat(0x1c2614, { roughness: 1 })); ground.rotation.x = -Math.PI / 2; site.add(ground);
-  const strip = (w, d, x, z, c) => { const m = box(w * U, .02 * U, d * U, mat(c, { roughness: 1 }), x * U, .01 * U, z * U); world.add(m); return m; };
-  strip(120, 6, 0, 8, 0x0d0f11); strip(5, 50, -4, -19, 0x0d0f11); strip(16, 12, -12, 26, 0x2c3520); strip(15, 26, 14, 34, 0x3d2418);
-  HOUSES.forEach(buildHouse); buildBlock(); person = buildPerson();
-  // H: three-storey school; E: cones on the street
-  world.add(box(14 * U, 10 * U, 8 * U, mat(0x6e6a58), 36 * U, 5 * U, -26 * U));
-  for (const [dx, dz] of [[-2, -2], [2, -2], [2, 2], [-2, 2]]) { const cone = new T.Mesh(new T.ConeGeometry(.2 * U, .7 * U, 12), mat(0xff6a00)); cone.position.set((-44 + dx) * U, .35 * U, (3 + dz) * U); world.add(cone); }
+  MAP.build(world, U); // the filler buildings, trees, roads, poles: instanced
+  HOUSE_KEYS.forEach(k => buildHouse(MAP.nodeHouses[k])); buildBlock(BLOCK); person = buildPerson();
+  for (const a of MAP.areas) addLabel(a.name, V3(...a.at), 'area', { short: a.short, lift: 1.2, pri: 3 });
+  // E: cones on the open lot
+  for (const [dx, dz] of [[-2, -2], [2, -2], [2, 2], [-2, 2]]) { const cone = new T.Mesh(new T.ConeGeometry(.2 * U, .7 * U, 12), mat(0xff6a00)); cone.position.set((SPOT.E.at[0] + dx) * U, .35 * U, (SPOT.E.at[1] + dz) * U); world.add(cone); }
   // relay spots: rings, labels and rubble when a spot cannot be reached
   for (const s of RELAY_SPOTS) {
     const ring = new T.Mesh(new T.RingGeometry(1.8 * U, 2.1 * U, 48), new T.MeshBasicMaterial({ color: 0xffffff, side: T.DoubleSide }));
-    ring.rotation.x = -Math.PI / 2; ring.position.set(s.at[0] * U, (s.y + .03) * U, s.at[1] * U); world.add(ring); spotRings[s.key] = ring;
-    const heap = new T.Group(); for (let i = 0; i < 6; i++) heap.add(box((.6 + i % 3 * .3) * U, (.3 + i % 2 * .3) * U, (.5 + i % 2 * .4) * U, mat(0x3a3836), (s.at[0] + Math.cos(i) * 1.2) * U, (s.y + .2) * U, (s.at[1] + Math.sin(i * 2) * 1.2) * U));
+    ring.rotation.x = -Math.PI / 2; ring.position.set(s.at[0] * U, (s.y + (s.y ? .45 : .03)) * U, s.at[1] * U); world.add(ring); spotRings[s.key] = ring;
+    const heap = new T.Group(); for (let i = 0; i < 6; i++) heap.add(box((.6 + i % 3 * .3) * U, (.3 + i % 2 * .3) * U, (.5 + i % 2 * .4) * U, mat(0x3a3836), (s.at[0] + Math.cos(i) * 1.2) * U, (s.y + (s.y ? .55 : .2)) * U, (s.at[1] + Math.sin(i * 2) * 1.2) * U));
     world.add(heap); rubble[s.key] = heap;
-    s.label = addLabel(s.key, V3(s.at[0], s.y, s.at[1] + 2.1), 'spot', { lift: .4, short: s.key, pri: 1 });
+    s.label = addLabel(s.key, V3(s.at[0], s.y + .4, s.at[1] + 2.1), 'spot', { lift: .4, short: s.key, pri: 1 });
   }
-  // barangay hall: see-through front wall, desk, laptop, console
+  // barangay hall: two storeys, see-through front wall and floors; desk, laptop, console
   const hall = new T.Group(); hall.position.set(HALL.at[0] * U, 0, HALL.at[1] * U); world.add(hall);
   const hm = mat(0x7d786e), hb = (w, d, x, z, m) => box(w * U, HALL.h * U, d * U, m, x * U, HALL.h / 2 * U, z * U);
   hall.add(hb(2 * HALL.hw, WALL_T, 0, -HALL.hd, hm), hb(WALL_T, 2 * HALL.hd, -HALL.hw, 0, hm), hb(WALL_T, 2 * HALL.hd, HALL.hw, 0, hm), hb(2 * HALL.hw, WALL_T, 0, HALL.hd, glass(0x7d786e)));
-  hall.add(box((2 * HALL.hw + .4) * U, .2 * U, (2 * HALL.hd + .4) * U, mat(0x5d6b78, { transparent: true, opacity: .5, depthWrite: false }), 0, (HALL.h + .1) * U, 0));
+  for (const y of [STOREY, HALL.h]) hall.add(box((2 * HALL.hw + .4) * U, .2 * U, (2 * HALL.hd + .4) * U, mat(0x5d6b78, { transparent: true, opacity: .5, depthWrite: false }), 0, (y + .1) * U, 0));
   hall.add(box(1.4 * U, .05 * U, .7 * U, mat(0x3a2818), 0, .75 * U, -1.5 * U));
   for (const [x, z] of [[-.65, -1.8], [.65, -1.8], [-.65, -1.2], [.65, -1.2]]) hall.add(box(.05 * U, .75 * U, .05 * U, mat(0x4a3b2c), x * U, .375 * U, z * U));
   const lap = new T.Group(); lap.position.set(-.25 * U, .775 * U, -1.45 * U); hall.add(lap);
@@ -284,7 +286,7 @@ function build() {
     n.traverse(o => { if (o.isMesh && o.material === rgbM) o.material = mats.rgb = rgbM.clone(); else if (o.isMesh && o.material === lowM) o.material = mats.low = lowM.clone(); });
     const mark = sprite(0xc6d2d8); mark.userData.pick = 'node:' + p.key; pickables.push(mark);
     const g = new T.Group(); g.add(n); world.add(g, mark);
-    nodeObjs[p.key] = { g, mats, mark, label: addLabel('', new T.Vector3(), 'node', { scene: p.house ? 'houses' : 'block', short: p.key, pri: 0 }) };
+    nodeObjs[p.key] = { g, mats, mark, label: addLabel('', new T.Vector3(), 'node', { short: p.key, pri: 0 }) };
   }
   relayObj = snapshot(relayRoot, [], 4.1, 'bottom'); world.add(relayObj);
   relayObj.userData.mark = sprite(0xff7a2f); relayObj.userData.mark.userData.pick = 'relay'; pickables.push(relayObj.userData.mark); world.add(relayObj.userData.mark);
@@ -295,7 +297,7 @@ function build() {
   for (const key of [...ALL.map(p => p.key), 'console']) {
     const line = new T.Line(new T.BufferGeometry().setFromPoints([new T.Vector3(), new T.Vector3()]), new T.LineBasicMaterial({ color: 0xffffff, depthTest: false, transparent: true }));
     line.renderOrder = 9; line.userData.pick = 'link:' + key; pickables.push(line); world.add(line);
-    linkObjs[key] = { line, label: addLabel('', new T.Vector3(), 'link', { scene: key === 'console' ? null : place(key).house ? 'houses' : 'block', pri: 4 }) };
+    linkObjs[key] = { line, label: addLabel('', new T.Vector3(), 'link', { pri: 4 }) };
   }
   placeAll();
 }
@@ -304,23 +306,19 @@ const nodePos = k => { const p = nodePlan(k); return V3(p[0], nodeY(k), p[1]); }
 const nodeTip = k => nodePos(k).add(V3(0, NODE_TIP, 0));
 const relayTip = () => { const r = relaySpot(); return V3(r.at[0], r.y + relayTipH(), r.at[1]); };
 const consoleTip = () => V3(HALL.at[0] + .45, CONSOLE_H, HALL.at[1] - 1.5);
-const inScene = k => k === 'console' || PLACES[st.scene].some(p => p.key === k);
 
 // Move the nodes and the relay to their spots, recolour and relabel the links.
 function placeAll() {
   if (!built) return;
   for (const p of ALL) {
-    const o = nodeObjs[p.key], on = inScene(p.key), pos = nodePos(p.key), [fx, fz] = nodeFace(p.key);
-    o.g.visible = o.mark.visible = on; o.g.position.copy(pos); o.g.rotation.y = Math.atan2(fx, fz); o.g.scale.setScalar(st.big ? 3 : 1);
+    const o = nodeObjs[p.key], pos = nodePos(p.key), [fx, fz] = nodeFace(p.key);
+    o.g.position.copy(pos); o.g.rotation.y = Math.atan2(fx, fz); o.g.scale.setScalar(st.big ? 3 : 1);
     o.mark.position.copy(pos).add(V3(0, st.big ? .75 : .45, 0)); o.label.pos.copy(pos).add(V3(0, st.big ? .3 : .1, 0)); o.label.lift = .7;
   }
   consoleObj.scale.setScalar(st.big ? 2 : 1);
-  world.children.forEach(g => {
-    if (g.userData.house) { g.visible = st.scene === 'houses'; g.children.forEach(m => { if (m.userData.spot) m.visible = m.userData.spot !== st.spot[g.userData.house]; }); }
-    if (g.userData.block) g.visible = st.scene === 'block';
-  });
+  world.children.forEach(g => { if (g.userData.house) g.children.forEach(m => { if (m.userData.spot) m.visible = m.userData.spot !== st.spot[g.userData.house]; }); });
   // the person stands on the survivor's floor, in front of the node
-  const k = inScene(st.house) ? st.house : scenePlaces()[0].key, pp = nodePlan(k), [fx, fz] = nodeFace(k), fl = place(k).floor;
+  const k = st.house, pp = nodePlan(k), [fx, fz] = nodeFace(k), fl = floorOf(k);
   person.position.copy(V3(pp[0] + fx * .7 + fz * .35, fl * STOREY + (fl ? .15 : 0), pp[1] + fz * .7 + fx * .35));
   const r = relaySpot(); relayObj.position.copy(V3(r.at[0], r.y, r.at[1])); relayObj.userData.mark.position.copy(V3(r.at[0], r.y + 5, r.at[1]));
   for (const s of RELAY_SPOTS) {
@@ -328,9 +326,9 @@ function placeAll() {
     s.label.text = `${s.key}${s === r ? ' · relay here' : ok ? '' : ' · not accessible'}`;
   }
   const set = (key, a, b, L) => { const o = linkObjs[key]; o.line.geometry.setFromPoints([a, b]); o.line.geometry.computeBoundingSphere(); o.line.material.color.setHex(marginColor(L.margin)); o.label.pos.copy(a).add(b).multiplyScalar(.5); o.label.text = `${sgn(L.margin)} dB · ${f0(L.d)} m · ${L.walls} wall${L.walls === 1 ? '' : 's'}`; o.label.short = sgn(L.margin); o.label.e.style.borderColor = '#' + marginColor(L.margin).toString(16).padStart(6, '0'); };
-  for (const p of scenePlaces()) set(p.key, nodeTip(p.key), relayTip(), linkNode(p.key));
+  for (const p of ALL) set(p.key, nodeTip(p.key), relayTip(), linkNode(p.key));
   set('console', relayTip(), consoleTip(), linkConsole());
-  for (const [key, o] of Object.entries(linkObjs)) o.line.visible = st.links && inScene(key);
+  for (const o of Object.values(linkObjs)) o.line.visible = st.links;
   if (Site.on) syncPanel();
 }
 
@@ -351,8 +349,8 @@ function start() {
   resetRun(); st.started = true; const pga = INTENSITY[st.intensity];
   log(`Run seed ${st.radio.seed}: the fading draws repeat with the same seed`);
   log(`Earthquake, intensity ${st.intensity} (PGA ≈ ${pga} g at the reference house, illustrative)`); st.quake = { t0: 0, dur: 8, pga };
-  at(.4, () => scenePlaces().forEach(p => {
-    const n = st.nodes[p.key]; n.felt = pga * p.site;
+  at(.4, () => ALL.forEach(p => {
+    const n = st.nodes[p.key]; n.felt = pga * siteOf(p);
     if (n.felt >= WAKE_G) { n.awake = true; log(`${p.name} node: the ICM-20948 wakes it on motion · felt ≈ ${n.felt.toFixed(3)} g`); at(AUTO_WAIT, () => auto(p.key), `${p.name}: AUTO if nobody has pressed`); }
     else log(`${p.name} node: ${n.felt.toFixed(3)} g is under the ${WAKE_G} g wake threshold (illustrative), it stays asleep`);
   }), 'the nodes feel the shaking');
@@ -510,7 +508,7 @@ const css = `
 #site-labels{position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:1}#site-labels[hidden]{display:none}
 #site-labels svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}#site-labels path{fill:none;stroke:var(--acc);stroke-width:1.2;opacity:.85}
 .site-label{position:absolute;left:0;top:0;white-space:nowrap;font:600 11px/1.2 system-ui;color:#fff;background:rgba(16,22,29,.78);border-radius:6px;padding:2px 6px;border:1px solid transparent}.site-label.compact{padding:1px 4px}
-.site-label.link{font-weight:500;font-size:10px;border-width:1px 1px 1px 4px}.site-label.spot{background:rgba(255,122,47,.92);color:#111}.site-label.house,.site-label.bldg{font-size:12px}.site-label.node,.site-label.lvl{font-weight:500;font-size:10px}
+.site-label.area{font-weight:500;background:rgba(16,22,29,.6);color:#dfe6ee}.site-label.link{font-weight:500;font-size:10px;border-width:1px 1px 1px 4px}.site-label.spot{background:rgba(255,122,47,.92);color:#111}.site-label.house,.site-label.bldg{font-size:12px}.site-label.node,.site-label.lvl{font-weight:500;font-size:10px}
 #site-quake{position:absolute;top:12px;right:12px;z-index:3;background:#b52b27;color:#fff;font:700 13px/1 system-ui;letter-spacing:.06em;padding:7px 12px;border-radius:999px;pointer-events:none}#site-quake[hidden]{display:none}
 #site-story{position:absolute;left:50%;transform:translateX(-50%);bottom:64px;z-index:3;width:max-content;max-width:calc(100% - 24px);box-sizing:border-box;background:rgba(16,22,29,.88);color:#e7ecf2;border-radius:12px;padding:8px 10px;font-size:12px;pointer-events:none}#site-story[hidden]{display:none}
 #site-story ol{display:flex;flex-wrap:wrap;gap:4px;list-style:none;margin:0 0 6px;padding:0}#site-story li{border:1px solid #3b4a5a;border-radius:999px;padding:2px 8px;color:#aab6c4}
@@ -549,13 +547,13 @@ const story = el('div'); story.id = 'site-story'; story.hidden = true; story.inn
 const calm = matchMedia('(prefers-reduced-motion: reduce)'); // no shaking camera and no blinking for people who asked for less motion
 const panel = el('div'); panel.id = 'site-panel'; panel.hidden = true; aside.append(panel);
 const opt = (v, t, cur) => `<option value="${v}"${v === cur ? ' selected' : ''}>${t}</option>`;
-const placeOpts = () => scenePlaces().map(p => opt(p.key, p.name, st.house)).join('');
+const placeOpts = () => ALL.map(p => opt(p.key, `${p.name} (${p.area})`, st.house)).join('');
 panel.innerHTML = `
 <section data-in="control dataflow placement"><h3>Run</h3><div class="row"><button data-act="play">Play</button><button data-act="pause">Pause</button><button data-act="step">Step</button><button data-act="reset">Reset</button></div>
  <div class="row" style="margin-top:6px">Speed <button data-speed="0.5">0.5×</button><button data-speed="1">1×</button><button data-speed="2">2×</button></div>
  <div class="row" style="margin-top:6px"><button data-act="present" aria-pressed="false">Present</button><button data-act="demo">Reset demo</button></div><p class="status" id="site-status"></p>
  <p class="note">Space plays or pauses. Present: full screen, larger text. Reset demo: every setting back to its default.</p><p class="sr" id="site-live" aria-live="polite"></p></section>
-<section data-in="control dataflow placement"><h3>Scene</h3><label>Site <select data-set="scene">${opt('houses', 'Three two-storey houses', st.scene)}${opt('block', 'NHA five-storey block', st.scene)}</select></label><p class="note" id="site-scene-note"></p></section>
+<section data-in="control dataflow placement"><h3>Map</h3><p class="note" id="site-scene-note"></p></section>
 <section data-in="control dataflow"><h3>Scenario</h3>
  <label>Survivor in <select data-set="house">${placeOpts()}</select></label>
  <label>Survivor <select data-set="press">${opt('yes', 'holds a button', st.press)}${opt('no', 'cannot press (AUTO)', st.press)}</select></label>
@@ -563,9 +561,9 @@ panel.innerHTML = `
  <label>Intensity <select data-set="intensity">${Object.keys(INTENSITY).map(k => opt(k, `${k} · PGA ${INTENSITY[k]} g`, st.intensity)).join('')}</select></label>
  <p class="note">Intensity → PGA and the ${WAKE_G} g wake threshold are illustrative (PHIVOLCS PEIS read as ≈ MMI bands); the wake duration comes from a shake test.</p>
  <p class="note"><b>Proposed alert rules</b> (pending the S3-14 firmware): a press after shaking is Confirmed; a press with no shaking is Unverified and is checked first; shaking with no press for ${AUTO_WAIT} s sends AUTO; SAFE is logged and no team is sent. Order: confirmed TRAPPED, confirmed NEED HELP, AUTO, unverified.</p></section>
-<section data-in="placement" data-scene="houses"><h3>Node spot, one node per house</h3>${HOUSES.map(h => `<label>House ${h.key} <select data-house="${h.key}">${NODE_SPOTS.map(s => opt(s.key, s.name, st.spot[h.key])).join('')}</select></label>`).join('')}
- <p class="note">Mounting height ⚠️ not set (reach range, BP 344); drawn at ${MOUNT_H} m.</p></section>
-<section data-in="placement" data-scene="block"><h3>Nodes in the block</h3><p class="note">One node per floor on the stairwell landing wall, at ${MOUNT_H} m above the floor (⚠️ not set). The building size and layout are illustrative until the pilot building is confirmed (SDP).</p></section>
+<section data-in="placement"><h3>Node spots, one node per setting</h3>${HOUSE_KEYS.map(k => `<label>${place(k).name} <select data-house="${k}">${NODE_SPOTS.map(s => opt(s.key, s.name, st.spot[k])).join('')}</select></label>`).join('')}
+ <label>NHA D <select data-set="floor">${[1, 2, 3, 4, 5].map(f => opt(String(f), `Floor ${f}, stairwell landing`, String(st.floor))).join('')}</select></label>
+ <p class="note">Mounting height ⚠️ not set (reach range, BP 344); drawn at ${MOUNT_H} m above the floor. The NHA block's size and layout are illustrative until the pilot building is confirmed (SDP).</p></section>
 <section data-in="placement control dataflow"><h3>Relay mast spot</h3><label>Spot <select data-set="relayPick">${opt('auto', 'Auto (P1 → P2 → H → E)', 'auto')}${RELAY_SPOTS.map(s => opt(s.key, s.name, '')).join('')}</select></label>
  ${['P1', 'P2', 'H'].map(k => `<label><input type="checkbox" data-access="${k}" checked> ${k} accessible</label>`).join('')}<p class="status" id="site-relay"></p></section>
 <section data-in="placement control"><h3>Radio what-if</h3><div class="row"><button data-preset="nominal">Nominal</button><button data-preset="worst">Worst case</button></div>
@@ -583,26 +581,17 @@ function syncRadio() {
   for (const [k] of RADIO_UI) { radioSel(k).value = R[k]; panel.querySelector(`[data-out="${k}"]`).textContent = k === 'sf' ? `SF${R.sf}` : k === 'mast' ? `${R.mast.toFixed(2)} m` : `${R[k]}${unit[k] ? ' ' + unit[k] : ''}`; }
   radioSel('seed').value = R.seed;
   $('#site-radio-note').textContent = `SF${R.sf}: sensitivity ≈ ${dbm(sens())} dBm, an alert ≈ ${f0(toa(ALERT_BYTES) * 1000)} ms on air, an ACK ≈ ${f0(toa(ACK_BYTES) * 1000)} ms. Node EIRP ≈ ${f1(R.tx - CABLE.node + GAIN.node)} dBm, relay ≈ ${f1(RELAY_TX - CABLE.relay + GAIN.relay)} dBm. Relay antenna tip ≈ ${f1(relayTipH())} m above its spot (the model is drawn at full mast height).`;
-  $('#site-legend-note').textContent = `Illustrative budget at 915 MHz: free-space loss up to the two-ray breakpoint (4·hT·hR/λ, from the antenna heights), then n = ${R.nFar}; + ${R.wall} dB per concrete wall${R.debris ? ` + ${R.debris} dB debris at the nodes` : ''}; − cable loss at each end (node ${CABLE.node}, relay ${CABLE.relay}, console ${CABLE.console} dB, estimates); against SX1262 SF${R.sf} BW125 ≈ ${dbm(sens())} dBm. TX: node and console ${R.tx} dBm (S3-05 radio sheet: 21 dBm, assumed), relay ${RELAY_TX} dBm (≈ 200 mW EIRP with its 8 dBi antenna); antennas ${GAIN.node} / ${GAIN.relay} / ${GAIN.console} dBi (parts register). Fading: random normal, σ = ${R.sigma} dB. Street-level relay spots count every wall on the way. Distances between groups are shortened on screen; labels show the assumed plan distances. Timing is not to scale: pulses are slowed down to be seen and the waits are shortened. Devices are drawn at true size unless enlarged; the person is 1.6 m tall. Click a link, a node or the laptop.`;
+  $('#site-legend-note').textContent = `Illustrative budget at 915 MHz: free-space loss up to the two-ray breakpoint (4·hT·hR/λ, from the antenna heights), then n = ${R.nFar}; + ${R.wall} dB per concrete wall${R.debris ? ` + ${R.debris} dB debris at the nodes` : ''}; − cable loss at each end (node ${CABLE.node}, relay ${CABLE.relay}, console ${CABLE.console} dB, estimates); against SX1262 SF${R.sf} BW125 ≈ ${dbm(sens())} dBm. TX: node and console ${R.tx} dBm (S3-05 radio sheet: 21 dBm, assumed), relay ${RELAY_TX} dBm (≈ 200 mW EIRP with its 8 dBi antenna); antennas ${GAIN.node} / ${GAIN.relay} / ${GAIN.console} dBi (parts register). Fading: random normal, σ = ${R.sigma} dB. Street-level relay spots count every wall on the way. The map is drawn at true size (illustrative, not a survey). Timing is not to scale: pulses are slowed down to be seen and the waits are shortened. Devices are drawn at true size unless enlarged; the person is 1.6 m tall. Click a link, a node or the laptop.`;
 }
 function fillPlaces() {
-  if (!inScene(st.house)) st.house = st.scene === 'block' ? 'F1' : 'B';
   panel.querySelector('[data-set="house"]').innerHTML = placeOpts();
-  if (!inScene(uiHouse)) uiHouse = st.house;
-  $('#sv-house').innerHTML = scenePlaces().map(p => opt(p.key, p.name, uiHouse)).join('');
-  panel.querySelectorAll('section[data-scene]').forEach(s => { s.dataset.sceneOff = s.dataset.scene !== st.scene ? '1' : ''; });
-  $('#site-scene-note').textContent = st.scene === 'block'
-    ? 'Five-storey NHA block, illustrative size (pilot: Camarin Residences, to confirm). One node per floor on the stairwell landing. Upper floors sit higher, so their links are as strong or stronger (height stops helping once the whole path is within the breakpoint); they also shake more.'
-    : 'Three two-storey concrete houses, one node each, on the ground floor.';
-}
-function setScene(v) {
-  st.scene = v; panel.querySelector('[data-set="scene"]').value = v; resetRun(); fillPlaces(); placeAll();
-  if (Site.on) { buildViewpoints(); goTo('overview', false); Site.view(view); }
+  $('#sv-house').innerHTML = ALL.map(p => opt(p.key, p.name, uiHouse)).join('');
+  $('#site-scene-note').textContent = `${MAP.note} Drawn at true size, about 800 × 950 m: A dense area, B subdivision, C main road, D NHA blocks (pick D's floor in Placement), one node each. The relay spots are on high ground: P1 on an NHA block roof, P2 on a four-storey building by the main road, H on the school roof; E is on the ground. The barangay hall is about 620 m from the houses (assumed).`;
 }
 // Every control back to the state's values (after Reset demo).
 function syncControls() {
-  for (const k of ['scene', 'house', 'button', 'intensity', 'press', 'relayPick', 'labels']) { const e = panel.querySelector(`[data-set="${k}"]`); if (e) e.value = st[k]; }
-  for (const h of HOUSES) panel.querySelector(`[data-house="${h.key}"]`).value = st.spot[h.key];
+  for (const k of ['house', 'floor', 'button', 'intensity', 'press', 'relayPick', 'labels']) { const e = panel.querySelector(`[data-set="${k}"]`); if (e) e.value = st[k]; }
+  for (const k of HOUSE_KEYS) panel.querySelector(`[data-house="${k}"]`).value = st.spot[k];
   for (const k of ['P1', 'P2', 'H']) panel.querySelector(`[data-access="${k}"]`).checked = st.access[k];
   for (const k of ['links', 'follow', 'big']) panel.querySelector(`[data-show="${k}"]`).checked = st[k];
   syncRadio();
@@ -637,8 +626,8 @@ panel.addEventListener('input', e => {
 });
 panel.addEventListener('change', e => {
   const t = e.target;
-  if (t.dataset.set === 'scene') { setScene(t.value); return; }
   if (t.dataset.set) st[t.dataset.set] = t.value; if (t.dataset.set === 'labels') saveLabels(); if (t.dataset.house) st.spot[t.dataset.house] = t.value;
+  if (t.dataset.set === 'floor') fillPlaces(); // D's name carries its floor
   if (t.dataset.access) st.access[t.dataset.access] = t.checked; if (t.dataset.show) st[t.dataset.show] = t.checked;
   if (t.dataset.show === 'follow') followAt = '';
   // A hand-picked relay spot that becomes unreachable falls back to Auto.
@@ -653,7 +642,7 @@ addEventListener('keydown', e => {
   if (e.key !== ' ' || e.repeat || !Site.on || !['placement', 'control', 'dataflow'].includes(view) || e.target.closest?.('button, input, select, textarea, a, summary')) return;
   e.preventDefault(); if (st.playing) st.playing = false; else play(); syncPanel();
 });
-const worstLink = () => Math.min(linkConsole().margin, linkConsole(true).margin, ...scenePlaces().flatMap(p => [linkNode(p.key).margin, linkNode(p.key, true).margin]));
+const worstLink = () => Math.min(linkConsole().margin, linkConsole(true).margin, ...ALL.flatMap(p => [linkNode(p.key).margin, linkNode(p.key, true).margin]));
 let liveSaid = '';
 function syncPanel() {
   panel.querySelectorAll('[data-speed]').forEach(b => { const on = Number(b.dataset.speed) === st.speed; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
@@ -671,7 +660,7 @@ function syncPanel() {
 function info(html) { $('#site-info').innerHTML = html; }
 function linkInfo(L) {
   const s = L.walls === 1 ? '' : 's';
-  return `<b>${L.from} → ${L.to}</b>Plan distance (assumed) ${f0(L.d)} m · antennas at ${f1(L.hT)} m and ${f1(L.hR)} m · two-ray breakpoint 4·hT·hR/λ ≈ ${f0(L.bp)} m<br>` +
+  return `<b>${L.from} → ${L.to}</b>Distance on the map ${f0(L.d)} m · antennas at ${f1(L.hT)} m and ${f1(L.hR)} m · two-ray breakpoint 4·hT·hR/λ ≈ ${f0(L.bp)} m<br>` +
     `Path loss: free space to ${f0(Math.min(L.d, L.bp))} m ${f1(L.fs)} dB${L.far ? ` + beyond the breakpoint ${f1(10 * st.radio.nFar)}·log10(${f0(L.d)} / ${f0(L.bp)}) = ${f1(L.far)} dB` : ''} + ${L.walls} concrete wall${s} × ${st.radio.wall} dB${L.debris ? ` + ${L.debris} dB debris` : ''} = ${f1(L.pl)} dB<br>` +
     `EIRP ${f1(L.eirp)} dBm (TX ${txOf(L.tx)} dBm − cable ${CABLE[L.tx]} dB + ${GAIN[L.tx]} dBi) · receive antenna ${GAIN[L.rx]} dBi − cable ${CABLE[L.rx]} dB<br>` +
     `Received ≈ ${dbm(L.prx)} dBm · margin ${sgn(L.margin)} dB over ${dbm(L.sens)} dBm (SF${st.radio.sf}; ${FADE_MARGIN} dB wanted for fading) · SNR ≈ ${sgn(L.snr)} dB<br>` +
@@ -683,7 +672,7 @@ const pairInfo = (a, b) => `${linkInfo(a)}<br><br>${linkInfo(b)}`;
 // Story strip over the scene: where the alert in focus has got to, in seven steps, with the latest event.
 const HOP_STEP = { pending: '', sent: 'now', ack: 'done', lost: 'lost' };
 function renderStory() {
-  const a = st.alerts[st.focus], anyAwake = scenePlaces().some(p => st.nodes[p.key].awake), quakeRun = st.log.some(([, x]) => x.startsWith('Earthquake'));
+  const a = st.alerts[st.focus], anyAwake = ALL.some(p => st.nodes[p.key].awake), quakeRun = st.log.some(([, x]) => x.startsWith('Earthquake'));
   const s = [st.quake ? 'now' : quakeRun ? 'done' : st.started ? 'skip' : '', anyAwake ? 'done' : st.quake ? 'now' : '',
     a ? (a.button === 'AUTO' ? 'skip' : 'done') : st.hold ? 'now' : '', ...(a ? a.hops.map(h => HOP_STEP[h.state]) : ['', '', '', ''])];
   if (a?.kind === 'SAFE') s[6] = 'skip';
@@ -822,9 +811,9 @@ let flowAt = 0, view = null, followAt = '';
 function followTarget() {
   const a = st.alerts[st.focus];
   if (!a) return st.hold ? st.hold.k : '';
-  const [, h1, h2, h3] = a.hops.map(h => h.state);
-  if (h3 === 'ack') return a.k; if (h3 !== 'pending') return 'relay';
-  if (h2 !== 'pending' || h1 === 'ack') return 'hall'; if (h1 !== 'pending' || a.relayHas) return 'relay';
+  const [, h1, h2, h3] = a.hops.map(h => h.state), r = relaySpot().key;
+  if (h3 === 'ack') return a.k; if (h3 !== 'pending') return r;
+  if (h2 !== 'pending' || h1 === 'ack') return 'hall'; if (h1 !== 'pending' || a.relayHas) return r;
   return a.k;
 }
 function update(dt) {
@@ -832,6 +821,12 @@ function update(dt) {
   const now = performance.now();
   if (!surv.hidden) renderSurvivor();
   if (!Site.on) return;
+  // The map is 950 m across and the devices a few centimetres: the depth range follows the camera, so neither flickers.
+  const dc = cam.position.distanceTo(free ? vpLook : cameraTarget), near = clamp(Math.min(dc, Math.max(cam.position.y, 1)) * .004, .02, 40), far = Math.max(dc * 8, 3e4);
+  if (Math.abs(cam.near - near) > near * .1 || Math.abs(cam.far - far) > far * .1) { cam.near = near; cam.far = far; cam.updateProjectionMatrix(); }
+  // A true-size device far from the camera is under a pixel: draw only its marker (a node model is about 600 meshes).
+  const near3 = (o, m) => { o.visible = cam.position.distanceTo(o.position) < m * U; };
+  for (const p of ALL) near3(nodeObjs[p.key].g, st.big ? 150 : 50); near3(relayObj, 400); near3(consoleObj, st.big ? 80 : 40);
   // earthquake: the whole site shakes, the buildings sway a little on their own (a banner only, under reduced motion)
   quakeTag.hidden = !st.quake; if (st.quake) quakeTag.textContent = `SHAKING · intensity ${st.intensity}`;
   const q = st.playing && !calm.matches && st.quake, a = q ? Math.max(0, q.pga * 6 * Math.min(1, st.t - q.t0, (q.t0 + q.dur - st.t) / 1.5)) : 0;
@@ -839,7 +834,7 @@ function update(dt) {
   world.children.forEach(g => { if (g.userData.house || g.userData.block) g.rotation.z = a ? Math.sin(now / 90 + g.position.x) * a * .004 : 0; });
   // LEDs: model lens and the marker above each node
   const blinkOn = calm.matches || (now % 1400) < 700;
-  for (const p of scenePlaces()) {
+  for (const p of ALL) {
     const n = st.nodes[p.key], o = nodeObjs[p.key], hex = LED_HEX[n.led], lit = n.led !== 'off' && (!n.led.endsWith('blink') || blinkOn);
     if (o.mats.rgb) { o.mats.rgb.color.setHex(lit ? hex : 0xc6d2d8); o.mats.rgb.emissive.setHex(lit ? hex : 0); o.mats.rgb.emissiveIntensity = lit ? 1.4 : 0; }
     o.mark.material.color.setHex(lit ? hex : n.awake ? 0xffffff : 0x8b97ab);
@@ -851,31 +846,26 @@ function update(dt) {
     if (k >= 1 || k < 0) { world.remove(p.s); return false; }
     p.s.position.lerpVectors(p.a, p.b, p.lost ? Math.min(k, .55) : k); p.s.material.opacity = p.lost && k > .55 ? 1 - (k - .55) / .45 : 1; return true;
   });
-  placeLabels(); // only those of the current scene
+  placeLabels();
   if (st.follow && view === 'control') { const tgt = followTarget(); if (tgt && tgt !== followAt) { followAt = tgt; goTo(tgt, false); } }
   if (now - screenAt > 500) { screenAt = now; drawScreen(); }
   if (now - flowAt > 200) { flowAt = now; syncPanel(); story.hidden = !(view === 'control' && st.started); if (!story.hidden) renderStory(); if (!flow.hidden) renderFlow(); }
 }
 
 /* ---------- viewpoints ---------- */
-const VIEWS = {
-  houses: [['overview', 'Whole site'], ['houses', 'Houses'], ['A', 'House A'], ['B', 'House B'], ['C', 'House C'], ['relay', 'Relay'], ['hall', 'Barangay hall']],
-  block: [['overview', 'Whole site'], ['block', 'NHA block'], ...PLACES.block.map(p => [p.key, p.name]), ['relay', 'Relay'], ['hall', 'Barangay hall']],
-};
+const VIEWS = [['overview', 'Whole site'], ['A', 'A · dense area'], ['B', 'B · subdivision'], ['C', 'C · main road'], ['D', 'D · NHA'], ...RELAY_SPOTS.map(s => [s.key, s.key]), ['hall', 'Hall']];
 function frame(v) {
-  const k = v[0]; let pos, look;
-  if (k === 'overview') { look = V3(-2, 0, -8); pos = V3(18, 80, 92); }
-  else if (k === 'houses') { look = V3(0, 2, 0); pos = V3(4, 18, 40); }
-  else if (k === 'block') { look = V3(BLOCK.at[0], 7, BLOCK.at[1]); pos = V3(BLOCK.at[0] + 8, 16, BLOCK.at[1] + 44); }
+  const k = v[0], s = RELAY_SPOTS.find(x => x.key === k); let pos, look;
+  if (k === 'overview') { look = V3(-20, 0, -80); pos = look.clone().add(V3(250, 780, 720)); }
   else if (ALL.some(p => p.key === k)) { look = nodePos(k); pos = look.clone().add(place(k).house ? V3(4, 2.2, 9) : V3(1.6, 1, 7)); }
-  else if (k === 'relay') { const r = relaySpot(); look = V3(r.at[0], r.y + 2.2, r.at[1]); pos = look.clone().add(V3(6, 2.5, 11)); }
+  else if (s) { look = V3(s.at[0], s.y + 2.2, s.at[1]); pos = look.clone().add(V3(7, 3.5, 12)); }
   else { look = V3(HALL.at[0], .9, HALL.at[1] - 1.5); pos = look.clone().add(V3(1.2, 1.1, 3.4)); }
   return { pos, look, dist: pos.distanceTo(look), range: [-1e9, 1e9] };
 }
 
 const Site = window.Site = {
   on: false, frame, update,
-  get viewpoints() { return VIEWS[st.scene]; },
+  get viewpoints() { return VIEWS; },
   apply(on) {
     if (on) {
       if (!built) build();
@@ -885,8 +875,8 @@ const Site = window.Site = {
       site.visible = true; labelLayer.hidden = st.labels === 'off'; app.classList.add('site-mode');
       sel = null; activeParts = []; activePick = []; renderPartList([]);
       $('#node-title').textContent = 'KALASAG · real-world simulation';
-      $('#node-subtitle').textContent = 'Survivor nodes · relay mast spots P1, P2, H, E · console at the barangay hall · true-size devices · 1 unit = 10 cm, gaps shortened';
-      $('#cap').style.display = 'none'; cam.far = 3000; cam.updateProjectionMatrix();
+      $('#node-subtitle').textContent = 'Four survivor nodes · relay spots on high ground · console at the barangay hall · true-size devices on a true-size illustrative map · 1 unit = 10 cm';
+      $('#cap').style.display = 'none';
       // The site opens in Orbit: drag turns around the view, which suits a first look better than free cam.
       placeAll(); buildViewpoints(); setFree(false); goTo(currentVp(), true);
     } else if (this.on) {
@@ -896,13 +886,13 @@ const Site = window.Site = {
   view(name) {
     view = name;
     panel.hidden = !(this.on && name);
-    panel.querySelectorAll('section[data-in]').forEach(s => { s.hidden = !s.dataset.in.split(' ').includes(name) || s.dataset.sceneOff === '1'; });
+    panel.querySelectorAll('section[data-in]').forEach(s => { s.hidden = !s.dataset.in.split(' ').includes(name); });
     flow.hidden = !(this.on && name === 'dataflow'); if (!flow.hidden) renderFlow();
     surv.hidden = name !== 'survivor'; if (!surv.hidden) renderSurvivor();
     if (this.on) syncPanel();
   },
-  state: st, places: () => scenePlaces().map(p => p.key), setScene, resetDemo,
-  links: () => ({ ...Object.fromEntries(scenePlaces().map(p => [p.key, linkNode(p.key)])), console: linkConsole() }), relaySpot, play, step, reset: resetRun,
+  state: st, map: MAP, places: () => ALL.map(p => p.key), resetDemo,
+  links: () => ({ ...Object.fromEntries(ALL.map(p => [p.key, linkNode(p.key)])), console: linkConsole() }), relaySpot, play, step, reset: resetRun,
 };
 fillPlaces(); syncRadio();
 })();
