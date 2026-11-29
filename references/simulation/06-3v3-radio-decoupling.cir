@@ -1,4 +1,4 @@
-* KALASAG all devices · sub-circuit 6 · 3V3 at the radio's VCC with C1 100 uF + C2 100 nF during a TX burst · Rev C, 2026-11-27
+* KALASAG all devices · sub-circuit 6 · 3V3 at the radio's VCC with C1 100 uF + C2 100 nF during a TX burst
 * Checks the voltage dip at U2 VCC when the radio starts transmitting. The supply is the DevKit regulator on
 * the relay and console, the cells on the node; both are modelled as 3.3 V behind a small resistance.
 VREG reg 0 DC 3.3

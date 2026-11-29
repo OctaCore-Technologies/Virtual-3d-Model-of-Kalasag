@@ -1,4 +1,4 @@
-* KALASAG survivor node · sub-circuit 3 · 5 V input, PTC F1, charger, cells and the 3V3 pin · Rev C, 2026-11-27
+* KALASAG survivor node · sub-circuit 3 · 5 V input, PTC F1, charger, cells and the 3V3 pin
 * Checks: the current through the PTC against its hold rating, the charger's input voltage, and the voltage
 * at U1's 3V3 pin during a radio transmit burst. Modules are replaced by the current they draw.
 * Values marked (assumed) need the real parts' datasheets.

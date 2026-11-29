@@ -1,4 +1,4 @@
-* KALASAG survivor node · sub-circuit 1 · battery sense R1/R2 -> GPIO1 (ADC1_CH0) · Rev C, 2026-11-27
+* KALASAG survivor node · sub-circuit 1 · battery sense R1/R2 -> GPIO1 (ADC1_CH0)
 * Checks the ADC voltage over the LiFePO4 range and the divider's standby current.
 * VBAT = the three parallel IFR18650 cells after SW4 (the 3V3 net).
 VBAT vbat 0 DC 3.2

@@ -1,4 +1,4 @@
-* KALASAG console · sub-circuit 7 · buzzer module on 3V3, active-low on GPIO18 · Rev C, 2026-11-27
+* KALASAG console · sub-circuit 7 · buzzer module on 3V3, active-low on GPIO18
 * A low-level-trigger buzzer module: a PNP transistor (S8550 type) with a 1k base resistor switches the buzzer.
 * Checks the buzzer current, the current GPIO18 must sink, and that the buzzer is fully off when GPIO18 is HIGH.
 V33 v33 0 DC 3.3
