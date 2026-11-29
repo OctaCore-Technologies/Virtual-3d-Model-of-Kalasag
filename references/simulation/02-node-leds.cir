@@ -1,4 +1,4 @@
-* KALASAG survivor node · sub-circuit 2 · status LEDs sunk by GPIO39-42 · Rev C, 2026-11-27
+* KALASAG survivor node · sub-circuit 2 · status LEDs sunk by GPIO39-42
 * D1 is a common-anode RGB LED with its anode on the 3V3 net (= VBAT, no regulator); D2 is the red low-battery LED.
 * Each cathode goes through its resistor to a GPIO that pulls LOW to light it.
 * Checks the current in each colour from an empty (3.0 V) to a full (3.65 V) cell. Risk: green and blue

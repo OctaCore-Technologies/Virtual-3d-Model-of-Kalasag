@@ -1,4 +1,4 @@
-* KALASAG relay tower · sub-circuit 5 · battery sense R1 100k / R2 20k -> GPIO1 (ADC1_CH0) · Rev C, 2026-11-27
+* KALASAG relay tower · sub-circuit 5 · battery sense R1 100k / R2 20k -> GPIO1 (ADC1_CH0)
 * Checks the ADC voltage from a flat (11 V) to a charging (14.4 V) lead-acid battery, and the divider's drain.
 VBAT vbat 0 DC 12.6
 R1 vbat adc 100k

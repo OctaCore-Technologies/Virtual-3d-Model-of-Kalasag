@@ -30,7 +30,7 @@ Inside switches a closed case to X-ray. The **Orbit** toggle in the control bar 
 
 **Exploded view.** Parts move apart in height layers (floor, under the board, board, modules), each layer toward the lid by its own step, about twice the earlier separation. Inside a layer the parts are packed side by side in rows with gaps, from their bounding boxes, so none hides another. Wall parts move out through their wall, outside parts (antennas, adapter, laptop cable) follow the wall part they plug into, and the lid moves well clear to the right. Wires stay attached. The Measured view uses the same packing.
 
-**Schematic** and **Layout** open the device's drawings as pages: Schematic (Rev C) has Schematic, Pin map, Parts and datasheets; Layout has top view, side sections, device in use and size table. **Multisim** shows the seven sub-circuits (what each checks, the expected numbers, the result and its circuit and graph images; "Not run yet" until they are run). Zoom and pan the drawings. The pages carry only the drawing: the build checklists, the firmware pin header and the design and layout notes are in `documents/notes/hardware/build-plan.md` (documents repo).
+**Schematic** and **Layout** open the device's drawings as pages: Schematic has Schematic, Pin map, Parts and datasheets; Layout has top view, side sections, device in use and size table. **Multisim** shows the seven sub-circuits (what each checks, the expected numbers, the result and its circuit and graph images; "Not run yet" until they are run). Zoom and pan the drawings. The pages carry only the drawing: the build checklists, the firmware pin header and the design and layout notes are in `documents/notes/hardware/build-plan.md` (documents repo).
 
 **Labels** (in the control bar) can show on hover (default), on the parts, at the sides with leader lines, or not at all. Parts of the same kind, such as the four standoffs, share one label. On a crowded phone screen, labels that have no room show as their number badge (the part list gives the names; pointing at one shows its name).
 
@@ -44,9 +44,9 @@ To refresh the generated files, in the team's documents folder:
 ## Design notes
 
 - **Radio band:** 915–918 MHz on all three devices. The SX1262 module is not chosen yet (candidate Ebyte E22-900M22S); its carrier board is drawn at the listing size.
-- **Survivor node:** 158 × 90 × 60 IP65 case on a wall, landscape. The three buttons sit in a column on the right of the lid with the status and battery LEDs beside them, under a hinged clear cover; TRAPPED has its own flip guard. Three IFR18650 cells (1S3P, 3.2 V, 4.5 Ah) lie side by side under the perfboard, which stands on ≈ 21 mm standoffs; the TP5000 charger, BMS and PTC fuse are on the floor. Power switch SW4 and DC jack J1 are included; the PCF8574 I/O expander is gone (Rev C). The antenna is an external ≈ 100–110 mm 915 MHz whip on an SMA bulkhead (J2) in the top wall.
+- **Survivor node:** 158 × 90 × 60 IP65 case on a wall, landscape. The three buttons sit in a column on the right of the lid with the status and battery LEDs beside them, under a hinged clear cover; TRAPPED has its own flip guard. Three IFR18650 cells (1S3P, 3.2 V, 4.5 Ah) lie side by side under the perfboard, which stands on ≈ 21 mm standoffs; the TP5000 charger, BMS and PTC fuse are on the floor. Power switch SW4 and DC jack J1 are included; there is no I/O expander. The antenna is an external ≈ 100–110 mm 915 MHz whip on an SMA bulkhead (J2) in the top wall.
 - **Board (all three devices):** an ESP32-S3 N16R8 DevKit, 40 pins in two rows of 20. The exact board is not bought yet, so its size (≈ 64 × 26) and pin order are a stand-in from Espressif's ESP32-S3-DevKitC-1 v1.1 (⚠️): WROOM-1 module and PCB antenna at one end, two USB-C ports at the other. On the node it stands upright with the USB end toward the bottom wall; on the relay and console it lies flat with the USB end to the left.
-- **Node wiring:** every wire follows the Rev C pin map (the nets in the layout data): buttons GPIO4 / 5 / 6, ICM-20948 INT GPIO7, battery sense GPIO1, radio SPI NSS 10 / MOSI 11 / SCK 12 / MISO 13, BUSY 14, DIO1 15, NRST 16, RXEN 17, I²C SDA 8 / SCL 9; the LEDs are sunk straight by GPIO39–41 (RGB) and GPIO42 (low battery).
+- **Node wiring:** every wire follows the pin map (the nets in the layout data): buttons GPIO4 / 5 / 6, ICM-20948 INT GPIO7, battery sense GPIO1, radio SPI NSS 10 / MOSI 11 / SCK 12 / MISO 13, BUSY 14, DIO1 15, NRST 16, RXEN 17, I²C SDA 8 / SCL 9; the LEDs are sunk straight by GPIO39–41 (RGB) and GPIO42 (low battery).
 - **Relay tower:** drawn at true scale (7 model units per metre). A 3.2 m C-stand with the 8 dBi antenna on top (tip ≈ 4.1 m). The 158 × 90 × 60 IP66 box sits at ≈ 1.2 m on the mast with the SMA up and the cable gland down. The 12 V 7 Ah battery is in its own case at the tripod foot; the 12 V lead carries an inline 2 A fuse F1 at the battery end and enters the box through gland J1. TX ≤ 15 dBm (≈ 200 mW EIRP with the 8 dBi antenna); battery sense divider R1 100k / R2 20k on GPIO1; radio pins as on the node (GPIO10–17), RTC on I²C GPIO8 / 9, status on the board's RGB LED (GPIO38).
 - **Console:** ≈ 105 × 70 × 35 case lying on a desk, with a USB cut-out on the left wall and an SMA bulkhead on the right. The buzzer module runs on 3V3, active-low on GPIO18; radio pins GPIO10–17, RTC on GPIO8 / 9, status LED GPIO38. The 3 dBi magnetic-mount antenna and the laptop end of the USB cable are drawn at their layout positions.
 - **What is not settled:** sizes marked ⚠️ or 📏 (case insides, button depth, cell holders, standoffs, whip length, mast tube and leg spread) still need measuring. Shapes are representative, not fabrication CAD. No RF link or battery runtime is simulated; the analog and power sub-circuits have Multisim netlists (see Drawings → Simulation) that are not run yet. The open points for engineer review are listed in [references/documents-alignment.md](references/documents-alignment.md).
@@ -79,7 +79,7 @@ The checks use Chromium with WebGL software rendering at desktop and mobile size
 
 ## Sources
 
-The KALASAG Proposal, §6, gives the system context. Component selection follows the [component sheet](https://docs.google.com/spreadsheets/d/1QLaJ-uK42XSZoBPESpl_FkiHE4a3wLdfT5JuzkQpVLM/edit?gid=0); sizes, positions and pins follow the parts register and the Rev C schematics through `data/kalasag-layout.js`.
+The KALASAG Proposal, §6, gives the system context. Component selection follows the [component sheet](https://docs.google.com/spreadsheets/d/1QLaJ-uK42XSZoBPESpl_FkiHE4a3wLdfT5JuzkQpVLM/edit?gid=0); sizes, positions and pins follow the parts register and the schematics through `data/kalasag-layout.js`.
 
 ## Repository layout
 
@@ -88,7 +88,7 @@ The KALASAG Proposal, §6, gives the system context. Component selection follows
 - `nav.js`: grouped navigation and the router (hash routes)
 - `deployment.js`: the real-world simulation, its Data flow page and the Survivor UI
 - `data/kalasag-layout.js`: generated layout data (do not edit by hand; regenerate from the documents)
-- `data/kalasag-drawings.js`, `references/drawings/`: exported Rev C schematic and layout drawing pages (generated; do not edit by hand)
+- `data/kalasag-drawings.js`, `references/drawings/`: exported schematic and layout drawing pages (generated; do not edit by hand)
 - `data/kalasag-simulation.js`, `references/simulation/`: the Multisim sub-circuits, their netlists and result images (generated; do not edit by hand)
 - `references/`: parts register copy, documents alignment record and earlier audits
 - `kalasag_distress_node_3d.html`: compatibility redirect for the original URL

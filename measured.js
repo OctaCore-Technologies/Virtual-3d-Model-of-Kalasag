@@ -33,12 +33,12 @@ const legend = el('div'); legend.id = 'm-legend'; legend.hidden = true; legend.s
 for (const [mark, s] of Object.entries(SOURCE)) { const item = el('span'), dot = el('i'); dot.style.background = hex(s.color); item.append(dot, document.createTextNode(`${mark === 'est.' ? '' : mark + ' '}${s.label}`)); legend.append(item); }
 $('#cap').append(legend);
 
-/* ---------- Drawings viewer: the Rev C schematics, the layout drawings and the Multisim sub-circuits ----------
+/* ---------- Drawings viewer: the schematics, the layout drawings and the Multisim sub-circuits ----------
    Schematic and layout pages are the team's draw.io pages exported to references/drawings (data/kalasag-drawings.js);
    simulation pages come from data/kalasag-simulation.js (documents/notes/hardware/simulation-plan.md and its netlists).
    Opened as a page by the router (nav.js): Devices → Schematic / Layout and Multisim → 1–7. Works offline. */
 const drawings = window.KALASAG_DRAWINGS?.devices || {}, sim = window.KALASAG_SIMULATION;
-const DOCS = [['schematic', 'Schematic (Rev C)'], ['layout', 'Layout'], ['simulation', 'Simulation']];
+const DOCS = [['schematic', 'Schematic'], ['layout', 'Layout'], ['simulation', 'Simulation']];
 const DEVICE_NAME = { node: 'Survivor node', relay: 'Relay tower', console: 'Console', all: 'All three devices' };
 const dv = el('div'); dv.id = 'drawing-view'; dv.hidden = true; dv.setAttribute('role', 'region'); dv.setAttribute('aria-label', 'Drawings');
 dv.innerHTML = '<div class="dv-bar"><b></b><div class="seg dv-docs" role="group" aria-label="Document"></div><div class="dv-tools"><button type="button" data-z="out" aria-label="Zoom out">−</button><button type="button" data-z="fit">Fit</button><button type="button" data-z="in" aria-label="Zoom in">+</button><a target="_blank" rel="noopener">Open full size</a></div><div class="dv-pages"></div></div><div class="dv-stage"><img alt="" draggable="false"></div><div class="dv-doc" hidden></div><p class="dv-src"></p>';
@@ -62,7 +62,7 @@ function dvShow(i) {
   if (isSim) { simPage(d.sim); dvSrc.textContent = `${sim.plan} · netlist ${d.sim.file.replace('references/', '')} · ${sim.status}. Multisim runs on a PC or at multisim.com, not in this page.`; }
   else {
     dvImg.onload = dvFit; dvImg.src = d.file; dvImg.alt = d.title; dv.querySelector('a').href = d.file;
-    dvSrc.textContent = `${d.source} · page ${d.page}, “${d.title}” · exported ${window.KALASAG_DRAWINGS.generated}. Drag to move, wheel or pinch to zoom.`;
+    dvSrc.textContent = 'Drag to move, wheel or pinch to zoom.';
   }
   dv.querySelectorAll('.dv-pages button').forEach((b, j) => { b.classList.toggle('on', j === i); b.setAttribute('aria-pressed', String(j === i)); });
 }
@@ -309,7 +309,7 @@ function showMeasuredInfo(p) {
   if (!p) {
     panel(`${d.name} · measured`, `${d.box.ip ? d.box.ip + ' · ' : ''}true scale · ${data.generated}`,
       para(`Case ${d.box.outside.join(' × ')} mm outside, ${d.box.inside.join(' × ')} mm inside (${d.box.note}).`),
-      para('Select a part to see its size, where the size came from, its datasheet and its connections. Point at a part (or pick a label mode in the control bar) to see its label with its wires; click a wire to follow it. Drawings shows the Rev C schematic, the layout drawing this view is built from, and the circuit simulation.'),
+      para('Select a part to see its size, where the size came from, its datasheet and its connections. Point at a part (or pick a label mode in the control bar) to see its label with its wires; click a wire to follow it. Drawings shows the schematic, the layout drawing this view is built from, and the circuit simulation.'),
       netList('Design notes', []), notes(d.notes));
     return;
   }

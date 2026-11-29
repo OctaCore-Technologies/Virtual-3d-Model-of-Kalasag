@@ -1,4 +1,4 @@
-* KALASAG relay tower · sub-circuit 4 · 12 V battery -> F1 2 A -> lead -> S1 -> LM2596 -> 5 V -> U1 · Rev C, 2026-11-27
+* KALASAG relay tower · sub-circuit 4 · 12 V battery -> F1 2 A -> lead -> S1 -> LM2596 -> 5 V -> U1
 * Checks the current through F1 against its 2 A rating, the LM2596 input voltage at the end of the 1.5 m lead,
 * and the 5 V pin during a radio burst. The LM2596 is replaced by what it draws and what it delivers.
 VBAT bat 0 DC 12.6

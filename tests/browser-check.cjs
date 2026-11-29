@@ -130,7 +130,7 @@ await check('side labels sit at the edges with leader lines',()=>activeParts.fil
 await page.locator('#lbm').selectOption('hover');await page.mouse.move(1,1);await page.waitForTimeout(300);
 await check('hover mode hides labels until a part is pointed at',()=>activeParts.every(p=>p.tag.style.display==='none'||p===sel));
 for(const [doc,kind] of [['Schematic','schematic'],['Layout','layout']]){await page.getByRole('button',{name:doc,exact:true}).click();
-  await page.waitForFunction(k=>{const i=document.querySelector('#drawing-view img'),s=i&&i.getAttribute('src')||'';return i.complete&&i.naturalWidth>100&&!document.querySelector('#drawing-view .dv-stage').hidden&&(k==='schematic')===s.includes('-revc-')},kind);
+  await page.waitForFunction(k=>{const i=document.querySelector('#drawing-view img'),s=i&&i.getAttribute('src')||'';return i.complete&&i.naturalWidth>100&&!document.querySelector('#drawing-view .dv-stage').hidden&&(k==='schematic')===s.includes('-schematic-')},kind);
   await check(`${doc} opens as a page with every ${kind} page tab`,k=>!$('#drawing-view').hidden&&$('#drawing-view').classList.contains('docked')&&$('#drawing-view .dv-pages').children.length===KALASAG_DRAWINGS.devices.node[k].length&&location.hash===`#/devices/distress/${k}`,kind)}
 await page.locator('#drawing-view .dv-pages button').nth(1).click();await check('a page tab updates the route',()=>location.hash==='#/devices/distress/layout/2');
 await page.getByRole('tab',{name:'Relay Tower',exact:true}).click();await check('the view stays picked across devices',()=>activeNode==='relay'&&location.hash==='#/devices/relay/layout'&&!$('#drawing-view').hidden);
