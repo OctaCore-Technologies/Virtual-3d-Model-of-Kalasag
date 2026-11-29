@@ -225,20 +225,23 @@ function placeLabels() {
   let d = '';
   if (mode === 'over') for (const q of shown) { q.tx = q.x - q.w / 2; q.ty = q.y - q.h / 2; }
   else {
-    // The dots are taken first, so no label covers another object's dot.
-    const taken = shown.map(q => [q.x - 4, q.y - 4, 8, 8]), free = (x, y, w, h) => x >= 2 && y >= 2 && x + w <= W - 2 && y + h <= H - 2 && !taken.some(t => x < t[0] + t[2] + 2 && t[0] < x + w + 2 && y < t[1] + t[3] + 2 && t[1] < y + h + 2);
+    // The dots and the overlays (title, viewpoints, control bar, story strip) are taken first, so no label covers them.
+    const sr = stage.getBoundingClientRect(), ui = ['.ttl', '#inspection-nav', '#ctl', '#site-story'].map(s => $(s)).filter(e => e && !e.hidden && e.offsetParent).map(e => { const b = e.getBoundingClientRect(); return [b.left - sr.left, b.top - sr.top, b.width, b.height]; });
+    const taken = [...ui, ...shown.map(q => [q.x - 4, q.y - 4, 8, 8])], free = (x, y, w, h) => x >= 2 && y >= 2 && x + w <= W - 2 && y + h <= H - 2 && !taken.some(t => x < t[0] + t[2] + 2 && t[0] < x + w + 2 && y < t[1] + t[3] + 2 && t[1] < y + h + 2);
     shown.sort((a, b) => a.l.pri - b.l.pri);
     for (const q of shown) {
       const fit = () => { for (const [dx, dy] of FAN) { const x = q.x + dx - q.w / 2, y = q.y + dy - q.h / 2; if (free(x, y, q.w, q.h)) return [x, y]; } return null; };
       let at = fit();
       if (!at && q.l.short) { q.l.e.textContent = q.l.short; q.l.e.classList.add('compact'); q.w = q.l.e.offsetWidth; q.h = q.l.e.offsetHeight; at = fit(); }
+      // No room even as a short tag: a place name or link margin drops out; a node, relay or the hall stays above its dot.
+      if (!at && q.l.pri >= 3) { q.l.e.style.display = 'none'; q.gone = true; continue; }
       [q.tx, q.ty] = at || [q.x - q.w / 2, q.y + FAN[0][1] - q.h / 2];
       taken.push([q.tx, q.ty, q.w, q.h]);
       const lx = clamp(q.x, q.tx + 3, q.tx + q.w - 3), ly = q.y < q.ty ? q.ty : q.y > q.ty + q.h ? q.ty + q.h : q.ty + q.h / 2;
       d += `M${Math.round(lx)} ${Math.round(ly)}L${Math.round(q.x)} ${Math.round(q.y)}` + leaderDot(Math.round(q.x), Math.round(q.y));
     }
   }
-  for (const q of shown) q.l.e.style.transform = `translate(${Math.round(q.tx)}px,${Math.round(q.ty)}px)`;
+  for (const q of shown) if (!q.gone) q.l.e.style.transform = `translate(${Math.round(q.tx)}px,${Math.round(q.ty)}px)`;
   if (leaderPath.getAttribute('d') !== d) leaderPath.setAttribute('d', d);
 }
 function sprite(color) {
