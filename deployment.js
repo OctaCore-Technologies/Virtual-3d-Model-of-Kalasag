@@ -54,40 +54,45 @@ const RANK = a => a.kind === 'Confirmed' ? (a.button === 'TRAPPED' ? 0 : 1) : a.
 
 /* ---------- illustrative link budget ----------
    915 MHz two-slope model: free space (n = 2) up to the two-ray breakpoint 4·hT·hR/λ, then n (3.5) beyond it, so a low
-   mast pays for its height; + a loss per concrete wall; + debris loss at the nodes (what-if); − cable and connector loss at
-   each end; against the SX1262 sensitivity for the spreading factor (noise floor −117 dBm at BW 125 kHz + the SNR limit).
+   mast pays for its height; + what the straight line crosses on the map (site-map.js obstacles(): the walls, slabs and
+   partitions of the buildings at each end; the buildings in between through their walls or over their roofs by knife-edge
+   diffraction, whichever loses less; tree canopy by Weissberger's model); + debris loss at the nodes (what-if); − cable and
+   connector loss at each end; against the SX1262 sensitivity for the spreading factor (noise floor −117 dBm at BW 125 kHz
+   + the SNR limit).
    TX: node and console 21 dBm (S3-05 radio sheet, assumed); relay 15 dBm, the cap for ≈ 200 mW EIRP with its 8 dBi antenna.
    Antennas from the parts register: node whip 3 dBi, relay 8 dBi, console 3 dBi. Cable losses are estimates (⚠️). */
 const LAMBDA = 299.792458 / 915, FSPL1 = 20 * Math.log10(915e6) - 147.55, NOISE = -117, FADE_MARGIN = 10;
 const CONSOLE_H = 1.05, NODE_TIP = .3, ANT_ON_MAST = .85, RELAY_TX = 15;
 const GAIN = { node: 3, relay: 8, console: 3 }, CABLE = { node: .5, relay: 1.5, console: 1.5 };
 const SNR_LIMIT = { 7: -7.5, 8: -10, 9: -12.5, 10: -15, 11: -17.5, 12: -20 };
-const RADIO0 = { wall: 12, nFar: 3.5, tx: 21, mast: 3.2, sigma: 4, sf: 9, debris: 0, seed: 7 };
+const RADIO0 = { wall: 12, slab: 15, nFar: 3.5, tx: 21, mast: 3.2, sigma: 4, sf: 9, debris: 0, seed: 7 };
 const RADIO_UI = [ // key, label, min, max, step, unit
-  ['wall', 'Wall loss', 6, 20, 1, 'dB'], ['nFar', 'n beyond breakpoint', 2.5, 4.5, .1, ''], ['tx', 'Node / console TX', 2, 22, 1, 'dBm'],
+  ['wall', 'Wall loss', 6, 20, 1, 'dB'], ['slab', 'Slab loss', 5, 30, 1, 'dB'], ['nFar', 'n beyond breakpoint', 2.5, 4.5, .1, ''], ['tx', 'Node / console TX', 2, 22, 1, 'dBm'],
   ['mast', 'Relay mast', 1.15, 3.2, .05, 'm'], ['sigma', 'Fading σ', 0, 8, .5, 'dB'], ['sf', 'Spreading factor', 7, 12, 1, 'SF'], ['debris', 'Debris at nodes', 0, 30, 1, 'dB'],
 ];
 // LoRa time on air (Semtech AN1200.13): BW 125 kHz, CR 4/5, 8-symbol preamble, explicit header, CRC on.
 function toa(bytes, sf = st.radio.sf, bw = 125e3) { const ts = 2 ** sf / bw, de = ts > .016 ? 1 : 0; return (12.25 + 8 + Math.max(Math.ceil((8 * bytes - 4 * sf + 44) / (4 * (sf - 2 * de))) * 5, 0)) * ts; }
 const ALERT_BYTES = 24, ACK_BYTES = 6;
-const outline = (cx, cz, hw, hd) => [[[-hw, -hd], [hw, -hd]], [[hw, -hd], [hw, hd]], [[hw, hd], [-hw, hd]], [[-hw, hd], [-hw, -hd]]].map(s => s.map(([x, z]) => [cx + x, cz + z]));
-const houseSegs = h => [...outline(h.x, h.z, h.w / 2, h.d / 2), [[h.x, h.z - h.d / 2], [h.x, h.z + 1.5]]];
-const blockSegs = () => [...outline(BLOCK.x, BLOCK.z, BLOCK.w / 2, BLOCK.d / 2), [[BLOCK.x + MAP.stairX, BLOCK.z - BLOCK.d / 2], [BLOCK.x + MAP.stairX, BLOCK.z + BLOCK.d / 2]]];
-const hallSegs = outline(HALL.at[0], HALL.at[1], HALL.hw, HALL.hd);
-function crosses(p, q, [a, b]) {
-  const d = (x1, y1, x2, y2, x3, y3) => (x2 - x1) * (y3 - y1) - (y2 - y1) * (x3 - x1);
-  return d(...a, ...b, ...p) * d(...a, ...b, ...q) < 0 && d(...p, ...q, ...a) * d(...p, ...q, ...b) < 0;
+const LIGHT_WALL = 5, GI_ROOF = 3; // dB per light wall (wood, plywood, sheet) and per tin roof: illustrative
+// Weissberger's foliage model, f in GHz: 0.45·f^0.284·d up to 14 m of canopy, 1.33·f^0.284·d^0.588 up to 400 m.
+const weissberger = d => d <= 0 ? 0 : (d <= 14 ? .45 * d : 1.33 * d ** .588) * .915 ** .284;
+const OB_NAMES = { chb: ['concrete wall', 'concrete walls'], light: ['light wall', 'light walls'], part: ['partition', 'partitions'], fence: ['perimeter wall', 'perimeter walls'], slab: ['slab', 'slabs'], gi: ['tin roof', 'tin roofs'] };
+const obDb = () => ({ chb: st.radio.wall, part: st.radio.wall, fence: st.radio.wall, light: LIGHT_WALL, slab: st.radio.slab, gi: GI_ROOF });
+const obSum = c => { const dB = obDb(); return Object.keys(c).reduce((s, k) => s + c[k] * dB[k], 0); };
+// What the straight line between two antennas crosses, in dB: the buildings it starts or ends in always count; each other
+// building counts through its walls or the path goes over the roofs (knife-edge diffraction), whichever loses less.
+function obstruct(a, b) {
+  const o = MAP.obstacles(a, b), own = obSum(o.own), through = obSum(o.other), over = o.diff.loss, fol = weissberger(o.fol);
+  return { ...o, ownDb: own, through, over, viaRoofs: over < through, otherDb: Math.min(through, over), folDb: fol, loss: own + Math.min(through, over) + fol };
 }
-// Walls between two plan points: street-level relay spots count every building on the way; the others only the node's own.
-const wallsOn = (p, q, segs) => segs.filter(s => crosses(p, q, s)).length;
 const sens = () => NOISE + SNR_LIMIT[st.radio.sf];
 const txOf = kind => kind === 'relay' ? RELAY_TX : st.radio.tx;
-// tx and rx are the device kinds ('node', 'relay', 'console'); hT and hR the antenna heights in metres.
-function budget(tx, rx, dReal, walls, hT, hR, debris = 0) {
-  const R = st.radio, d = Math.max(1, dReal), bp = Math.max(1, 4 * hT * hR / LAMBDA);
-  const fs = FSPL1 + 20 * Math.log10(Math.min(d, bp)), far = d > bp ? 10 * R.nFar * Math.log10(d / bp) : 0, pl = fs + far + walls * R.wall + debris;
+// tx and rx are the device kinds ('node', 'relay', 'console'); ob what the path crosses; hT and hR the antenna heights in metres.
+function budget(tx, rx, ob, hT, hR, debris = 0) {
+  const R = st.radio, d = Math.max(1, ob.L), bp = Math.max(1, 4 * hT * hR / LAMBDA);
+  const fs = FSPL1 + 20 * Math.log10(Math.min(d, bp)), far = d > bp ? 10 * R.nFar * Math.log10(d / bp) : 0, pl = fs + far + ob.loss + debris;
   const eirp = txOf(tx) - CABLE[tx] + GAIN[tx], prx = eirp + GAIN[rx] - CABLE[rx] - pl, s = sens();
-  return { tx, rx, d, bp, hT, hR, fs, far, walls, debris, pl, eirp, prx, sens: s, margin: prx - s, snr: prx - NOISE };
+  return { tx, rx, d, bp, hT, hR, fs, far, ob, debris, pl, eirp, prx, sens: s, margin: prx - s, snr: prx - NOISE };
 }
 
 /* ---------- state ---------- */
@@ -113,18 +118,17 @@ const nodePlan = k => { const h = place(k).house; if (!h) return [BLOCK.x + D_NO
 const nodeFace = k => place(k).house ? nodeSpot(k).face : D_FACE;
 const nodeY = k => floorOf(k) * STOREY + MOUNT_H;
 const nodeH = k => nodeY(k) + NODE_TIP, relayTipH = () => st.radio.mast + ANT_ON_MAST, relayH = () => relaySpot().y + relayTipH();
-const buildingSegs = () => [...HOUSE_KEYS.flatMap(k => houseSegs(MAP.nodeHouses[k])), ...blockSegs()];
+
 const spatialId = k => place(k).house ? `BRGY-${k}-GF-${st.spot[k].toUpperCase()}` : `NHA-B2-F${st.floor}-STAIR`;
 // down = the reverse direction (relay → node, console → relay): same path, the other end's TX power.
+const relayPt = () => { const r = relaySpot(); return [r.at[0], relayH(), r.at[1]]; }, consolePt = () => [HALL.at[0] + .45, CONSOLE_H, HALL.at[1] - 1.5];
 function linkNode(k, down = false) {
-  const r = relaySpot(), p = nodePlan(k), pl = place(k), segs = r.ground ? buildingSegs() : pl.house ? houseSegs(pl.house) : blockSegs();
-  const d = Math.hypot(p[0] - r.at[0], p[1] - r.at[1]), w = wallsOn(p, r.at, segs), deb = st.radio.debris, a = `${pl.name} node`, b = `relay ${r.key}`;
-  return down ? { ...budget('relay', 'node', d, w, relayH(), nodeH(k), deb), from: b, to: a } : { ...budget('node', 'relay', d, w, nodeH(k), relayH(), deb), from: a, to: b };
+  const r = relaySpot(), p = nodePlan(k), pl = place(k), ob = obstruct([p[0], nodeH(k), p[1]], relayPt()), deb = st.radio.debris, a = `${pl.name} node`, b = `relay ${r.key}`;
+  return down ? { ...budget('relay', 'node', ob, relayH(), nodeH(k), deb), from: b, to: a } : { ...budget('node', 'relay', ob, nodeH(k), relayH(), deb), from: a, to: b };
 }
 function linkConsole(down = false) {
-  const r = relaySpot(), segs = r.ground ? [...hallSegs, ...buildingSegs()] : hallSegs;
-  const d = Math.hypot(r.at[0] - HALL.at[0], r.at[1] - HALL.at[1]), w = wallsOn(r.at, HALL.at, segs), b = `relay ${r.key}`;
-  return down ? { ...budget('console', 'relay', d, w, CONSOLE_H, relayH()), from: 'console', to: b } : { ...budget('relay', 'console', d, w, relayH(), CONSOLE_H), from: b, to: 'console' };
+  const r = relaySpot(), ob = obstruct(relayPt(), consolePt()), b = `relay ${r.key}`;
+  return down ? { ...budget('console', 'relay', ob, CONSOLE_H, relayH()), from: 'console', to: b } : { ...budget('relay', 'console', ob, relayH(), CONSOLE_H), from: b, to: 'console' };
 }
 const marginColor = m => m >= FADE_MARGIN ? 0x2fb36b : m >= 0 ? 0xe0a021 : 0xd9534f;
 // Fading: seeded normal draws (mulberry32 + Box–Muller), so the same seed gives the same run.
@@ -307,6 +311,13 @@ const nodeTip = k => nodePos(k).add(V3(0, NODE_TIP, 0));
 const relayTip = () => { const r = relaySpot(); return V3(r.at[0], r.y + relayTipH(), r.at[1]); };
 const consoleTip = () => V3(HALL.at[0] + .45, CONSOLE_H, HALL.at[1] - 1.5);
 
+// "3 walls · 1 slab · 6 m trees"; "over roofs 23 dB" when the path goes over the buildings in between.
+function obShort(o) {
+  const n = (...k) => k.reduce((s, x) => s + o.own[x] + (o.viaRoofs ? 0 : o.other[x]), 0), w = n('chb', 'light', 'part', 'fence'), sl = n('slab'), gi = n('gi');
+  const bits = [`${w} wall${w === 1 ? '' : 's'}`]; if (sl) bits.push(`${sl} slab${sl === 1 ? '' : 's'}`); if (gi) bits.push(`${gi} tin roof${gi === 1 ? '' : 's'}`);
+  if (o.viaRoofs && o.over > .5) bits.push(`over roofs ${f0(o.over)} dB`); if (o.fol >= 1) bits.push(`${f0(o.fol)} m trees`);
+  return bits.join(' · ');
+}
 // Move the nodes and the relay to their spots, recolour and relabel the links.
 function placeAll() {
   if (!built) return;
@@ -325,7 +336,7 @@ function placeAll() {
     const ok = s.key === 'E' || st.access[s.key]; spotRings[s.key].material.color.setHex(s === r ? 0xff7a2f : ok ? 0xffffff : 0xd9534f); rubble[s.key].visible = !ok;
     s.label.text = `${s.key}${s === r ? ' · relay here' : ok ? '' : ' · not accessible'}`;
   }
-  const set = (key, a, b, L) => { const o = linkObjs[key]; o.line.geometry.setFromPoints([a, b]); o.line.geometry.computeBoundingSphere(); o.line.material.color.setHex(marginColor(L.margin)); o.label.pos.copy(a).add(b).multiplyScalar(.5); o.label.text = `${sgn(L.margin)} dB · ${f0(L.d)} m · ${L.walls} wall${L.walls === 1 ? '' : 's'}`; o.label.short = sgn(L.margin); o.label.e.style.borderColor = '#' + marginColor(L.margin).toString(16).padStart(6, '0'); };
+  const set = (key, a, b, L) => { const o = linkObjs[key]; o.line.geometry.setFromPoints([a, b]); o.line.geometry.computeBoundingSphere(); o.line.material.color.setHex(marginColor(L.margin)); o.label.pos.copy(a).add(b).multiplyScalar(.5); o.label.text = `${sgn(L.margin)} dB · ${f0(L.d)} m · ${obShort(L.ob)}`; o.label.short = sgn(L.margin); o.label.e.style.borderColor = '#' + marginColor(L.margin).toString(16).padStart(6, '0'); };
   for (const p of ALL) set(p.key, nodeTip(p.key), relayTip(), linkNode(p.key));
   set('console', relayTip(), consoleTip(), linkConsole());
   for (const o of Object.values(linkObjs)) o.line.visible = st.links;
@@ -581,7 +592,7 @@ function syncRadio() {
   for (const [k] of RADIO_UI) { radioSel(k).value = R[k]; panel.querySelector(`[data-out="${k}"]`).textContent = k === 'sf' ? `SF${R.sf}` : k === 'mast' ? `${R.mast.toFixed(2)} m` : `${R[k]}${unit[k] ? ' ' + unit[k] : ''}`; }
   radioSel('seed').value = R.seed;
   $('#site-radio-note').textContent = `SF${R.sf}: sensitivity ≈ ${dbm(sens())} dBm, an alert ≈ ${f0(toa(ALERT_BYTES) * 1000)} ms on air, an ACK ≈ ${f0(toa(ACK_BYTES) * 1000)} ms. Node EIRP ≈ ${f1(R.tx - CABLE.node + GAIN.node)} dBm, relay ≈ ${f1(RELAY_TX - CABLE.relay + GAIN.relay)} dBm. Relay antenna tip ≈ ${f1(relayTipH())} m above its spot (the model is drawn at full mast height).`;
-  $('#site-legend-note').textContent = `Illustrative budget at 915 MHz: free-space loss up to the two-ray breakpoint (4·hT·hR/λ, from the antenna heights), then n = ${R.nFar}; + ${R.wall} dB per concrete wall${R.debris ? ` + ${R.debris} dB debris at the nodes` : ''}; − cable loss at each end (node ${CABLE.node}, relay ${CABLE.relay}, console ${CABLE.console} dB, estimates); against SX1262 SF${R.sf} BW125 ≈ ${dbm(sens())} dBm. TX: node and console ${R.tx} dBm (S3-05 radio sheet: 21 dBm, assumed), relay ${RELAY_TX} dBm (≈ 200 mW EIRP with its 8 dBi antenna); antennas ${GAIN.node} / ${GAIN.relay} / ${GAIN.console} dBi (parts register). Fading: random normal, σ = ${R.sigma} dB. Street-level relay spots count every wall on the way. The map is drawn at true size (illustrative, not a survey). Timing is not to scale: pulses are slowed down to be seen and the waits are shortened. Devices are drawn at true size unless enlarged; the person is 1.6 m tall. Click a link, a node or the laptop.`;
+  $('#site-legend-note').textContent = `Illustrative budget at 915 MHz: free-space loss up to the two-ray breakpoint (4·hT·hR/λ, from the antenna heights), then n = ${R.nFar}; + what the straight line crosses on the map: for the buildings at each end ${R.wall} dB per concrete wall or partition, ${LIGHT_WALL} dB per light wall, ${R.slab} dB per slab, ${GI_ROOF} dB per tin roof (illustrative); the buildings in between count the same way through their walls, or the path goes over their roofs (knife-edge diffraction, ITU-R P.526, Deygout), whichever loses less; tree canopy by Weissberger's model (≈ ${f1(weissberger(1))} dB per metre up to 14 m)${R.debris ? `; + ${R.debris} dB debris at the nodes` : ''}; − cable loss at each end (node ${CABLE.node}, relay ${CABLE.relay}, console ${CABLE.console} dB, estimates); against SX1262 SF${R.sf} BW125 ≈ ${dbm(sens())} dBm. TX: node and console ${R.tx} dBm (S3-05 radio sheet: 21 dBm, assumed), relay ${RELAY_TX} dBm (≈ 200 mW EIRP with its 8 dBi antenna); antennas ${GAIN.node} / ${GAIN.relay} / ${GAIN.console} dBi (parts register). Fading: random normal, σ = ${R.sigma} dB. The map is drawn at true size (illustrative, not a survey). Timing is not to scale: pulses are slowed down to be seen and the waits are shortened. Devices are drawn at true size unless enlarged; the person is 1.6 m tall. Click a link, a node or the laptop.`;
 }
 function fillPlaces() {
   panel.querySelector('[data-set="house"]').innerHTML = placeOpts();
@@ -658,10 +669,14 @@ function syncPanel() {
   if (last && last[1] !== liveSaid) { liveSaid = last[1]; $('#site-live').textContent = last[1]; }
 }
 function info(html) { $('#site-info').innerHTML = html; }
+const obList = c => { const dB = obDb(), t = Object.keys(OB_NAMES).filter(k => c[k]).map(k => `${c[k]} ${OB_NAMES[k][c[k] === 1 ? 0 : 1]} × ${dB[k]} dB`); return t.length ? t.join(' + ') : 'nothing'; };
 function linkInfo(L) {
-  const s = L.walls === 1 ? '' : 's';
+  const o = L.ob;
   return `<b>${L.from} → ${L.to}</b>Distance on the map ${f0(L.d)} m · antennas at ${f1(L.hT)} m and ${f1(L.hR)} m · two-ray breakpoint 4·hT·hR/λ ≈ ${f0(L.bp)} m<br>` +
-    `Path loss: free space to ${f0(Math.min(L.d, L.bp))} m ${f1(L.fs)} dB${L.far ? ` + beyond the breakpoint ${f1(10 * st.radio.nFar)}·log10(${f0(L.d)} / ${f0(L.bp)}) = ${f1(L.far)} dB` : ''} + ${L.walls} concrete wall${s} × ${st.radio.wall} dB${L.debris ? ` + ${L.debris} dB debris` : ''} = ${f1(L.pl)} dB<br>` +
+    `Free space to ${f0(Math.min(L.d, L.bp))} m ${f1(L.fs)} dB${L.far ? ` + beyond the breakpoint ${f1(10 * st.radio.nFar)}·log10(${f0(L.d)} / ${f0(L.bp)}) = ${f1(L.far)} dB` : ''}<br>` +
+    `The buildings at the ends: ${obList(o.own)} = ${f1(o.ownDb)} dB<br>` +
+    `The buildings in between: through their walls ${obList(o.other)} = ${f1(o.through)} dB; over the roofs (knife-edge, ${o.diff.n} edge${o.diff.n === 1 ? '' : 's'}) ${f1(o.over)} dB → ${o.through === o.over ? 'clear' : o.viaRoofs ? 'over the roofs' : 'through the walls'}, ${f1(o.otherDb)} dB<br>` +
+    `Tree canopy on the path ${f1(o.fol)} m → ${f1(o.folDb)} dB (Weissberger)${L.debris ? ` · debris ${L.debris} dB` : ''} · total path loss ${f1(L.pl)} dB<br>` +
     `EIRP ${f1(L.eirp)} dBm (TX ${txOf(L.tx)} dBm − cable ${CABLE[L.tx]} dB + ${GAIN[L.tx]} dBi) · receive antenna ${GAIN[L.rx]} dBi − cable ${CABLE[L.rx]} dB<br>` +
     `Received ≈ ${dbm(L.prx)} dBm · margin ${sgn(L.margin)} dB over ${dbm(L.sens)} dBm (SF${st.radio.sf}; ${FADE_MARGIN} dB wanted for fading) · SNR ≈ ${sgn(L.snr)} dB<br>` +
     `Fading in the run: random normal, σ = ${st.radio.sigma} dB, seed ${st.radio.seed}.<br><i>Illustrative, not a radio survey.</i>`;
@@ -797,7 +812,7 @@ cv.addEventListener('pointerup', e => {
   // A node, the relay or the laptop wins over a link line passing close by.
   const hits = ray.intersectObjects(pickables.filter(o => o.visible), false), hit = (hits.find(h => !h.object.isLine) || hits[0])?.object.userData.pick; if (!hit) return;
   if (hit === 'laptop') { info(`<b>BDRRMC laptop (simulation)</b>The screen lists this run's alerts, most urgent first. The Interfaces → Dashboard page is a separate demo with its own test data; it does not show this run.<br><button type="button" data-act="dashboard" style="margin-top:6px">Open the Dashboard demo</button>`); return; }
-  if (hit === 'relay') { const r = relaySpot(); info(`<b>Relay tower at ${r.name}</b>Antenna tip ≈ ${f1(relayH())} m above the street${r.y ? ` (mast on a ${r.y} m roof)` : ''}. ${r.ground ? 'Street-level spot: links count every wall on the way.' : 'Links count only the walls of the building they leave.'}<br>${pairInfo(linkConsole(), linkConsole(true))}`); return; }
+  if (hit === 'relay') { const r = relaySpot(); info(`<b>Relay tower at ${r.name}</b>Antenna tip ≈ ${f1(relayH())} m above the street${r.y ? ` (mast on a ${r.y} m roof)` : ''}. Every link counts what its straight line crosses on the map.<br>${pairInfo(linkConsole(), linkConsole(true))}`); return; }
   const [kind, k] = hit.split(':');
   if (kind === 'link') info(k === 'console' ? pairInfo(linkConsole(), linkConsole(true)) : pairInfo(linkNode(k), linkNode(k, true)));
   if (kind === 'node') { const n = st.nodes[k], pl = place(k); info(`<b>${pl.name} node</b>${pl.house ? nodeSpot(k).name : 'Stairwell landing wall'} · height ⚠️ not set (drawn at ${MOUNT_H} m above the floor)<br>${n.awake ? `Awake · felt ≈ ${n.felt.toFixed(3)} g` : 'Asleep'} · LED ${ledName[n.led]}<br>${pairInfo(linkNode(k), linkNode(k, true))}`); }

@@ -7,7 +7,8 @@
    {x, z, w, d, floors, storey, wall, upper, roof, kind}: wall is the ground storey's material and upper the storeys above
    ('chb' concrete hollow block, 'light' wood or sheet, 'none' open sides); roof 'slab' (concrete) or 'gi' (tin). A seeded
    generator places the filler, so every load draws the same map; each kind of object is one InstancedMesh.
-   Exposes window.SiteMap: the plan data and build(world, U). Uses the viewer's globals from index.html (T, mat). */
+   Exposes window.SiteMap: the plan data, build(world, U) and obstacles(a, b), what the straight line between two antennas
+   crosses (for the link budget in deployment.js). Uses the viewer's globals from index.html (T, mat). */
 (function () {
 'use strict';
 let seed = 175;
@@ -230,8 +231,68 @@ function build(world, U) {
   return g;
 }
 
+/* ---------- what a radio path crosses ----------
+   The straight line from a to b ([x, y, z] metres) against the same lists that draw the map. Per building: the walls where
+   it enters or leaves the footprint below the eaves (ground storey: wall, above: upper), the floor slabs and the roof it
+   passes over the footprint, and the inner partitions. Buildings that hold an end of the path (the node's house, the hall)
+   are "own"; the others are "other", and their roof edges (plus the perimeter walls) are the knife edges for diffraction
+   over the roofs: ITU-R P.526 J(v), three edges by Deygout's method. Tree canopy: metres of the path inside each ellipsoid.
+   Cached per pair of end points; deployment.js turns the counts into dB. */
+const LAMBDA = 299.792458 / 915, CACHE = new Map();
+const J = v => v <= -.78 ? 0 : 6.9 + 20 * Math.log10(Math.sqrt((v - .1) ** 2 + 1) + v - .1);
+function deygout(edges, D, ha, hb) {
+  // the edge with the largest v between two points (d, h) along the path
+  const main = (dl, hl, dr, hr) => { let best = null; for (const [d, h] of edges) { if (d <= dl + .5 || d >= dr - .5) continue; const d1 = d - dl, d2 = dr - d, v = (h - (hl + (hr - hl) * d1 / (dr - dl))) * Math.sqrt(2 * (dr - dl) / (LAMBDA * d1 * d2)); if (!best || v > best.v) best = { d, h, v }; } return best; };
+  const m = main(0, ha, D, hb); if (!m || m.v <= -.78) return { loss: 0, n: 0 };
+  const sides = [main(0, ha, m.d, m.h), main(m.d, m.h, D, hb)].filter(e => e && e.v > -.78);
+  return { loss: J(m.v) + sides.reduce((s, e) => s + J(e.v), 0), n: 1 + sides.length };
+}
+function obstacles(a, b) {
+  const key = [...a, ...b].map(v => Math.round(v * 100)).join(), hitC = CACHE.get(key); if (hitC) return hitC;
+  const dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2], D = Math.max(Math.hypot(dx, dz), 1e-6), L = Math.hypot(dx, dy, dz);
+  const zero = () => ({ chb: 0, light: 0, part: 0, slab: 0, gi: 0, fence: 0 }), own = zero(), other = zero(), edges = [];
+  const xa = Math.min(a[0], b[0]), xb = Math.max(a[0], b[0]), za = Math.min(a[2], b[2]), zb = Math.max(a[2], b[2]);
+  const inside = (k, p) => p[0] > k.x0 && p[0] < k.x1 && p[2] > k.z0 && p[2] < k.z1 && p[1] > 0 && p[1] < k.H;
+  for (const k of B) {
+    if (k.x1 < xa || k.x0 > xb || k.z1 < za || k.z0 > zb) continue;
+    let t0 = 0, t1 = 1; // where the line is over the footprint, 0 at a and 1 at b
+    for (const [p, d, lo, hi] of [[a[0], dx, k.x0, k.x1], [a[2], dz, k.z0, k.z1]]) {
+      if (Math.abs(d) < 1e-9) { if (p <= lo || p >= hi) t1 = -1; continue; }
+      let u = (lo - p) / d, v = (hi - p) / d; if (u > v) [u, v] = [v, u]; t0 = Math.max(t0, u); t1 = Math.min(t1, v);
+    }
+    if (t0 >= t1) continue;
+    const isOwn = inside(k, a) || inside(k, b), c = isOwn ? own : other;
+    for (const t of [t0, t1]) { if (t <= 0 || t >= 1 || k.wall === 'none') continue; const y = a[1] + t * dy; if (y > 0 && y < k.H) c[y < k.storey ? k.wall : k.upper]++; }
+    if (Math.abs(dy) > 1e-9) for (let f = 1; f <= k.floors; f++) { const t = (f * k.storey - a[1]) / dy; if (t > t0 && t < t1 && t > 0 && t < 1) c[f === k.floors && k.roof === 'gi' ? 'gi' : 'slab']++; }
+    for (const [ax, at, from, to, fl] of k.inner || []) {
+      const X = ax === 'x', d = X ? dx : dz; if (Math.abs(d) < 1e-9) continue;
+      const t = ((X ? k.x : k.z) + at - (X ? a[0] : a[2])) / d; if (t <= 0 || t >= 1) continue;
+      const q = X ? a[2] + t * dz : a[0] + t * dx, q0 = X ? k.z : k.x, y = a[1] + t * dy;
+      if (q > q0 + from && q < q0 + to && y > 0 && y < (fl || k.floors) * k.storey) c.part++;
+    }
+    if (!isOwn) for (const t of [t0, t1]) if (t > 0 && t < 1) edges.push([t * D, k.top]);
+  }
+  for (const [x0, z0, x1, z1, h] of FENCES) {
+    if (Math.max(x0, x1) < xa || Math.min(x0, x1) > xb || Math.max(z0, z1) < za || Math.min(z0, z1) > zb) continue;
+    const X = x0 === x1, d = X ? dx : dz; if (Math.abs(d) < 1e-9) continue;
+    const t = ((X ? x0 : z0) - (X ? a[0] : a[2])) / d, q = X ? a[2] + t * dz : a[0] + t * dx;
+    if (t <= 0 || t >= 1 || q < Math.min(X ? z0 : x0, X ? z1 : x1) || q > Math.max(X ? z0 : x0, X ? z1 : x1)) continue;
+    edges.push([t * D, h]); if (a[1] + t * dy < h) other.fence++;
+  }
+  let fol = 0;
+  for (const tr of TREES) {
+    if (tr.x + tr.r < xa || tr.x - tr.r > xb || tr.z + tr.r < za || tr.z - tr.r > zb) continue;
+    const ry = (tr.hi - tr.lo) / 2, ox = (a[0] - tr.x) / tr.r, oy = (a[1] - tr.lo - ry) / ry, oz = (a[2] - tr.z) / tr.r, ux = dx / tr.r, uy = dy / ry, uz = dz / tr.r;
+    const qa = ux * ux + uy * uy + uz * uz, qb = 2 * (ox * ux + oy * uy + oz * uz), qc = ox * ox + oy * oy + oz * oz - 1, disc = qb * qb - 4 * qa * qc;
+    if (disc <= 0) continue;
+    const s = Math.sqrt(disc), u0 = Math.max(0, (-qb - s) / (2 * qa)), u1 = Math.min(1, (-qb + s) / (2 * qa)); if (u1 > u0) fol += (u1 - u0) * L;
+  }
+  const o = { own, other, diff: deygout(edges, D, a[1], b[1]), edges: edges.length, fol, D, L };
+  if (CACHE.size > 5000) CACHE.clear(); CACHE.set(key, o); return o;
+}
+
 window.SiteMap = {
   note: NOTE, bounds: BOUNDS, storey: 3, stairX: STAIR_X, buildings: B, fences: FENCES, trees: TREES, areas: AREAS, spots: SPOTS,
-  nodeHouses: { A: nodeA, B: nodeB, C: nodeC }, blocks, dBlock: blocks[1], hall, health, school, midway, chapel, court, build,
+  nodeHouses: { A: nodeA, B: nodeB, C: nodeC }, blocks, dBlock: blocks[1], hall, health, school, midway, chapel, court, build, obstacles,
 };
 })();
