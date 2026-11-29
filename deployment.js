@@ -1,7 +1,9 @@
-/* Real-world simulation: four survivor nodes, relay mast spots on high ground and the console beside the BDRRMC laptop at the
+/* Real-world simulation: four survivor nodes, relay towers on high ground and the console beside the BDRRMC laptop at the
    barangay hall, with a scripted run in simulated time, on a true-size illustrative barangay map (site-map.js): A dense area,
-   B subdivision, C main road and D NHA blocks, one node each.
-   earthquake → nodes wake → a survivor holds a button 3 s → node → relay (ACK) → console → laptop (ACK) → help.
+   B subdivision, C main road and D NHA blocks, one node each. The V1.0 prototype has one relay tower ("As built"); the
+   "Network" puts towers on several spots and the alert travels tower to tower.
+   earthquake → nodes wake → a survivor holds a button 3 s → node → relay (ACK) → [relay → relay (ACK)] → console → laptop
+   (ACK) → console ACK and help back along the same route.
    Scale 1 unit = 10 cm. The map is typical of North Caloocan, not a survey of Barangay 175.
    The link budget is illustrative, not a radio survey. The alert rules marked "proposed" wait for the firmware (S3-14).
    Uses the viewer's globals from index.html (T, scene, cam, the three device roots, activeParts, goTo, setFree, …) and is
@@ -32,10 +34,11 @@ const PLACES = [
 ];
 const ALL = PLACES;
 const RELAY_SPOTS = [
-  { key: 'P1', name: 'P1 · NHA block roof, 15 m', ...SPOT.P1 },
-  { key: 'P2', name: 'P2 · four-storey building by the main road, 12 m', ...SPOT.P2 },
-  { key: 'H', name: 'H · school roof, 10 m', ...SPOT.H },
-  { key: 'E', name: 'E · open lot, on the ground (emergency, temporary)', ...SPOT.E, ground: true },
+  { key: 'P1', name: 'P1 · NHA block roof, 15 m', where: 'NHA block roof', ...SPOT.P1 },
+  { key: 'P2', name: 'P2 · four-storey building by the main road, 12 m', where: 'four-storey, main road', ...SPOT.P2 },
+  { key: 'H', name: 'H · school roof, 10 m', where: 'school roof', ...SPOT.H },
+  { key: 'M', name: 'M · midway building roof, 12 m', where: 'midway building roof', ...SPOT.M },
+  { key: 'E', name: 'E · open lot, on the ground (emergency, temporary)', where: 'open lot, ground', ...SPOT.E, ground: true },
 ];
 const HALL = { at: [MAP.hall.x, MAP.hall.z], hw: MAP.hall.w / 2, hd: MAP.hall.d / 2, h: MAP.hall.H };
 // PGA (g) at the reference house for each PHIVOLCS PEIS level, read as ≈ MMI bands: illustrative, not a hazard model
@@ -97,7 +100,8 @@ function budget(tx, rx, ob, hT, hR, debris = 0) {
 
 /* ---------- state ---------- */
 const DEFAULTS = {
-  spot: { A: 'rec', B: 'rec', C: 'rec' }, floor: 3, relayPick: 'auto', access: { P1: true, P2: true, H: true },
+  spot: { A: 'rec', B: 'rec', C: 'rec' }, floor: 3, relayPick: 'auto', access: { P1: true, P2: true, H: true, M: true },
+  net: 'network', towers: { P1: true, P2: true, H: false, M: true, E: false }, // "As built: 1 tower" sets net: 'one'
   house: 'B', button: 'TRAPPED', intensity: 'VII', press: 'yes', links: true, labels: 'point', follow: false, big: false, speed: 1, radio: RADIO0,
 };
 // The label mode ("Pointing at it", "Over it", "Off") is remembered in this browser.
@@ -109,26 +113,58 @@ const st = {
   playing: false, started: false, t: 0, queue: [], log: [], nodes: {}, alerts: {}, focus: null, pulses: [], quake: null, hold: null, result: '', opQ: [], opBusy: false,
 };
 const freshNodes = () => Object.fromEntries(ALL.map(p => [p.key, { led: 'off', awake: false, felt: 0, seq: 0, pressed: false }]));
-const freshHops = () => [['Node → Relay', 'pending'], ['Relay → Console', 'pending'], ['Console → Laptop (USB)', 'pending'], ['Help: Console → Relay → Node', 'pending']].map(([name, state]) => ({ name, state, note: '' }));
+// The hops of one alert along its route of towers: one radio leg per hop to the console, the USB link, the help back.
+const freshHops = (route = []) => [...(route.length ? [`Node → ${route[0]}`, ...route.slice(1).map((t, i) => `${route[i]} → ${t}`), `${route[route.length - 1]} → Console`] : ['Node → Relay', 'Relay → Console']),
+  'Console → Laptop (USB)', `Help: Console → ${[...route].reverse().join(' → ') || 'Relay'} → Node`].map(name => ({ name, state: 'pending', note: '' }));
+const iUsb = a => a.hops.length - 2, iHelp = a => a.hops.length - 1;
 st.nodes = freshNodes();
 const place = k => ALL.find(p => p.key === k), floorOf = k => k === 'D' ? Number(st.floor) - 1 : 0, siteOf = p => p.key === 'D' ? 1 + floorOf('D') * .12 : p.site;
 const nodeSpot = k => NODE_SPOTS.find(s => s.key === st.spot[k]);
-const relaySpot = () => RELAY_SPOTS.find(s => st.relayPick === 'auto' ? s.key === 'E' || st.access[s.key] : s.key === st.relayPick);
+// As built: one tower, at the hand-picked spot or the first one that can be reached in the Auto order P1 → P2 → H → E.
+const AUTO = ['P1', 'P2', 'H', 'E'], spotOf = k => RELAY_SPOTS.find(s => s.key === k);
+const relaySpot = () => st.relayPick === 'auto' ? AUTO.map(spotOf).find(s => s.key === 'E' || st.access[s.key]) : spotOf(st.relayPick);
+const reachable = s => s.key === 'E' || st.access[s.key];
+const towersOn = () => { const t = st.net === 'one' ? [relaySpot()] : RELAY_SPOTS.filter(s => st.towers[s.key] && reachable(s)); return t.length ? t : [relaySpot()]; };
 const nodePlan = k => { const h = place(k).house; if (!h) return [BLOCK.x + D_NODE[0], BLOCK.z + D_NODE[1]]; const s = nodeSpot(k); return [h.x + s.at[0], h.z + s.at[1]]; };
 const nodeFace = k => place(k).house ? nodeSpot(k).face : D_FACE;
 const nodeY = k => floorOf(k) * STOREY + MOUNT_H;
-const nodeH = k => nodeY(k) + NODE_TIP, relayTipH = () => st.radio.mast + ANT_ON_MAST, relayH = () => relaySpot().y + relayTipH();
+const nodeH = k => nodeY(k) + NODE_TIP, relayTipH = () => st.radio.mast + ANT_ON_MAST;
 
 const spatialId = k => place(k).house ? `BRGY-${k}-GF-${st.spot[k].toUpperCase()}` : `NHA-B2-F${st.floor}-STAIR`;
-// down = the reverse direction (relay → node, console → relay): same path, the other end's TX power.
-const relayPt = () => { const r = relaySpot(); return [r.at[0], relayH(), r.at[1]]; }, consolePt = () => [HALL.at[0] + .45, CONSOLE_H, HALL.at[1] - 1.5];
-function linkNode(k, down = false) {
-  const r = relaySpot(), p = nodePlan(k), pl = place(k), ob = obstruct([p[0], nodeH(k), p[1]], relayPt()), deb = st.radio.debris, a = `${pl.name} node`, b = `relay ${r.key}`;
-  return down ? { ...budget('relay', 'node', ob, relayH(), nodeH(k), deb), from: b, to: a } : { ...budget('node', 'relay', ob, nodeH(k), relayH(), deb), from: a, to: b };
+// A radio link from one end to another: a node ('A'), a tower ('P1') or 'console'. The sender's TX power counts, so the
+// two directions of a path differ.
+const towerH = s => s.y + relayTipH(), consolePt = () => [HALL.at[0] + .45, CONSOLE_H, HALL.at[1] - 1.5];
+const endOf = e => {
+  if (e === 'console') return { kind: 'console', pt: consolePt(), h: CONSOLE_H, name: 'console' };
+  const s = spotOf(e); if (s) return { kind: 'relay', pt: [s.at[0], towerH(s), s.at[1]], h: towerH(s), name: `relay ${e}` };
+  const p = nodePlan(e); return { kind: 'node', pt: [p[0], nodeH(e), p[1]], h: nodeH(e), name: `${place(e).name} node` };
+};
+function link(from, to) {
+  const a = endOf(from), b = endOf(to), deb = a.kind === 'node' || b.kind === 'node' ? st.radio.debris : 0;
+  return { ...budget(a.kind, b.kind, obstruct(a.pt, b.pt), a.h, b.h, deb), from: a.name, to: b.name, ends: [from, to] };
 }
-function linkConsole(down = false) {
-  const r = relaySpot(), ob = obstruct(relayPt(), consolePt()), b = `relay ${r.key}`;
-  return down ? { ...budget('console', 'relay', ob, CONSOLE_H, relayH()), from: 'console', to: b } : { ...budget('relay', 'console', ob, relayH(), CONSOLE_H), from: b, to: 'console' };
+const both = (a, b) => Math.min(link(a, b).margin, link(b, a).margin); // a hop needs both ways: the ACK comes back
+/* Routing, set at install and worked out again whenever the towers, the spots or the radio change. Each node uses the tower
+   it reaches with the best margin. Each tower forwards along the route to the console whose weakest link is strongest,
+   fewer hops on a tie, and never over a link below 0 dB. (Fewest hops alone would send every tower straight to the
+   console here: their direct links work, but with less margin than going through M.) */
+let net = { towers: [], up: {}, node: {} };
+function route() {
+  const T = towersOn().map(s => s.key), memo = {}, m = (a, b) => memo[a + '|' + b] ??= both(a, b), up = {};
+  for (const k of T) {
+    let best = null;
+    const walk = (cur, path, bn) => {
+      const c = m(cur, 'console'); if (c >= 0) { const b = Math.min(bn, c); if (!best || b > best.bn + 1e-9 || (Math.abs(b - best.bn) <= 1e-9 && path.length < best.path.length - 1)) best = { bn: b, path: [...path, 'console'] }; }
+      for (const n of T) if (!path.includes(n)) { const lm = m(cur, n); if (lm >= 0) walk(n, [...path, n], Math.min(bn, lm)); }
+    };
+    walk(k, [k], Infinity); up[k] = best;
+  }
+  const node = {};
+  for (const p of ALL) {
+    const ok = T.filter(k => up[k]), pool = ok.length ? ok : T, tw = pool.reduce((x, y) => m(p.key, y) > m(p.key, x) ? y : x);
+    node[p.key] = { tower: tw, margin: m(p.key, tw), path: [p.key, ...(up[tw]?.path || [tw, 'console'])] };
+  }
+  net = { towers: T, up, node };
 }
 const marginColor = m => m >= FADE_MARGIN ? 0x2fb36b : m >= 0 ? 0xe0a021 : 0xd9534f;
 // Fading: seeded normal draws (mulberry32 + Box–Muller), so the same seed gives the same run.
@@ -146,7 +182,7 @@ const world = new T.Group(); site.add(world); // shakes in the earthquake
 const V3 = (x, y, z) => new T.Vector3(x * U, y * U, z * U);
 const glass = c => mat(c, { transparent: true, opacity: .25, depthWrite: false });
 const labels = [], pickables = [];
-let built = false, nodeObjs = {}, relayObj = null, consoleObj = null, laptopScreen = null, screenTex = null, linkObjs = {}, spotRings = {}, rubble = {}, person = null;
+let built = false, nodeObjs = {}, relayObjs = {}, consoleObj = null, laptopScreen = null, screenTex = null, linkObjs = {}, spotRings = {}, rubble = {}, person = null;
 
 function snapshot(src, hide, size, anchor) {
   placeParts(0);
@@ -292,13 +328,17 @@ function build() {
     const g = new T.Group(); g.add(n); world.add(g, mark);
     nodeObjs[p.key] = { g, mats, mark, label: addLabel('', new T.Vector3(), 'node', { short: p.key, pri: 0 }) };
   }
-  relayObj = snapshot(relayRoot, [], 4.1, 'bottom'); world.add(relayObj);
-  relayObj.userData.mark = sprite(0xff7a2f); relayObj.userData.mark.userData.pick = 'relay'; pickables.push(relayObj.userData.mark); world.add(relayObj.userData.mark);
+  // one relay model per spot, shown where a tower stands
+  const relayModel = snapshot(relayRoot, [], 4.1, 'bottom');
+  for (const s of RELAY_SPOTS) {
+    const o = relayModel.clone(true); o.position.copy(V3(s.at[0], s.y + (s.y ? .35 : 0), s.at[1])); world.add(o); relayObjs[s.key] = o;
+    o.userData.mark = sprite(0xff7a2f); o.userData.mark.userData.pick = 'relay:' + s.key; o.userData.mark.position.copy(V3(s.at[0], s.y + 5, s.at[1])); pickables.push(o.userData.mark); world.add(o.userData.mark);
+  }
   consoleObj = snapshot(consoleRoot, [desk, usbCable], .45, 'bottom'); consoleObj.position.set((HALL.at[0] + .45) * U, .775 * U, (HALL.at[1] - 1.5) * U); world.add(consoleObj);
   const usb = new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3([V3(HALL.at[0] + .3, .79, HALL.at[1] - 1.5), V3(HALL.at[0] + .1, .78, HALL.at[1] - 1.3), V3(HALL.at[0] - .07, .79, HALL.at[1] - 1.45)]), 16, .006 * U, 6), mat(0x15181c)); world.add(usb);
   const cMark = sprite(0x2a6bff); cMark.position.copy(V3(HALL.at[0] + .45, 1.6, HALL.at[1] - 1.5)); cMark.userData.pick = 'laptop'; pickables.push(cMark); world.add(cMark);
   // links (redrawn when a spot changes)
-  for (const key of [...ALL.map(p => p.key), 'console']) {
+  for (const key of [...ALL.map(p => p.key), ...RELAY_SPOTS.map(s => s.key)]) { // a node's link to its tower; a tower's link onward
     const line = new T.Line(new T.BufferGeometry().setFromPoints([new T.Vector3(), new T.Vector3()]), new T.LineBasicMaterial({ color: 0xffffff, depthTest: false, transparent: true }));
     line.renderOrder = 9; line.userData.pick = 'link:' + key; pickables.push(line); world.add(line);
     linkObjs[key] = { line, label: addLabel('', new T.Vector3(), 'link', { pri: 4 }) };
@@ -308,7 +348,7 @@ function build() {
 
 const nodePos = k => { const p = nodePlan(k); return V3(p[0], nodeY(k), p[1]); };
 const nodeTip = k => nodePos(k).add(V3(0, NODE_TIP, 0));
-const relayTip = () => { const r = relaySpot(); return V3(r.at[0], r.y + relayTipH(), r.at[1]); };
+const endTip = e => e === 'console' ? consoleTip() : spotOf(e) ? V3(spotOf(e).at[0], towerH(spotOf(e)), spotOf(e).at[1]) : nodeTip(e);
 const consoleTip = () => V3(HALL.at[0] + .45, CONSOLE_H, HALL.at[1] - 1.5);
 
 // "3 walls · 1 slab · 6 m trees"; "over roofs 23 dB" when the path goes over the buildings in between.
@@ -320,7 +360,7 @@ function obShort(o) {
 }
 // Move the nodes and the relay to their spots, recolour and relabel the links.
 function placeAll() {
-  if (!built) return;
+  route(); if (!built) return;
   for (const p of ALL) {
     const o = nodeObjs[p.key], pos = nodePos(p.key), [fx, fz] = nodeFace(p.key);
     o.g.position.copy(pos); o.g.rotation.y = Math.atan2(fx, fz); o.g.scale.setScalar(st.big ? 3 : 1);
@@ -331,15 +371,17 @@ function placeAll() {
   // the person stands on the survivor's floor, in front of the node
   const k = st.house, pp = nodePlan(k), [fx, fz] = nodeFace(k), fl = floorOf(k);
   person.position.copy(V3(pp[0] + fx * .7 + fz * .35, fl * STOREY + (fl ? .15 : 0), pp[1] + fz * .7 + fx * .35));
-  const r = relaySpot(); relayObj.position.copy(V3(r.at[0], r.y, r.at[1])); relayObj.userData.mark.position.copy(V3(r.at[0], r.y + 5, r.at[1]));
+  const on = new Set(net.towers), one = st.net === 'one';
   for (const s of RELAY_SPOTS) {
-    const ok = s.key === 'E' || st.access[s.key]; spotRings[s.key].material.color.setHex(s === r ? 0xff7a2f : ok ? 0xffffff : 0xd9534f); rubble[s.key].visible = !ok;
-    s.label.text = `${s.key}${s === r ? ' · relay here' : ok ? '' : ' · not accessible'}`;
+    const ok = reachable(s), t = on.has(s.key), o = relayObjs[s.key]; o.userData.on = o.userData.mark.visible = t;
+    spotRings[s.key].material.color.setHex(t ? 0xff7a2f : ok ? 0xffffff : 0xd9534f); rubble[s.key].visible = !ok;
+    s.label.text = `${s.key}${t ? (one ? ' · relay here' : ' · tower') : ok ? '' : ' · not accessible'}`;
   }
-  const set = (key, a, b, L) => { const o = linkObjs[key]; o.line.geometry.setFromPoints([a, b]); o.line.geometry.computeBoundingSphere(); o.line.material.color.setHex(marginColor(L.margin)); o.label.pos.copy(a).add(b).multiplyScalar(.5); o.label.text = `${sgn(L.margin)} dB · ${f0(L.d)} m · ${obShort(L.ob)}`; o.label.short = sgn(L.margin); o.label.e.style.borderColor = '#' + marginColor(L.margin).toString(16).padStart(6, '0'); };
-  for (const p of ALL) set(p.key, nodeTip(p.key), relayTip(), linkNode(p.key));
-  set('console', relayTip(), consoleTip(), linkConsole());
-  for (const o of Object.values(linkObjs)) o.line.visible = st.links;
+  const set = (key, a, b, L) => { const o = linkObjs[key]; o.used = true; o.ends = L.ends; o.line.geometry.setFromPoints([a, b]); o.line.geometry.computeBoundingSphere(); o.line.material.color.setHex(marginColor(L.margin)); o.label.pos.copy(a).add(b).multiplyScalar(.5); o.label.text = `${sgn(L.margin)} dB · ${f0(L.d)} m · ${obShort(L.ob)}`; o.label.short = sgn(L.margin); o.label.e.style.borderColor = '#' + marginColor(L.margin).toString(16).padStart(6, '0'); };
+  for (const o of Object.values(linkObjs)) o.used = false;
+  // every hop in use: node → tower, tower → tower, tower → console
+  for (const p of ALL) { const path = net.node[p.key].path; set(p.key, nodeTip(p.key), endTip(path[1]), link(p.key, path[1])); for (let i = 1; i < path.length - 1; i++) set(path[i], endTip(path[i]), endTip(path[i + 1]), link(path[i], path[i + 1])); }
+  for (const o of Object.values(linkObjs)) { o.line.visible = st.links && o.used; o.label.on = o.used; }
   if (Site.on) syncPanel();
 }
 
@@ -404,65 +446,81 @@ function exchange(o, tryNo = 1) {
     }, `${o.name}: the ACK arrives`);
   }, `${o.name}: try ${tryNo} arrives`);
 }
+const endPt = e => () => endTip(e);
 function send(k, button) {
-  const n = st.nodes[k], p = place(k), r = relaySpot(), kind = kindOf(k, button);
+  const n = st.nodes[k], p = place(k), kind = kindOf(k, button), path = net.node[k].path, route = path.slice(1, -1), t1 = route[0];
   n.seq++; n.awake = true; n.led = 'red-blink';
-  const a = { k, seq: n.seq, button, kind, hops: freshHops(), relayAck: false, consoleAck: false, relayHas: false, consoleHas: false, onLaptop: null, end: '', rx: null };
+  const a = { k, seq: n.seq, button, kind, route, hops: freshHops(route), has: {}, relayAck: false, consoleAck: false, consoleHas: false, onLaptop: null, end: '', rx: null, at: k };
   st.alerts[k] = a; st.focus = k;
-  const fields = { 'Node ID': `KAL-N-${k} (emulated node)`, Sequence: n.seq, Type: button === 'AUTO' ? 'AUTO (shaking, no press)' : 'Button press', Status: button, 'Spatial ID': spatialId(k), 'Intensity / PGA': n.felt ? `${n.felt.toFixed(3)} g` : 'no shaking felt', Battery: '3.31 V (illustrative)', 'Relay · hop': `relay ${r.key} · hop 1 of 2`, 'Node clock': `${f1(st.t)} s` };
+  const fields = { 'Node ID': `KAL-N-${k} (emulated node)`, Sequence: n.seq, Type: button === 'AUTO' ? 'AUTO (shaking, no press)' : 'Button press', Status: button, 'Spatial ID': spatialId(k), 'Intensity / PGA': n.felt ? `${n.felt.toFixed(3)} g` : 'no shaking felt', Battery: '3.31 V (illustrative)', 'Relay · hop': `relay ${t1} · hop 1 of ${route.length + 1} · route ${[...route, 'console'].join(' → ')}`, 'Node clock': `${f1(st.t)} s` };
   a.packet = { ...fields, 'CRC-16 (illustrative)': crc16(JSON.stringify(fields)), 'Size · time on air': `${ALERT_BYTES} bytes · ≈ ${f0(toa(ALERT_BYTES) * 1000)} ms at SF${st.radio.sf} BW125` };
-  log(`${p.name} node sends ${button} (sequence ${n.seq}, ${kind}) · LED blinking red`);
+  log(`${p.name} node sends ${button} (sequence ${n.seq}, ${kind}) · LED blinking red · route ${path.slice(1).join(' → ')}`);
   exchange({
-    name: `${p.name} → relay ${r.key}`, up: () => linkNode(k), down: () => linkNode(k, true), a: () => nodeTip(k), b: relayTip, dur: .6, color: RED, tries: 5, waits: [2, 4, 8, 8],
+    name: `${p.name} → relay ${t1}`, up: () => link(k, t1), down: () => link(t1, k), a: () => nodeTip(k), b: endPt(t1), dur: .6, color: RED, tries: 5, waits: [2, 4, 8, 8],
     done: () => a.relayAck || a.consoleAck,
     // Once the console ACK has reached the node, a late retry no longer changes what the first hop shows.
     sent: (i, l, f) => a.consoleAck || hop(a, 0, 'sent', `try ${i}: margin ${sgn(l.margin)} dB, fade ${sgn(f)} dB`), lost: () => a.consoleAck || hop(a, 0, 'lost'),
-    ackLost: () => a.consoleAck || hop(a, 0, 'lost', 'the relay has it; its ACK was lost'),
+    ackLost: () => a.consoleAck || hop(a, 0, 'lost', `relay ${t1} has it; its ACK was lost`),
     got: (i, l, f) => {
-      a.rx = { 'RSSI (estimate)': `${dbm(l.prx + f)} dBm`, 'SNR (estimate)': `${sgn(l.snr + f)} dB`, 'Heard on try': i, 'Margin · fade': `${sgn(l.margin)} dB · ${sgn(f)} dB` };
-      if (a.relayHas) { log(`Relay ${r.key} hears ${p.name} sequence ${a.seq} again (try ${i}): it ACKs again and does not forward a second copy`); return; }
-      a.relayHas = true; log(`Relay ${r.key} receives the ${p.name} alert (try ${i}, ≈ ${dbm(l.prx + f)} dBm with the fade), stores it and sends an ACK`);
-      at(.6, () => forward(a), 'the relay forwards the alert to the console'); // store and forward, whether or not the node hears the ACK
+      a.rx = { 'Heard by': `relay ${t1}`, 'RSSI (estimate)': `${dbm(l.prx + f)} dBm`, 'SNR (estimate)': `${sgn(l.snr + f)} dB`, 'Heard on try': i, 'Margin · fade': `${sgn(l.margin)} dB · ${sgn(f)} dB` };
+      if (a.has[t1]) { log(`Relay ${t1} hears ${p.name} sequence ${a.seq} again (try ${i}): it ACKs again and does not forward a second copy`); return; }
+      a.has[t1] = true; a.at = t1; log(`Relay ${t1} receives the ${p.name} alert (try ${i}, ≈ ${dbm(l.prx + f)} dBm with the fade), stores it and sends an ACK`);
+      at(.6, () => forward(a, 1), `relay ${t1} forwards the alert`); // store and forward, whether or not the node hears the ACK
     },
-    acked: () => { a.relayAck = true; if (!a.consoleAck && live(a)) n.led = 'blue-blink'; hop(a, 0, 'ack'); log(`${p.name} node: relay ACK · LED blinking blue`); },
+    acked: () => { a.relayAck = true; if (!a.consoleAck && live(a)) n.led = 'blue-blink'; hop(a, 0, 'ack'); log(`${p.name} node: ACK from relay ${t1} · LED blinking blue`); },
     gaveUp: () => {
-      if (a.relayHas) { log(`${p.name} node: no ACK heard after 5 tries, but the relay has the alert and forwards it`); return; }
-      hop(a, 0, 'lost'); a.end = 'failed'; log(`No ACK after 5 tries: no link from ${p.name} to spot ${r.key}. Pick another relay spot (Auto order P1 → P2 → H → E).`);
+      if (a.has[t1]) { log(`${p.name} node: no ACK heard after 5 tries, but relay ${t1} has the alert and forwards it`); return; }
+      hop(a, 0, 'lost'); a.end = 'failed'; log(`No ACK after 5 tries: no link from ${p.name} to relay ${t1}. ${st.net === 'one' ? 'Pick another relay spot (Auto order P1 → P2 → H → E).' : 'Put a tower nearer, or clear a blocked spot.'}`);
     },
   });
 }
-// Relay → console. The relay keeps an alert it cannot deliver and tries again in rounds (store and forward).
-function forward(a, round = 1) {
-  const p = place(a.k);
+// Leg i of the route: tower route[i − 1] → the next tower, or the console after the last one. Each tower keeps an alert it
+// cannot deliver and tries again in rounds (store and forward); a tower that already has it ACKs again and drops the copy.
+function forward(a, i, round = 1) {
+  const p = place(a.k), from = a.route[i - 1], to = a.route[i] || 'console', last = to === 'console', toName = last ? 'the console' : `relay ${to}`;
   exchange({
-    name: `Relay → console (${p.name})`, up: () => linkConsole(), down: () => linkConsole(true), a: relayTip, b: consoleTip, dur: .8, color: RED, tries: 5, waits: [2, 2, 4, 4],
-    sent: (i, l) => hop(a, 1, 'sent', `${round > 1 ? `round ${round}, ` : ''}try ${i}: margin ${sgn(l.margin)} dB`), lost: () => hop(a, 1, 'lost'),
-    ackLost: () => hop(a, 1, 'lost', 'the console has it; its ACK was lost'),
-    got: i => {
-      if (a.consoleHas) { log(`Console hears the ${p.name} alert again (try ${i}): it ACKs again; the laptop shows it once`); return; }
-      a.consoleHas = true; log(`Console receives the ${p.name} alert · USB serial to the laptop · console sends its ACK`); hop(a, 2, 'sent', 'USB serial');
-      at(.2, () => { a.onLaptop = st.t; hop(a, 2, 'ack', 'on the laptop'); log(`Laptop: ${p.name} ${a.button} · ${KIND_TEXT[a.kind]} (proposed rule)`); operatorGets(a); }, 'the laptop shows the alert');
+    name: `Relay ${from} → ${last ? 'console' : 'relay ' + to} (${p.name})`, up: () => link(from, to), down: () => link(to, from), a: endPt(from), b: endPt(to), dur: .8, color: RED, tries: 5, waits: [2, 2, 4, 4],
+    sent: (n, l) => hop(a, i, 'sent', `${round > 1 ? `round ${round}, ` : ''}try ${n}: margin ${sgn(l.margin)} dB`), lost: () => hop(a, i, 'lost'),
+    ackLost: () => hop(a, i, 'lost', `${toName} has it; its ACK was lost`),
+    got: n => {
+      if (last) {
+        if (a.consoleHas) { log(`Console hears the ${p.name} alert again (try ${n}): it ACKs again; the laptop shows it once`); return; }
+        a.consoleHas = true; a.at = 'hall'; log(`Console receives the ${p.name} alert from relay ${from} · USB serial to the laptop · console sends its ACK`); hop(a, iUsb(a), 'sent', 'USB serial');
+        at(.2, () => { a.onLaptop = st.t; hop(a, iUsb(a), 'ack', 'on the laptop'); log(`Laptop: ${p.name} ${a.button} · ${KIND_TEXT[a.kind]} (proposed rule)`); operatorGets(a); }, 'the laptop shows the alert');
+        return;
+      }
+      if (a.has[to]) { log(`Relay ${to} hears the ${p.name} alert again (try ${n}): it ACKs again and does not forward a second copy`); return; }
+      a.has[to] = true; a.at = to; log(`Relay ${to} receives the ${p.name} alert from relay ${from} (try ${n}), stores it and sends an ACK`);
+      at(.6, () => forward(a, i + 1), `relay ${to} forwards the alert`);
     },
     acked: () => {
-      hop(a, 1, 'ack'); log(`Relay: console ACK received · passing it on to ${p.name}`);
-      toNode(a, 'console ACK', BLUE, () => { a.consoleAck = true; if (live(a)) st.nodes[a.k].led = 'blue'; if (a.hops[0].state !== 'ack') hop(a, 0, 'ack', 'confirmed by the console ACK'); log(`${p.name} node: console ACK · LED steady blue`); });
+      hop(a, i, 'ack');
+      if (!last) { log(`Relay ${from}: ACK from relay ${to} for the ${p.name} alert`); return; }
+      a.at = from; log(`Relay ${from}: console ACK received · passing it back to ${p.name}`);
+      back(a, i - 1, 'console ACK', BLUE, () => { a.consoleAck = true; if (live(a)) st.nodes[a.k].led = 'blue'; if (a.hops[0].state !== 'ack') hop(a, 0, 'ack', 'confirmed by the console ACK'); log(`${p.name} node: console ACK · LED steady blue`); });
     },
     gaveUp: () => {
-      if (a.consoleHas) { hop(a, 1, 'sent', 'the console has it; no ACK heard'); log(`Relay: no console ACK heard for ${p.name} after 5 tries, but the console has the alert`); return; }
-      if (round < 3) { hop(a, 1, 'lost', `stored in the relay; next round in ${RELAY_ROUND} s`); log(`Relay: the console does not answer. It keeps the ${p.name} alert and tries again in ${RELAY_ROUND} s`); at(RELAY_ROUND, () => forward(a, round + 1), 'the relay tries the console again'); return; }
-      hop(a, 1, 'lost'); a.end = 'failed'; log(`Relay: no ACK from the console after 3 rounds. The ${p.name} alert stays stored in the relay.`);
+      if (last ? a.consoleHas : a.has[to]) { hop(a, i, 'sent', `${toName} has it; no ACK heard`); log(`Relay ${from}: no ACK heard for ${p.name} after 5 tries, but ${toName} has the alert`); return; }
+      if (round < 3) { hop(a, i, 'lost', `stored in relay ${from}; next round in ${RELAY_ROUND} s`); log(`Relay ${from}: ${toName} does not answer. It keeps the ${p.name} alert and tries again in ${RELAY_ROUND} s`); at(RELAY_ROUND, () => forward(a, i, round + 1), `relay ${from} tries ${toName} again`); return; }
+      hop(a, i, 'lost'); a.end = 'failed'; log(`Relay ${from}: no ACK from ${toName} after 3 rounds. The ${p.name} alert stays stored in relay ${from}.`);
     },
   });
 }
-// A message from the relay to the node, which confirms it with a short ACK. onGot runs once, when the node first hears it.
-function toNode(a, what, color, onGot, onEnd) {
-  let heard = false, confirmed = false; const r = relaySpot(), p = place(a.k);
+// A message passed back along the route from tower route[j], tower by tower, to the node (the console ACK, the help
+// message). Each hop is one exchange with its own ACK; a tower passes a message on once. onGot runs once, when the node
+// first hears it; onEnd(heard) when the node confirms it or the chain stops.
+function back(a, j, what, color, onGot, onEnd) {
+  const p = place(a.k), from = a.route[j], toNode = j === 0, to = toNode ? a.k : a.route[j - 1]; let heard = false, confirmed = false;
   exchange({
-    name: `Relay ${r.key} → ${p.name} (${what})`, up: () => linkNode(a.k, true), down: () => linkNode(a.k), a: relayTip, b: () => nodeTip(a.k), dur: .6, color, tries: 4, waits: [2, 4, 4],
+    name: `Relay ${from} → ${toNode ? p.name : 'relay ' + to} (${what})`, up: () => link(from, to), down: () => link(to, from), a: endPt(from), b: endPt(to), dur: .6, color, tries: 4, waits: [2, 4, 4],
     done: () => confirmed,
-    got: () => { if (!heard) { heard = true; onGot(); } },
-    acked: () => { confirmed = true; onEnd?.(true); },
-    gaveUp: () => { log(`Relay: ${p.name} node did not confirm the ${what} after 4 tries${heard ? ' (it did hear it)' : ''}`); onEnd?.(heard); },
+    got: () => {
+      if (heard) return; heard = true;
+      if (toNode) { a.at = a.k; onGot(); return; }
+      a.at = to; log(`Relay ${to} has the ${what} for ${p.name} and passes it on`); at(.6, () => back(a, j - 1, what, color, onGot, onEnd), `relay ${to} passes the ${what} on`);
+    },
+    acked: () => { confirmed = true; if (toNode) onEnd?.(true); },
+    gaveUp: () => { log(`Relay ${from}: ${toNode ? `${p.name} node` : `relay ${to}`} did not confirm the ${what} after 4 tries${heard ? ' (it did hear it)' : ''}`); if (toNode) onEnd?.(heard); else if (!heard) onEnd?.(false); },
   });
 }
 // The operator answers the alerts on the laptop one at a time, most urgent first (proposed order, see RANK).
@@ -481,19 +539,20 @@ function operatorNext() {
   }
   log(`Operator: ${a.kind === 'AUTO' ? 'AUTO alert (shaking, no press)' : `${a.button}, confirmed`} from ${p.name}${more}`); dispatch(a); next();
 }
+// The help message goes back along the alert's route: console → the last tower → … → the node.
 function dispatch(a) {
-  const p = place(a.k); let atRelay = false;
-  log(`Operator dispatches a response team to ${p.name}`); hop(a, 3, 'sent');
+  const p = place(a.k), n = a.route.length, h = iHelp(a), lastT = a.route[n - 1]; let atRelay = false;
+  log(`Operator dispatches a response team to ${p.name}`); hop(a, h, 'sent');
   exchange({
-    name: `Console → relay (help for ${p.name})`, up: () => linkConsole(true), down: () => linkConsole(), a: consoleTip, b: relayTip, dur: .8, color: GREEN, tries: 5, waits: [2, 2, 4, 4],
+    name: `Console → relay ${lastT} (help for ${p.name})`, up: () => link('console', lastT), down: () => link(lastT, 'console'), a: consoleTip, b: endPt(lastT), dur: .8, color: GREEN, tries: 5, waits: [2, 2, 4, 4],
     got: () => {
-      if (atRelay) { log('Relay hears the help message again: it ACKs again and sends it on once'); return; } atRelay = true;
-      at(.8, () => toNode(a, 'help message', GREEN, () => { if (live(a)) st.nodes[a.k].led = 'green'; hop(a, 3, 'ack'); log(`${p.name} node: help is on the way · LED green`); },
-        heard => { if (!heard) { hop(a, 3, 'lost', 'the team is on its way; the node did not hear it'); log(`${p.name} node did not get the help message; the response team is still on its way`); } a.end = 'done'; }), 'the relay sends the help message on');
+      if (atRelay) { log(`Relay ${lastT} hears the help message again: it ACKs again and sends it on once`); return; } atRelay = true; a.at = lastT;
+      at(.8, () => back(a, n - 1, 'help message', GREEN, () => { if (live(a)) st.nodes[a.k].led = 'green'; hop(a, h, 'ack'); log(`${p.name} node: help is on the way · LED green`); },
+        heard => { if (!heard) { hop(a, h, 'lost', 'the team is on its way; the node did not hear it'); log(`${p.name} node did not get the help message; the response team is still on its way`); } a.end = 'done'; }), `relay ${lastT} sends the help message on`);
     },
     gaveUp: () => {
-      if (atRelay) { log('Console: no ACK heard for the help message, but the relay has it'); return; }
-      hop(a, 3, 'lost', 'the team is on its way; the relay did not hear it'); log(`Console: the relay did not get the help message for ${p.name}; the response team is still on its way`); a.end = 'done';
+      if (atRelay) { log(`Console: no ACK heard for the help message, but relay ${lastT} has it`); return; }
+      hop(a, h, 'lost', `the team is on its way; relay ${lastT} did not hear it`); log(`Console: relay ${lastT} did not get the help message for ${p.name}; the response team is still on its way`); a.end = 'done';
     },
   });
 }
@@ -526,7 +585,7 @@ const css = `
 #site-story li.now{border-color:#e0a021;background:#e0a021;color:#111}#site-story li.done{border-color:#1f5fe0;background:#1f5fe0;color:#fff}#site-story li.lost{border-color:#b52b27;background:#b52b27;color:#fff}#site-story li.skip{opacity:.5;text-decoration:line-through}#site-story p{margin:0}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .site-page{position:absolute;inset:0;z-index:24;overflow:auto;background:var(--panel);padding:18px 22px;box-sizing:border-box;font-size:13px}.site-page[hidden]{display:none}.site-page h2{margin:0 0 4px;font-size:18px}.site-page .sub{margin:0 0 14px;color:var(--mut);font-size:12px}
-.hops{display:grid;grid-template-columns:minmax(76px,auto) minmax(64px,1fr) minmax(76px,auto) minmax(64px,1fr) minmax(76px,auto) minmax(64px,1fr) minmax(76px,auto);align-items:center;gap:6px;margin-bottom:10px}.hops .dev{border:1px solid var(--line);border-radius:10px;padding:10px 8px;text-align:center;font-weight:600}.hops .dev small{display:block;font-weight:400;color:var(--mut);margin-top:3px}
+.hops{display:grid;grid-template-columns:var(--hop-cols,1fr);align-items:center;gap:6px;margin-bottom:10px}.hops .dev{border:1px solid var(--line);border-radius:10px;padding:10px 8px;text-align:center;font-weight:600}.hops .dev small{display:block;font-weight:400;color:var(--mut);margin-top:3px}
 .hops .arrow{display:flex;flex-direction:column;justify-content:center;align-items:center;font-size:11px;color:var(--mut);text-align:center}.hops .arrow::before{content:"";display:block;width:100%;height:2px;background:var(--line);margin-bottom:4px}
 .badge-st{display:inline-block;border-radius:999px;padding:1px 8px;font-size:11px;font-weight:600;color:#fff;background:#5f6b7d}.badge-st.sent{background:#e0a021;color:#111}.badge-st.ack{background:#1f5fe0}.badge-st.lost{background:#b52b27}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 12px}.chips button{border:1px solid var(--line);background:none;color:var(--tx);border-radius:999px;padding:4px 10px;font:inherit;font-size:12px;cursor:pointer}.chips button.on{background:#c2410c;border-color:#c2410c;color:#fff}
@@ -553,7 +612,7 @@ const labelLayer = el('div'); labelLayer.id = 'site-labels'; labelLayer.hidden =
 const SVGNS = 'http://www.w3.org/2000/svg', leaderSvg = document.createElementNS(SVGNS, 'svg'), leaderPath = document.createElementNS(SVGNS, 'path');
 leaderSvg.setAttribute('aria-hidden', 'true'); leaderSvg.append(leaderPath); labelLayer.append(leaderSvg);
 const quakeTag = el('div', '', 'SHAKING'); quakeTag.id = 'site-quake'; quakeTag.hidden = true; quakeTag.setAttribute('role', 'status'); stage.append(quakeTag);
-const STEPS = ['Shaking', 'Nodes wake', 'Button held', 'Node → relay', 'Relay → console', 'On the laptop', 'Help to the node'];
+const STEPS = ['Shaking', 'Nodes wake', 'Button held', 'Node → relay', 'Relay → relay', 'Relay → console', 'On the laptop', 'Help to the node'];
 const story = el('div'); story.id = 'site-story'; story.hidden = true; story.innerHTML = `<ol>${STEPS.map((s, i) => `<li data-i="${i}">${s}</li>`).join('')}</ol><p></p>`; stage.append(story);
 const calm = matchMedia('(prefers-reduced-motion: reduce)'); // no shaking camera and no blinking for people who asked for less motion
 const panel = el('div'); panel.id = 'site-panel'; panel.hidden = true; aside.append(panel);
@@ -575,8 +634,11 @@ panel.innerHTML = `
 <section data-in="placement"><h3>Node spots, one node per setting</h3>${HOUSE_KEYS.map(k => `<label>${place(k).name} <select data-house="${k}">${NODE_SPOTS.map(s => opt(s.key, s.name, st.spot[k])).join('')}</select></label>`).join('')}
  <label>NHA D <select data-set="floor">${[1, 2, 3, 4, 5].map(f => opt(String(f), `Floor ${f}, stairwell landing`, String(st.floor))).join('')}</select></label>
  <p class="note">Mounting height ⚠️ not set (reach range, BP 344); drawn at ${MOUNT_H} m above the floor. The NHA block's size and layout are illustrative until the pilot building is confirmed (SDP).</p></section>
-<section data-in="placement control dataflow"><h3>Relay mast spot</h3><label>Spot <select data-set="relayPick">${opt('auto', 'Auto (P1 → P2 → H → E)', 'auto')}${RELAY_SPOTS.map(s => opt(s.key, s.name, '')).join('')}</select></label>
- ${['P1', 'P2', 'H'].map(k => `<label><input type="checkbox" data-access="${k}" checked> ${k} accessible</label>`).join('')}<p class="status" id="site-relay"></p></section>
+<section data-in="placement control dataflow"><h3>Relay towers</h3><div class="row"><button data-net="one">As built: 1 tower</button><button data-net="network">Network</button></div>
+ <p class="note">The V1.0 prototype has one relay tower; a real deployment would have more. The simulation can put a tower on any spot.</p>
+ ${RELAY_SPOTS.map(s => `<label><input type="checkbox" data-tower="${s.key}"${st.towers[s.key] ? ' checked' : ''}> Tower at ${s.key} · ${s.where}</label>`).join('')}
+ <label>1 tower at <select data-set="relayPick">${opt('auto', 'Auto (P1 → P2 → H → E)', 'auto')}${RELAY_SPOTS.map(s => opt(s.key, s.name, '')).join('')}</select></label>
+ <div class="row" style="margin-top:4px">Reachable after the quake: ${['P1', 'P2', 'H', 'M'].map(k => `<label><input type="checkbox" data-access="${k}" checked> ${k}</label>`).join('')}</div><p class="status" id="site-relay"></p></section>
 <section data-in="placement control"><h3>Radio what-if</h3><div class="row"><button data-preset="nominal">Nominal</button><button data-preset="worst">Worst case</button></div>
  ${RADIO_UI.map(([k, label, min, max, stp]) => `<label class="rng">${label}<input type="range" data-radio="${k}" min="${min}" max="${max}" step="${stp}" value="${st.radio[k]}"><output data-out="${k}"></output></label>`).join('')}
  <label>Seed <input type="number" data-radio="seed" min="1" max="99999" step="1" value="${st.radio.seed}"><button data-act="newseed">New seed</button></label><p class="note" id="site-radio-note"></p></section>
@@ -597,13 +659,14 @@ function syncRadio() {
 function fillPlaces() {
   panel.querySelector('[data-set="house"]').innerHTML = placeOpts();
   $('#sv-house').innerHTML = ALL.map(p => opt(p.key, p.name, uiHouse)).join('');
-  $('#site-scene-note').textContent = `${MAP.note} Drawn at true size, about 800 × 950 m: A dense area, B subdivision, C main road, D NHA blocks (pick D's floor in Placement), one node each. The relay spots are on high ground: P1 on an NHA block roof, P2 on a four-storey building by the main road, H on the school roof; E is on the ground. The barangay hall is about 620 m from the houses (assumed).`;
+  $('#site-scene-note').textContent = `${MAP.note} Drawn at true size, about 800 × 950 m: A dense area, B subdivision, C main road, D NHA blocks (pick D's floor in Placement), one node each. The relay spots are on high ground: P1 on an NHA block roof, P2 on a four-storey building by the main road, H on the school roof, M on the midway building; E is on the ground. The barangay hall is about 620 m from the houses (assumed).`;
 }
 // Every control back to the state's values (after Reset demo).
 function syncControls() {
   for (const k of ['house', 'floor', 'button', 'intensity', 'press', 'relayPick', 'labels']) { const e = panel.querySelector(`[data-set="${k}"]`); if (e) e.value = st[k]; }
   for (const k of HOUSE_KEYS) panel.querySelector(`[data-house="${k}"]`).value = st.spot[k];
-  for (const k of ['P1', 'P2', 'H']) panel.querySelector(`[data-access="${k}"]`).checked = st.access[k];
+  for (const k of ['P1', 'P2', 'H', 'M']) panel.querySelector(`[data-access="${k}"]`).checked = st.access[k];
+  for (const s of RELAY_SPOTS) panel.querySelector(`[data-tower="${s.key}"]`).checked = st.towers[s.key];
   for (const k of ['links', 'follow', 'big']) panel.querySelector(`[data-show="${k}"]`).checked = st[k];
   syncRadio();
 }
@@ -611,7 +674,9 @@ function resetDemo() {
   Object.assign(st, JSON.parse(JSON.stringify(DEFAULTS))); saveLabels(); resetRun(); fillPlaces(); syncControls(); placeAll(); info(''); followAt = '';
   if (Site.on) { buildViewpoints(); setFree(false); goTo('overview', false); Site.view(view); }
 }
-const PRESETS = { nominal: () => ({ radio: { ...RADIO0, seed: st.radio.seed }, relayPick: 'auto' }), worst: () => ({ radio: { ...RADIO0, debris: 20, sigma: 6, seed: st.radio.seed }, relayPick: 'E' }) };
+// Nominal also puts the default towers back; Worst case leaves one tower, on the ground at E.
+const PRESETS = { nominal: () => ({ radio: { ...RADIO0, seed: st.radio.seed }, net: 'network', relayPick: 'auto' }), worst: () => ({ radio: { ...RADIO0, debris: 20, sigma: 6, seed: st.radio.seed }, net: 'one', relayPick: 'E' }) };
+const setNet = (mode, pick = 'auto') => { st.net = mode; st.relayPick = pick; if (mode === 'network') st.towers = { ...DEFAULTS.towers }; syncControls(); };
 function setPresent(on) {
   const b = panel.querySelector('[data-act="present"]');
   app.classList.toggle('present', on); b.setAttribute('aria-pressed', String(on)); b.classList.toggle('on', on);
@@ -625,7 +690,8 @@ panel.addEventListener('click', e => {
   else if (a === 'present') setPresent(!app.classList.contains('present')); else if (a === 'demo') resetDemo();
   else if (a === 'newseed') { st.radio.seed = 1 + Math.floor(Math.random() * 99999); resetRun(); syncRadio(); }
   else if (a === 'dashboard') window.Nav?.go('#/interfaces/dashboard');
-  if (pr) { const p = PRESETS[pr](); st.radio = p.radio; st.relayPick = p.relayPick; panel.querySelector('[data-set="relayPick"]').value = st.relayPick; resetRun(); syncRadio(); placeAll(); }
+  if (pr) { const p = PRESETS[pr](); st.radio = p.radio; setNet(p.net, p.relayPick); resetRun(); syncRadio(); placeAll(); }
+  const nt = e.target.closest('[data-net]')?.dataset.net; if (nt) { setNet(nt); resetRun(); placeAll(); }
   if (sp) st.speed = Number(sp);
   syncPanel();
 });
@@ -640,11 +706,12 @@ panel.addEventListener('change', e => {
   if (t.dataset.set) st[t.dataset.set] = t.value; if (t.dataset.set === 'labels') saveLabels(); if (t.dataset.house) st.spot[t.dataset.house] = t.value;
   if (t.dataset.set === 'floor') fillPlaces(); // D's name carries its floor
   if (t.dataset.access) st.access[t.dataset.access] = t.checked; if (t.dataset.show) st[t.dataset.show] = t.checked;
+  if (t.dataset.tower) { st.towers[t.dataset.tower] = t.checked; st.net = 'network'; } if (t.dataset.set === 'relayPick') st.net = 'one';
   if (t.dataset.show === 'follow') followAt = '';
   // A hand-picked relay spot that becomes unreachable falls back to Auto.
   if (t.dataset.access && !t.checked && st.relayPick === t.dataset.access) {
     st.relayPick = 'auto'; panel.querySelector('[data-set="relayPick"]').value = 'auto';
-    info(`<b>Spot ${t.dataset.access} is not accessible</b>The relay goes back to Auto (P1 → P2 → H → E).`);
+    info(`<b>Spot ${t.dataset.access} is not accessible</b>The one tower goes back to Auto (P1 → P2 → H → E).`);
   }
   placeAll();
 });
@@ -653,15 +720,19 @@ addEventListener('keydown', e => {
   if (e.key !== ' ' || e.repeat || !Site.on || !['placement', 'control', 'dataflow'].includes(view) || e.target.closest?.('button, input, select, textarea, a, summary')) return;
   e.preventDefault(); if (st.playing) st.playing = false; else play(); syncPanel();
 });
-const worstLink = () => Math.min(linkConsole().margin, linkConsole(true).margin, ...ALL.flatMap(p => [linkNode(p.key).margin, linkNode(p.key, true).margin]));
+// The weakest hop in use, both ways.
+const hopsInUse = () => { const h = new Set(); for (const p of ALL) { const path = net.node[p.key].path; for (let i = 0; i < path.length - 1; i++) h.add(path[i] + '|' + path[i + 1]); } return [...h].map(x => x.split('|')); };
+const worstLink = () => Math.min(...hopsInUse().map(([a, b]) => both(a, b)));
 let liveSaid = '';
 function syncPanel() {
   panel.querySelectorAll('[data-speed]').forEach(b => { const on = Number(b.dataset.speed) === st.speed; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
   const pb = panel.querySelector('[data-act="play"]'); pb.classList.toggle('on', st.playing); pb.setAttribute('aria-pressed', String(st.playing));
-  panel.querySelectorAll('[data-set="relayPick"] option').forEach(o => { if (RELAY_SPOTS.some(s => s.key === o.value)) o.disabled = o.value !== 'E' && !st.access[o.value]; });
-  const r = relaySpot(), L = linkConsole(), worst = worstLink();
-  $('#site-relay').textContent = `Relay at ${r.name}${st.relayPick === 'auto' ? ' (Auto)' : ''} · to the console ${sgn(L.margin)} dB` +
-    (worst < FADE_MARGIN ? ` · ⚠️ weakest link ${sgn(worst)} dB, under the ${FADE_MARGIN} dB fading margin` : '');
+  panel.querySelectorAll('[data-set="relayPick"] option').forEach(o => { const s = spotOf(o.value); if (s) o.disabled = !reachable(s); });
+  for (const s of RELAY_SPOTS) panel.querySelector(`[data-tower="${s.key}"]`).disabled = !reachable(s);
+  panel.querySelectorAll('[data-net]').forEach(b => { const on = b.dataset.net === st.net && (st.net === 'one' ? st.relayPick === 'auto' : RELAY_SPOTS.every(s => !!st.towers[s.key] === !!DEFAULTS.towers[s.key])); b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
+  const worst = worstLink(), routes = [...new Set(ALL.map(p => net.node[p.key].path.slice(1).join(' → ')))];
+  $('#site-relay').textContent = `${st.net === 'one' ? `1 tower at ${relaySpot().name}${st.relayPick === 'auto' ? ' (Auto)' : ''}` : `Network: towers at ${net.towers.join(', ')}`} · routes: ${routes.join('; ')}` +
+    (worst < FADE_MARGIN ? ` · ⚠️ weakest hop ${sgn(worst)} dB, under the ${FADE_MARGIN} dB fading margin` : '');
   const last = st.log[st.log.length - 1], next = !st.result && st.queue[0]?.label;
   $('#site-status').textContent = `t = ${f1(st.t)} s · ${st.playing ? 'playing' : st.result === 'done' ? 'done' : st.result === 'failed' ? 'done: an alert did not get through' : st.started ? 'paused' : 'ready'}${last ? ' · ' + last[1] : ''}${next ? ` · next: ${next}` : ''}`;
   panel.querySelector('[data-act="step"]').title = next ? `Step: ${next}` : 'Step: start the run';
@@ -684,13 +755,17 @@ function linkInfo(L) {
 // Both directions of a link: the reverse one has the other end's TX power.
 const pairInfo = (a, b) => `${linkInfo(a)}<br><br>${linkInfo(b)}`;
 
-// Story strip over the scene: where the alert in focus has got to, in seven steps, with the latest event.
+// Story strip over the scene: where the alert in focus has got to, step by step, with the latest event. "Relay → relay"
+// shows only when its route has one.
 const HOP_STEP = { pending: '', sent: 'now', ack: 'done', lost: 'lost' };
+const furthest = list => { const i = list.map(h => h.state).findLastIndex(x => x !== 'pending'); return i < 0 ? '' : list.every(h => h.state === 'ack') ? 'done' : HOP_STEP[list[i].state]; };
 function renderStory() {
   const a = st.alerts[st.focus], anyAwake = ALL.some(p => st.nodes[p.key].awake), quakeRun = st.log.some(([, x]) => x.startsWith('Earthquake'));
+  const legs = a ? a.hops.slice(0, -2) : [], hasMid = (a ? a.route : net.node[st.house].path.slice(1, -1)).length > 1;
   const s = [st.quake ? 'now' : quakeRun ? 'done' : st.started ? 'skip' : '', anyAwake ? 'done' : st.quake ? 'now' : '',
-    a ? (a.button === 'AUTO' ? 'skip' : 'done') : st.hold ? 'now' : '', ...(a ? a.hops.map(h => HOP_STEP[h.state]) : ['', '', '', ''])];
-  if (a?.kind === 'SAFE') s[6] = 'skip';
+    a ? (a.button === 'AUTO' ? 'skip' : 'done') : st.hold ? 'now' : '', ...(a ? [HOP_STEP[legs[0].state], furthest(legs.slice(1, -1)), HOP_STEP[legs[legs.length - 1].state], HOP_STEP[a.hops[iUsb(a)].state], HOP_STEP[a.hops[iHelp(a)].state]] : ['', '', '', '', ''])];
+  if (a?.kind === 'SAFE') s[7] = 'skip';
+  story.querySelector('li[data-i="4"]').hidden = !hasMid;
   story.querySelectorAll('li').forEach((li, i) => { const c = s[i] || '', txt = (c === 'done' ? '✓ ' : c === 'lost' ? '✕ ' : c === 'now' ? '… ' : '') + STEPS[i]; if (li.className !== c) li.className = c; if (li.textContent !== txt) li.textContent = txt; });
   const last = st.log[st.log.length - 1], hold = st.hold ? ` · holding ${st.hold.button} ${f1(Math.min(3, st.t - st.hold.t0))} / 3 s` : '';
   const head = a ? alertName(a) : 'No alert yet';
@@ -700,7 +775,7 @@ function renderStory() {
 // Data flow page: the alert in focus (pick another with the chips), its packet, what the relay heard, and the event log.
 const flow = el('div', 'site-page'); flow.id = 'site-flow'; flow.hidden = true; stage.append(flow);
 flow.innerHTML = `<h2>Data flow</h2><p class="sub" data-f="sub"></p><div class="chips" data-f="chips"></div><div class="hops" data-f="hops"></div><p class="help-row" data-f="help"></p><div data-f="kind"></div>
- <div class="flow-cols"><div><h3>Packet <small class="sub">(emulated node, not a real device)</small></h3><div data-f="packet"></div><h3>Received at the relay</h3><div data-f="rx"></div></div><div><h3>Event log</h3><ol data-f="log"></ol></div></div>`;
+ <div class="flow-cols"><div><h3>Packet <small class="sub">(emulated node, not a real device)</small></h3><div data-f="packet"></div><h3>Received at the first relay</h3><div data-f="rx"></div></div><div><h3>Event log</h3><ol data-f="log"></ol></div></div>`;
 const fpart = Object.fromEntries([...flow.querySelectorAll('[data-f]')].map(e => [e.dataset.f, e]));
 const setHTML = (e, h) => { if (e.dataset.h !== h) { e.dataset.h = h; e.innerHTML = h; } }; // only touch what changed
 const BADGE = { pending: '… pending', sent: '→ sent', ack: '✓ ACK', lost: '✕ lost' };
@@ -709,16 +784,19 @@ let logRef = null, logShown = 0;
 flow.addEventListener('click', e => { const c = e.target.closest('[data-focus]'); if (c) { st.focus = c.dataset.focus; renderFlow(); } });
 // Updated in place, so the event log keeps its scroll and the page does not flicker.
 function renderFlow() {
-  const a = st.alerts[st.focus], k = a?.k || st.hold?.k || st.house, h = a?.hops || freshHops(), r = relaySpot(), n = Object.keys(st.alerts).length;
+  const a = st.alerts[st.focus], k = a?.k || st.hold?.k || st.house, route = a ? a.route : net.node[k].path.slice(1, -1), h = a?.hops || freshHops(route), n = Object.keys(st.alerts).length;
   const badge = s => `<span class="badge-st ${s}">${BADGE[s]}</span>`;
   const arrow = (i, x) => `<div class="arrow">${badge(h[i].state)}<span>${x}${h[i].note ? ' · ' + h[i].note : ''}</span></div>`;
-  setHTML(fpart.sub, `Simulated · sim time ${f1(st.t)} s · relay at ${r.key} · seed ${st.radio.seed} · ${n} alert${n === 1 ? '' : 's'} in this run. Hop states: … pending · → sent · ✓ ACK · ✕ lost.`);
+  setHTML(fpart.sub, `Simulated · sim time ${f1(st.t)} s · route ${[...route, 'console'].join(' → ')} · seed ${st.radio.seed} · ${n} alert${n === 1 ? '' : 's'} in this run. Hop states: … pending · → sent · ✓ ACK · ✕ lost.`);
   setHTML(fpart.chips, Object.values(st.alerts).sort((x, y) => RANK(x) - RANK(y)).map(x => `<button type="button" data-focus="${x.k}" class="${x.k === st.focus ? 'on' : ''}" aria-pressed="${x.k === st.focus}">${alertName(x)}</button>`).join(''));
-  setHTML(fpart.hops, `<div class="dev">Node<small>${place(k).name} · ${ledName[st.nodes[k].led]}</small></div>${arrow(0, 'LoRa 915 MHz')}<div class="dev">Relay<small>spot ${r.key}</small></div>${arrow(1, 'LoRa 915 MHz')}<div class="dev">Console<small>barangay hall</small></div>${arrow(2, 'USB serial')}<div class="dev">Laptop<small>operator</small></div>`);
-  setHTML(fpart.help, `${badge(h[3].state)} ${h[3].name}${h[3].note ? ' · ' + h[3].note : ''}`);
+  // Node → each tower → Console → Laptop, with the state of each hop between them
+  fpart.hops.style.setProperty('--hop-cols', `repeat(${route.length + 2}, minmax(70px, auto) minmax(56px, 1fr)) minmax(70px, auto)`);
+  setHTML(fpart.hops, `<div class="dev">Node<small>${place(k).name} · ${ledName[st.nodes[k].led]}</small></div>` + route.map((t, i) => `${arrow(i, 'LoRa 915 MHz')}<div class="dev">Relay ${t}<small>${spotOf(t).where}</small></div>`).join('') +
+    `${arrow(route.length, 'LoRa 915 MHz')}<div class="dev">Console<small>barangay hall</small></div>${arrow(route.length + 1, 'USB serial')}<div class="dev">Laptop<small>operator</small></div>`);
+  setHTML(fpart.help, `${badge(h[h.length - 1].state)} ${h[h.length - 1].name}${h[h.length - 1].note ? ' · ' + h[h.length - 1].note : ''}`);
   setHTML(fpart.kind, a ? `<span class="kind">${KIND_TEXT[a.kind]} · proposed rule, pending the S3-14 firmware</span>` : '');
   setHTML(fpart.packet, a ? dl(a.packet) : '<p class="sub">No alert sent yet. Press Play (Simulation control) or hold a button in Interfaces → Survivor UI.</p>');
-  setHTML(fpart.rx, a?.rx ? dl(a.rx) : '<p class="sub">Not heard by the relay yet.</p>');
+  setHTML(fpart.rx, a?.rx ? dl(a.rx) : '<p class="sub">Not heard by the first relay yet.</p>');
   const ol = fpart.log;
   if (logRef !== st.log) { logRef = st.log; logShown = 0; ol.replaceChildren(); }
   if (!st.log.length) { if (!ol.children.length) ol.append(el('li', 'empty', 'Nothing yet.')); return; }
@@ -793,7 +871,7 @@ function drawScreen() {
   g.font = '15px system-ui';
   if (!list.length) { g.fillStyle = '#8b97ab'; g.fillText(st.started ? 'Waiting for alerts…' : 'No run yet', 14, 70); }
   list.slice(0, 6).forEach((a, i) => {
-    const y = 66 + i * 36, state = a.kind === 'SAFE' ? 'logged' : a.hops[3].state === 'ack' ? 'team on the way' : a.hops[3].state !== 'pending' ? 'team sent' : a.kind === 'Unverified' ? 'check first' : 'waiting';
+    const y = 66 + i * 36, state = a.kind === 'SAFE' ? 'logged' : a.hops[iHelp(a)].state === 'ack' ? 'team on the way' : a.hops[iHelp(a)].state !== 'pending' ? 'team sent' : a.kind === 'Unverified' ? 'check first' : 'waiting';
     g.fillStyle = KIND_COL[a.kind]; g.fillRect(14, y - 13, 8, 18);
     g.fillStyle = '#e7ecf2'; g.fillText(alertName(a), 30, y); g.fillStyle = '#8b97ab'; g.fillText(state, 360, y);
   });
@@ -812,24 +890,25 @@ cv.addEventListener('pointerup', e => {
   // A node, the relay or the laptop wins over a link line passing close by.
   const hits = ray.intersectObjects(pickables.filter(o => o.visible), false), hit = (hits.find(h => !h.object.isLine) || hits[0])?.object.userData.pick; if (!hit) return;
   if (hit === 'laptop') { info(`<b>BDRRMC laptop (simulation)</b>The screen lists this run's alerts, most urgent first. The Interfaces → Dashboard page is a separate demo with its own test data; it does not show this run.<br><button type="button" data-act="dashboard" style="margin-top:6px">Open the Dashboard demo</button>`); return; }
-  if (hit === 'relay') { const r = relaySpot(); info(`<b>Relay tower at ${r.name}</b>Antenna tip ≈ ${f1(relayH())} m above the street${r.y ? ` (mast on a ${r.y} m roof)` : ''}. Every link counts what its straight line crosses on the map.<br>${pairInfo(linkConsole(), linkConsole(true))}`); return; }
   const [kind, k] = hit.split(':');
-  if (kind === 'link') info(k === 'console' ? pairInfo(linkConsole(), linkConsole(true)) : pairInfo(linkNode(k), linkNode(k, true)));
-  if (kind === 'node') { const n = st.nodes[k], pl = place(k); info(`<b>${pl.name} node</b>${pl.house ? nodeSpot(k).name : 'Stairwell landing wall'} · height ⚠️ not set (drawn at ${MOUNT_H} m above the floor)<br>${n.awake ? `Awake · felt ≈ ${n.felt.toFixed(3)} g` : 'Asleep'} · LED ${ledName[n.led]}<br>${pairInfo(linkNode(k), linkNode(k, true))}`); }
+  if (kind === 'relay') {
+    const s = spotOf(k), up = net.up[k]?.path, served = ALL.filter(p => net.node[p.key].tower === k).map(p => p.name);
+    info(`<b>Relay tower at ${s.name}</b>Antenna tip ≈ ${f1(towerH(s))} m above the street${s.y ? ` (mast on a ${f1(s.y)} m roof)` : ''}. Every link counts what its straight line crosses on the map.<br>` +
+      `Route to the console: ${up ? up.join(' → ') : 'none above 0 dB'}${served.length ? ` · first tower for ${served.join(', ')}` : ''}${up ? `<br>${pairInfo(link(k, up[1]), link(up[1], k))}` : ''}`); return;
+  }
+  if (kind === 'link') { const [x, y] = linkObjs[k].ends; info(pairInfo(link(x, y), link(y, x))); }
+  if (kind === 'node') { const n = st.nodes[k], pl = place(k), tw = net.node[k].tower; info(`<b>${pl.name} node</b>${pl.house ? nodeSpot(k).name : 'Stairwell landing wall'} · height ⚠️ not set (drawn at ${MOUNT_H} m above the floor)<br>${n.awake ? `Awake · felt ≈ ${n.felt.toFixed(3)} g` : 'Asleep'} · LED ${ledName[n.led]}<br>First tower: relay ${tw}, route ${net.node[k].path.slice(1).join(' → ')}<br>${pairInfo(link(k, tw), link(tw, k))}`); }
 });
 
 /* ---------- per-frame update ---------- */
 const LED_HEX = { off: 0xc6d2d8, 'red-blink': 0xff2a2a, 'blue-blink': 0x2a6bff, blue: 0x2a6bff, green: 0x2aff6a };
 const tmp = new T.Vector3();
 let flowAt = 0, view = null, followAt = '';
-// Follow the alert: the camera goes where the alert in focus is (its node, the relay, the hall).
+// Follow the alert: the camera goes where the alert in focus is (its node, each tower on its route, the hall).
 function followTarget() {
   const a = st.alerts[st.focus];
   if (!a) return st.hold ? st.hold.k : '';
-  const [, h1, h2, h3] = a.hops.map(h => h.state), r = relaySpot().key;
-  if (h3 === 'ack') return a.k; if (h3 !== 'pending') return r;
-  if (h2 !== 'pending' || h1 === 'ack') return 'hall'; if (h1 !== 'pending' || a.relayHas) return r;
-  return a.k;
+  return a.at; // the node, a tower or the hall: where the alert (or its ACK, or the help) was last heard
 }
 function update(dt) {
   if (st.playing) advance(dt * st.speed);
@@ -841,7 +920,7 @@ function update(dt) {
   if (Math.abs(cam.near - near) > near * .1 || Math.abs(cam.far - far) > far * .1) { cam.near = near; cam.far = far; cam.updateProjectionMatrix(); }
   // A true-size device far from the camera is under a pixel: draw only its marker (a node model is about 600 meshes).
   const near3 = (o, m) => { o.visible = cam.position.distanceTo(o.position) < m * U; };
-  for (const p of ALL) near3(nodeObjs[p.key].g, st.big ? 150 : 50); near3(relayObj, 400); near3(consoleObj, st.big ? 80 : 40);
+  for (const p of ALL) near3(nodeObjs[p.key].g, st.big ? 150 : 50); for (const o of Object.values(relayObjs)) { o.visible = o.userData.on; if (o.visible) near3(o, 400); } near3(consoleObj, st.big ? 80 : 40);
   // earthquake: the whole site shakes, the buildings sway a little on their own (a banner only, under reduced motion)
   quakeTag.hidden = !st.quake; if (st.quake) quakeTag.textContent = `SHAKING · intensity ${st.intensity}`;
   const q = st.playing && !calm.matches && st.quake, a = q ? Math.max(0, q.pga * 6 * Math.min(1, st.t - q.t0, (q.t0 + q.dur - st.t) / 1.5)) : 0;
@@ -907,7 +986,9 @@ const Site = window.Site = {
     if (this.on) syncPanel();
   },
   state: st, map: MAP, places: () => ALL.map(p => p.key), resetDemo,
-  links: () => ({ ...Object.fromEntries(ALL.map(p => [p.key, linkNode(p.key)])), console: linkConsole() }), relaySpot, play, step, reset: resetRun,
+  // each node's link to its first tower, and each tower's link onward ('P1': P1 → the next hop)
+  links: () => ({ ...Object.fromEntries(Object.entries(net.up).filter(([, u]) => u).map(([t, u]) => [t, link(t, u.path[1])])), ...Object.fromEntries(ALL.map(p => [p.key, link(p.key, net.node[p.key].tower)])) }),
+  route: () => net, link, relaySpot, play, step, reset: resetRun,
 };
-fillPlaces(); syncRadio();
+route(); fillPlaces(); syncRadio();
 })();
