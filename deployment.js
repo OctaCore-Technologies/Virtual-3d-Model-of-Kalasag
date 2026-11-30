@@ -1,11 +1,13 @@
-/* Real-world simulation: four survivor nodes, relay towers on high ground and the console beside the BDRRMC laptop at the
-   barangay hall, with a scripted run in simulated time, on a true-size illustrative barangay map (site-map.js): A dense area,
-   B subdivision, C main road and D NHA blocks, one node each. The V1.0 prototype has one relay tower ("As built"); the
+/* Real-world simulation: survivor nodes, relay towers on high ground and the console beside the BDRRMC laptop at the barangay
+   hall, with a scripted run in simulated time, on a true-size map. The maps: Barangay 175 from open data (site-map-175.js,
+   the default) and an illustrative one (site-map.js); map-kit.js has what they share. The map gives the node places, the
+   relay spots, the hall, the views and the ground heights. The V1.0 prototype has one relay tower ("As built"); the
    "Network" puts towers on several spots and the alert travels tower to tower.
    earthquake → nodes wake → a survivor holds a button 3 s → node → relay (ACK) → [relay → relay (ACK)] → console → laptop
    (ACK) → console ACK and help back along the same route.
-   Scale 1 unit = 10 cm. The map is typical of North Caloocan, not a survey of Barangay 175.
+   Scale 1 unit = 10 cm. Neither map is a survey.
    The link budget is illustrative, not a radio survey. The alert rules marked "proposed" wait for the firmware (S3-14).
+   The Heatmap tab paints or raises the signal from the towers, the nodes or both over the map (heat.js, heat-worker.js).
    Uses the viewer's globals from index.html (T, scene, cam, the three device roots, activeParts, goTo, setFree, …) and is
    driven by nav.js: Site.apply(on), Site.view(name), Site.update(dt) from loop(), Site.viewpoints / Site.frame for the camera. */
 (function () {
@@ -14,33 +16,24 @@ const U = 10; // scene units per metre
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
 const f1 = v => (Math.round(v * 10) / 10).toFixed(1), f0 = v => String(Math.round(v)), sgn = v => (v >= 0 ? '+' : '−') + f0(Math.abs(v)), dbm = v => (Math.round(v) < 0 ? '−' : '') + f0(Math.abs(v));
 
-/* ---------- site plan (metres: x east, z south), from the map in site-map.js ---------- */
-const MAP = window.SiteMap, SPOT = MAP.spots, STOREY = MAP.storey, WALL_T = .15;
+/* ---------- site plan (metres: x east, z south, y up), from the chosen map ---------- */
+const MAP = window.SiteMaps.current(), STOREY = MAP.storey, WALL_T = .15, { turned, toWorld } = window.MapKit;
+const gy = (x, z) => MAP.groundY(x, z); // ground height
+// A node house's spots, in the house's own directions (hw, hd: half its width and depth; the front is +z).
 const NODE_SPOTS = [
-  { key: 'rec', name: 'Inner concrete wall by the exit (recommended)', at: [.12, 1.1], face: [1, 0] },
-  { key: 'col', name: 'Column by the front corner', at: [3.7, 3.2], face: [-1, 0] },
-  { key: 'back', name: 'Back wall', at: [2, -3.38], face: [0, 1] },
+  { key: 'rec', name: 'Inner concrete wall by the exit (recommended)', at: (hw, hd) => [.12, hd - 2.4], face: [1, 0] },
+  { key: 'col', name: 'Column by the front corner', at: (hw, hd) => [hw - .3, hd - .3], face: [-1, 0] },
+  { key: 'back', name: 'Back wall', at: (hw, hd) => [hw / 2, .12 - hd], face: [0, 1] },
 ];
 const MOUNT_H = 1.4; // mounting height ⚠️ not set (reach range and BP 344); drawn at 1.4 m above each floor
-// D's NHA block (illustrative size: 24 × 9 m, five storeys, the stairwell at the east end): its node is on the landing wall.
-const BLOCK = MAP.dBlock, D_NODE = [MAP.stairX + .12, 1], D_FACE = [1, 0];
-// One node per setting. site: how strongly it shakes against the reference house (upper floors sway more; illustrative).
-const HOUSE_KEYS = ['A', 'B', 'C'];
-const PLACES = [
-  { key: 'A', name: 'House A', area: 'dense area', house: MAP.nodeHouses.A, site: 1.1 },
-  { key: 'B', name: 'House B', area: 'subdivision', house: MAP.nodeHouses.B, site: 1 },
-  { key: 'C', name: 'Shophouse C', area: 'main road', house: MAP.nodeHouses.C, site: .95 },
-  { key: 'D', get name() { return `NHA D · Floor ${st.floor}`; }, area: 'NHA blocks', site: 1 },
-];
-const ALL = PLACES;
-const RELAY_SPOTS = [
-  { key: 'P1', name: 'P1 · NHA block roof, 15 m', where: 'NHA block roof', ...SPOT.P1 },
-  { key: 'P2', name: 'P2 · four-storey building by the main road, 12 m', where: 'four-storey, main road', ...SPOT.P2 },
-  { key: 'H', name: 'H · school roof, 10 m', where: 'school roof', ...SPOT.H },
-  { key: 'M', name: 'M · midway building roof, 12 m', where: 'midway building roof', ...SPOT.M },
-  { key: 'E', name: 'E · open lot, on the ground (emergency, temporary)', where: 'open lot, ground', ...SPOT.E, ground: true },
-];
-const HALL = { at: [MAP.hall.x, MAP.hall.z], hw: MAP.hall.w / 2, hd: MAP.hall.d / 2, h: MAP.hall.H };
+// The map's places, one node each: a house, or the NHA block (its stairwell is 3.5 m from one end; the node is on the landing
+// wall, on the floor picked in the panel).
+const ALL = MAP.places.map(p => p.block ? { ...p, get name() { return `${p.name} · Floor ${st.floor}`; } } : p);
+const HOUSE_KEYS = ALL.filter(p => p.house).map(p => p.key), BLOCK_PLACE = ALL.find(p => p.block), BLOCK = BLOCK_PLACE.block;
+const bldOf = k => place(k).house || BLOCK, stairX = b => b.w / 2 - 3.5, D_NODE = [stairX(BLOCK) + .12, 1], D_FACE = [1, 0];
+// A relay spot: at [x, z], g the ground (or base) height there, y the roof's height above it (0 on the ground).
+const RELAY_SPOTS = MAP.relays.map(s => ({ ...s })), ROOF_SPOTS = RELAY_SPOTS.filter(s => !s.ground), GROUND_SPOT = RELAY_SPOTS.find(s => s.ground);
+const HALL = MAP.hall, hallPt = (x, y, z) => { const [p, q] = toWorld(HALL, x, z); return V3(p, (HALL.base || 0) + y, q); };
 // PGA (g) at the reference house for each PHIVOLCS PEIS level, read as ≈ MMI bands: illustrative, not a hazard model
 const INTENSITY = { IV: .015, V: .035, VI: .07, VII: .15, VIII: .3 };
 const WAKE_G = .02; // ICM-20948 wake-on-motion threshold set in firmware (illustrative; its duration comes from a shake test)
@@ -55,19 +48,9 @@ const KIND_TEXT = { Confirmed: 'Confirmed: a press after shaking', Unverified: '
 const alertName = a => `${place(a.k).name} · ${a.button}${a.kind !== a.button ? ' · ' + a.kind : ''}`;
 const RANK = a => a.kind === 'Confirmed' ? (a.button === 'TRAPPED' ? 0 : 1) : a.kind === 'AUTO' ? 2 : 3;
 
-/* ---------- illustrative link budget ----------
-   915 MHz two-slope model: free space (n = 2) up to the two-ray breakpoint 4·hT·hR/λ, then n (3.5) beyond it, so a low
-   mast pays for its height; + what the straight line crosses on the map (site-map.js obstacles(): the walls, slabs and
-   partitions of the buildings at each end; the buildings in between through their walls or over their roofs by knife-edge
-   diffraction, whichever loses less; tree canopy by Weissberger's model); + debris loss at the nodes (what-if); − cable and
-   connector loss at each end; against the SX1262 sensitivity for the spreading factor (noise floor −117 dBm at BW 125 kHz
-   + the SNR limit).
-   TX: node and console 21 dBm (S3-05 radio sheet, assumed); relay 15 dBm, the cap for ≈ 200 mW EIRP with its 8 dBi antenna.
-   Antennas from the parts register: node whip 3 dBi, relay 8 dBi, console 3 dBi. Cable losses are estimates (⚠️). */
-const LAMBDA = 299.792458 / 915, FSPL1 = 20 * Math.log10(915e6) - 147.55, NOISE = -117, FADE_MARGIN = 10;
-const CONSOLE_H = 1.05, NODE_TIP = .3, ANT_ON_MAST = .85, RELAY_TX = 15;
-const GAIN = { node: 3, relay: 8, console: 3 }, CABLE = { node: .5, relay: 1.5, console: 1.5 };
-const SNR_LIMIT = { 7: -7.5, 8: -10, 9: -12.5, 10: -15, 11: -17.5, 12: -20 };
+/* ---------- illustrative link budget (radio.js), with this page's settings ---------- */
+const RD = window.Radio, { FADE_MARGIN, RELAY_TX, GAIN, CABLE, LIGHT_WALL, GI_ROOF, weissberger } = RD;
+const CONSOLE_H = 1.05, NODE_TIP = .3, ANT_ON_MAST = .85;
 const RADIO0 = { wall: 12, slab: 15, nFar: 3.5, tx: 21, mast: 3.2, sigma: 4, sf: 9, debris: 0, seed: 7 };
 const RADIO_UI = [ // key, label, min, max, step, unit
   ['wall', 'Wall loss', 6, 20, 1, 'dB'], ['slab', 'Slab loss', 5, 30, 1, 'dB'], ['nFar', 'n beyond breakpoint', 2.5, 4.5, .1, ''], ['tx', 'Node / console TX', 2, 22, 1, 'dBm'],
@@ -76,33 +59,18 @@ const RADIO_UI = [ // key, label, min, max, step, unit
 // LoRa time on air (Semtech AN1200.13): BW 125 kHz, CR 4/5, 8-symbol preamble, explicit header, CRC on.
 function toa(bytes, sf = st.radio.sf, bw = 125e3) { const ts = 2 ** sf / bw, de = ts > .016 ? 1 : 0; return (12.25 + 8 + Math.max(Math.ceil((8 * bytes - 4 * sf + 44) / (4 * (sf - 2 * de))) * 5, 0)) * ts; }
 const ALERT_BYTES = 24, ACK_BYTES = 6;
-const LIGHT_WALL = 5, GI_ROOF = 3; // dB per light wall (wood, plywood, sheet) and per tin roof: illustrative
-// Weissberger's foliage model, f in GHz: 0.45·f^0.284·d up to 14 m of canopy, 1.33·f^0.284·d^0.588 up to 400 m.
-const weissberger = d => d <= 0 ? 0 : (d <= 14 ? .45 * d : 1.33 * d ** .588) * .915 ** .284;
 const OB_NAMES = { chb: ['concrete wall', 'concrete walls'], light: ['light wall', 'light walls'], part: ['partition', 'partitions'], fence: ['perimeter wall', 'perimeter walls'], slab: ['slab', 'slabs'], gi: ['tin roof', 'tin roofs'] };
-const obDb = () => ({ chb: st.radio.wall, part: st.radio.wall, fence: st.radio.wall, light: LIGHT_WALL, slab: st.radio.slab, gi: GI_ROOF });
-const obSum = c => { const dB = obDb(); return Object.keys(c).reduce((s, k) => s + c[k] * dB[k], 0); };
-// What the straight line between two antennas crosses, in dB: the buildings it starts or ends in always count; each other
-// building counts through its walls or the path goes over the roofs (knife-edge diffraction), whichever loses less.
-function obstruct(a, b) {
-  const o = MAP.obstacles(a, b), own = obSum(o.own), through = obSum(o.other), over = o.diff.loss, fol = weissberger(o.fol);
-  return { ...o, ownDb: own, through, over, viaRoofs: over < through, otherDb: Math.min(through, over), folDb: fol, loss: own + Math.min(through, over) + fol };
-}
-const sens = () => NOISE + SNR_LIMIT[st.radio.sf];
-const txOf = kind => kind === 'relay' ? RELAY_TX : st.radio.tx;
+const obDb = () => RD.obDb(st.radio), obstruct = (a, b) => RD.obstruct(MAP.obstacles(a, b), st.radio);
+const sens = () => RD.sens(st.radio), txOf = kind => RD.txOf(kind, st.radio);
 // tx and rx are the device kinds ('node', 'relay', 'console'); ob what the path crosses; hT and hR the antenna heights in metres.
-function budget(tx, rx, ob, hT, hR, debris = 0) {
-  const R = st.radio, d = Math.max(1, ob.L), bp = Math.max(1, 4 * hT * hR / LAMBDA);
-  const fs = FSPL1 + 20 * Math.log10(Math.min(d, bp)), far = d > bp ? 10 * R.nFar * Math.log10(d / bp) : 0, pl = fs + far + ob.loss + debris;
-  const eirp = txOf(tx) - CABLE[tx] + GAIN[tx], prx = eirp + GAIN[rx] - CABLE[rx] - pl, s = sens();
-  return { tx, rx, d, bp, hT, hR, fs, far, ob, debris, pl, eirp, prx, sens: s, margin: prx - s, snr: prx - NOISE };
-}
+const budget = (tx, rx, ob, hT, hR, debris = 0) => RD.budget(tx, rx, ob, hT, hR, debris, st.radio);
 
 /* ---------- state ---------- */
 const DEFAULTS = {
-  spot: { A: 'rec', B: 'rec', C: 'rec' }, floor: 3, relayPick: 'auto', access: { P1: true, P2: true, H: true, M: true },
-  net: 'network', towers: { P1: true, P2: true, H: false, M: true, E: false }, // "As built: 1 tower" sets net: 'one'
-  house: 'B', button: 'TRAPPED', intensity: 'VII', press: 'yes', links: true, labels: 'point', follow: false, big: false, speed: 1, radio: RADIO0,
+  spot: Object.fromEntries(HOUSE_KEYS.map(k => [k, 'rec'])), floor: 3, relayPick: 'auto', access: Object.fromEntries(ROOF_SPOTS.map(s => [s.key, true])),
+  net: 'network', towers: MAP.towers, // "As built: 1 tower" sets net: 'one'
+  house: MAP.first, button: 'TRAPPED', intensity: 'VII', press: 'yes', links: true, labels: 'point', follow: false, big: false, speed: 1, radio: RADIO0,
+  houses: 'show', heat: { show: 'off', src: 'towers', value: 'signal', h: { node: 1.7, relay: 4 }, k: MAP.terrain ? 2 : 1 },
 };
 // The label mode ("Pointing at it", "Over it", "Off") is remembered in this browser.
 const LABEL_MODES = ['point', 'over', 'off'];
@@ -118,26 +86,28 @@ const freshHops = (route = []) => [...(route.length ? [`Node → ${route[0]}`, .
   'Console → Laptop (USB)', `Help: Console → ${[...route].reverse().join(' → ') || 'Relay'} → Node`].map(name => ({ name, state: 'pending', note: '' }));
 const iUsb = a => a.hops.length - 2, iHelp = a => a.hops.length - 1;
 st.nodes = freshNodes();
-const place = k => ALL.find(p => p.key === k), floorOf = k => k === 'D' ? Number(st.floor) - 1 : 0, siteOf = p => p.key === 'D' ? 1 + floorOf('D') * .12 : p.site;
+const place = k => ALL.find(p => p.key === k), floorOf = k => place(k).block ? Number(st.floor) - 1 : 0, siteOf = p => p.block ? p.site + floorOf(p.key) * .12 : p.site;
 const nodeSpot = k => NODE_SPOTS.find(s => s.key === st.spot[k]);
-// As built: one tower, at the hand-picked spot or the first one that can be reached in the Auto order P1 → P2 → H → E.
-const AUTO = ['P1', 'P2', 'H', 'E'], spotOf = k => RELAY_SPOTS.find(s => s.key === k);
-const relaySpot = () => st.relayPick === 'auto' ? AUTO.map(spotOf).find(s => s.key === 'E' || st.access[s.key]) : spotOf(st.relayPick);
-const reachable = s => s.key === 'E' || st.access[s.key];
+// As built: one tower, at the hand-picked spot or the first one that can be reached in the map's Auto order (the ground spot last).
+const AUTO = MAP.auto, AUTO_TEXT = AUTO.join(' → '), spotOf = k => RELAY_SPOTS.find(s => s.key === k);
+const relaySpot = () => st.relayPick === 'auto' ? AUTO.map(spotOf).find(reachable) : spotOf(st.relayPick);
+const reachable = s => s.ground || st.access[s.key];
 const towersOn = () => { const t = st.net === 'one' ? [relaySpot()] : RELAY_SPOTS.filter(s => st.towers[s.key] && reachable(s)); return t.length ? t : [relaySpot()]; };
-const nodePlan = k => { const h = place(k).house; if (!h) return [BLOCK.x + D_NODE[0], BLOCK.z + D_NODE[1]]; const s = nodeSpot(k); return [h.x + s.at[0], h.z + s.at[1]]; };
-const nodeFace = k => place(k).house ? nodeSpot(k).face : D_FACE;
+const nodePlan = k => { const b = bldOf(k), [x, z] = place(k).block ? D_NODE : nodeSpot(k).at(b.w / 2, b.d / 2); return toWorld(b, x, z); };
+const nodeFace = k => turned(bldOf(k).rot, ...(place(k).block ? D_FACE : nodeSpot(k).face));
+// Heights above the street (nodeY, nodeH, towerH), and where that street is (baseOf, a spot's g).
+const baseOf = k => bldOf(k).base || 0;
 const nodeY = k => floorOf(k) * STOREY + MOUNT_H;
 const nodeH = k => nodeY(k) + NODE_TIP, relayTipH = () => st.radio.mast + ANT_ON_MAST;
 
-const spatialId = k => place(k).house ? `BRGY-${k}-GF-${st.spot[k].toUpperCase()}` : `NHA-B2-F${st.floor}-STAIR`;
+const spatialId = k => place(k).house ? `BRGY-${k}-GF-${st.spot[k].toUpperCase()}` : `${place(k).sid}-F${st.floor}-STAIR`;
 // A radio link from one end to another: a node ('A'), a tower ('P1') or 'console'. The sender's TX power counts, so the
 // two directions of a path differ.
-const towerH = s => s.y + relayTipH(), consolePt = () => [HALL.at[0] + .45, CONSOLE_H, HALL.at[1] - 1.5];
+const towerH = s => s.y + relayTipH(), consolePt = () => { const [x, z] = toWorld(HALL, .45, -1.5); return [x, (HALL.base || 0) + CONSOLE_H, z]; };
 const endOf = e => {
   if (e === 'console') return { kind: 'console', pt: consolePt(), h: CONSOLE_H, name: 'console' };
-  const s = spotOf(e); if (s) return { kind: 'relay', pt: [s.at[0], towerH(s), s.at[1]], h: towerH(s), name: `relay ${e}` };
-  const p = nodePlan(e); return { kind: 'node', pt: [p[0], nodeH(e), p[1]], h: nodeH(e), name: `${place(e).name} node` };
+  const s = spotOf(e); if (s) return { kind: 'relay', pt: [s.at[0], s.g + towerH(s), s.at[1]], h: towerH(s), name: `relay ${e}` };
+  const p = nodePlan(e); return { kind: 'node', pt: [p[0], baseOf(e) + nodeH(e), p[1]], h: nodeH(e), name: `${place(e).name} node` };
 };
 function link(from, to) {
   const a = endOf(from), b = endOf(to), deb = a.kind === 'node' || b.kind === 'node' ? st.radio.debris : 0;
@@ -182,7 +152,7 @@ const world = new T.Group(); site.add(world); // shakes in the earthquake
 const V3 = (x, y, z) => new T.Vector3(x * U, y * U, z * U);
 const glass = c => mat(c, { transparent: true, opacity: .25, depthWrite: false });
 const labels = [], pickables = [];
-let built = false, nodeObjs = {}, relayObjs = {}, consoleObj = null, laptopScreen = null, screenTex = null, linkObjs = {}, spotRings = {}, rubble = {}, person = null;
+let built = false, consoleMark = null, nodeObjs = {}, relayObjs = {}, consoleObj = null, laptopScreen = null, screenTex = null, linkObjs = {}, spotRings = {}, rubble = {}, person = null;
 
 function snapshot(src, hide, size, anchor) {
   placeParts(0);
@@ -192,7 +162,7 @@ function snapshot(src, hide, size, anchor) {
   const vis = src.visible; src.visible = true; const c = src.clone(true); src.visible = vis;
   list.forEach((o, i) => { o.userData = data[i]; });
   const copy = []; c.traverse(o => copy.push(o));
-  list.forEach((o, i) => { if (i && (hide.includes(o) || !o.visible)) copy[i].parent?.remove(copy[i]); });
+  list.forEach((o, i) => { if (i && (hide.includes(o) || !o.visible || o.isSprite)) copy[i].parent?.remove(copy[i]); }); // no wire tags (sprites)
   const wrap = new T.Group(); c.position.set(0, 0, 0); wrap.add(c); wrap.updateMatrixWorld(true);
   const b = new T.Box3().setFromObject(c), sz = b.getSize(new T.Vector3()), k = size * U / Math.max(sz.x, sz.y, sz.z), ctr = b.getCenter(new T.Vector3());
   const anchorPt = anchor === 'back' ? new T.Vector3(ctr.x, ctr.y, b.min.z) : new T.Vector3(ctr.x, b.min.y, ctr.z);
@@ -204,44 +174,100 @@ function snapshot(src, hide, size, anchor) {
 
 // A label names the object at pos. "Pointing at it" sets it off the object with a leader line to a dot on pos; "Over it"
 // centres it lift metres above pos. pri: placing order when pointing (0 nodes, 1 relays, 2 hall, 3 places, 4 links);
-// short: the tag it shrinks to when it has no room.
-function addLabel(text, pos, cls = '', o = {}) { const e = el('span', 'site-label ' + cls, text); labelLayer.append(e); const l = { e, pos, text, short: o.short || '', lift: o.lift || 0, pri: o.pri ?? 3, on: true }; labels.push(l); return l; }
-// Labels in "Pointing at it": each tries a fan of places above its dot (then below), most important first, and shrinks to
-// its short tag when none is free. The leader runs from the label's nearest edge to a dot on the object (as placeTags()).
+// short: the tag it shrinks to when it has no room; far: beyond this many metres from the camera it shows only its short
+// tag (farShort) or not at all (level of detail).
+function addLabel(text, pos, cls = '', o = {}) {
+  const e = el('span', 'site-label ' + cls, text); e.style.visibility = 'hidden'; e.style.opacity = '0'; labelLayer.append(e);
+  const l = { e, pos, text, short: o.short || '', lift: o.lift || 0, pri: o.pri ?? 3, far: o.far ?? Infinity, farShort: !!o.farShort, on: true, id: labels.length,
+    slot: -1, compact: false, ox: 0, oy: 0, blocked: 0, roomAt: 0, dropped: false, op: 0, dims: null, dimsFor: '' };
+  labels.push(l); return l;
+}
+/* Labels hold still. In "Pointing at it" each label keeps the place it has in a fan above its dot (then below) for as long
+   as that place stays clear, and moves only after it has been covered for BLOCK_MS. It shrinks to its short tag, or a place
+   name or link margin drops out, the same way, and it grows back or returns only after its room has stayed free for
+   ROOM_MS. A label follows its dot exactly; only a change of place glides (about 0.12 s), and labels fade in and out.
+   The leader runs from the label's nearest edge to a dot on the object (as placeTags()). Labels do not shake in the
+   earthquake. */
 const FAN = [[0, -36], [-64, -36], [64, -36], [0, -64], [-96, -64], [96, -64], [0, -92], [-128, -36], [128, -36], [0, -120], [0, 36], [-64, 36], [64, 36]];
+const BLOCK_MS = 250, ROOM_MS = 400;
 const leaderDot = (x, y) => `M${x - 2.2} ${y}a2.2 2.2 0 1 0 4.4 0a2.2 2.2 0 1 0 -4.4 0`;
-function placeLabels() {
-  const mode = st.labels, W = stage.clientWidth, H = stage.clientHeight, shown = [];
+// The overlays no label may cover (title, Go to row, control bar, story strip, map card, open menu), read a few times a second.
+const UI_SEL = ['.ttl', '#inspection-nav', '#ctl', '#site-story', '#site-map-card', '#goto-pop', '#sp-open'];
+let uiRects = [], uiAt = 0, hotLabel = null, settleUntil = 0;
+// For a moment after the page opens or the window changes size, the overlays may still move: labels re-place at once then.
+const settle = (ms = 1000) => { settleUntil = performance.now() + ms; uiAt = 0; };
+addEventListener('resize', () => settle(600));
+// Width and height of the full text and of the short tag, measured once per text (not every frame).
+function measure(l) {
+  const key = l.text + '|' + l.short; if (l.dimsFor === key) return l.dims;
+  const e = l.e, was = e.textContent, wasC = e.classList.contains('compact');
+  e.classList.remove('compact'); e.textContent = l.text; const full = [e.offsetWidth, e.offsetHeight]; let short = full;
+  if (l.short) { e.classList.add('compact'); e.textContent = l.short; short = [e.offsetWidth, e.offsetHeight]; }
+  e.classList.toggle('compact', wasC); e.textContent = was;
+  if (full[0]) { l.dimsFor = key; l.dims = { full, short }; }
+  return { full, short };
+}
+function fadeLabel(l, on, k) {
+  l.op = k >= 1 ? (on ? 1 : 0) : l.op + ((on ? 1 : 0) - l.op) * k; if (l.op < .03) l.op = 0; else if (l.op > .97) l.op = 1;
+  const v = l.op ? 'visible' : 'hidden', o = String(Math.round(l.op * 100) / 100);
+  if (l.e.style.visibility !== v) l.e.style.visibility = v; if (l.e.style.opacity !== o) l.e.style.opacity = o;
+}
+function placeLabels(dt = .016) {
+  const mode = st.labels, W = stage.clientWidth, H = stage.clientHeight, now = performance.now(), shown = [];
   labelLayer.hidden = mode === 'off'; if (mode === 'off') return;
+  const glide = 1 - Math.exp(-dt / .12), fade = 1 - Math.exp(-dt / .09);
   for (const l of labels) {
-    const vis = l.on && !(l.e.classList.contains('link') && !st.links);
-    if (vis) { tmp.copy(l.pos); if (mode === 'over') tmp.y += l.lift * U; tmp.add(world.position).project(cam); }
-    if (!vis || tmp.z >= 1 || Math.abs(tmp.x) > 1.1 || Math.abs(tmp.y) > 1.1) { if (l.e.style.display !== 'none') l.e.style.display = 'none'; continue; }
-    if (l.e.style.display) l.e.style.display = '';
-    if (l.e.textContent !== l.text) l.e.textContent = l.text; l.e.classList.remove('compact');
-    shown.push({ l, x: (tmp.x + 1) / 2 * W, y: (1 - tmp.y) / 2 * H });
+    let vis = l.on && !(l.e.classList.contains('link') && !st.links), near = true;
+    if (vis) { tmp.copy(l.pos); tmp.y += l.ends ? (liftAt(l.ends[0]) + liftAt(l.ends[1])) / 2 : liftAt(l.pos); if (mode === 'over') tmp.y += l.lift * U; near = cam.position.distanceTo(tmp) <= l.far * U || l === hotLabel; if (!near && !l.farShort) vis = false; tmp.project(cam); }
+    if (!vis || tmp.z >= 1 || Math.abs(tmp.x) > 1.1 || Math.abs(tmp.y) > 1.1) { fadeLabel(l, false, vis ? 1 : fade); if (vis || !l.op) l.slot = -1; continue; }
+    shown.push({ l, near, x: (tmp.x + 1) / 2 * W, y: (1 - tmp.y) / 2 * H });
   }
-  for (const q of shown) { q.w = q.l.e.offsetWidth; q.h = q.l.e.offsetHeight; }
   let d = '';
-  if (mode === 'over') for (const q of shown) { q.tx = q.x - q.w / 2; q.ty = q.y - q.h / 2; }
-  else {
-    // The dots and the overlays (title, viewpoints, control bar, story strip) are taken first, so no label covers them.
-    const sr = stage.getBoundingClientRect(), ui = ['.ttl', '#inspection-nav', '#ctl', '#site-story'].map(s => $(s)).filter(e => e && !e.hidden && e.offsetParent).map(e => { const b = e.getBoundingClientRect(); return [b.left - sr.left, b.top - sr.top, b.width, b.height]; });
-    const taken = [...ui, ...shown.map(q => [q.x - 4, q.y - 4, 8, 8])], free = (x, y, w, h) => x >= 2 && y >= 2 && x + w <= W - 2 && y + h <= H - 2 && !taken.some(t => x < t[0] + t[2] + 2 && t[0] < x + w + 2 && y < t[1] + t[3] + 2 && t[1] < y + h + 2);
-    shown.sort((a, b) => a.l.pri - b.l.pri);
+  const setText = (l, compact) => { if (compact !== l.compact) { l.compact = compact; l.e.classList.toggle('compact', compact); } const t = compact ? l.short : l.text; if (l.e.textContent !== t) l.e.textContent = t; };
+  if (mode === 'over') {
+    for (const q of shown) { const l = q.l, c = !q.near && !!l.short; setText(l, c); const [w, h] = measure(l)[c ? 'short' : 'full']; q.tx = q.x - w / 2; q.ty = q.y - h / 2; l.slot = -1; fadeLabel(l, true, l.op ? fade : 1); }
+  } else {
+    const settling = now < settleUntil;
+    if (settling || now - uiAt > 300) { // the overlays, then the dots, are taken first, so no label covers them
+      uiAt = now; const sr = stage.getBoundingClientRect();
+      uiRects = UI_SEL.map(s => $(s)).filter(e => e && !e.hidden && e.offsetParent).map(e => { const b = e.getBoundingClientRect(); return [b.left - sr.left, b.top - sr.top, b.width, b.height]; });
+    }
+    const taken = [...uiRects, ...shown.map(q => [q.x - 4, q.y - 4, 8, 8])];
+    const clear = (x, y, w, h, pad) => x >= 2 && y >= 2 && x + w <= W - 2 && y + h <= H - 2 && !taken.some(t => x < t[0] + t[2] + pad && t[0] < x + w + pad && y < t[1] + t[3] + pad && t[1] < y + h + pad);
+    shown.sort((a, b) => a.l.pri - b.l.pri || a.l.id - b.l.id);
     for (const q of shown) {
-      const fit = () => { for (const [dx, dy] of FAN) { const x = q.x + dx - q.w / 2, y = q.y + dy - q.h / 2; if (free(x, y, q.w, q.h)) return [x, y]; } return null; };
-      let at = fit();
-      if (!at && q.l.short) { q.l.e.textContent = q.l.short; q.l.e.classList.add('compact'); q.w = q.l.e.offsetWidth; q.h = q.l.e.offsetHeight; at = fit(); }
-      // No room even as a short tag: a place name or link margin drops out; a node, relay or the hall stays above its dot.
-      if (!at && q.l.pri >= 3) { q.l.e.style.display = 'none'; q.gone = true; continue; }
-      [q.tx, q.ty] = at || [q.x - q.w / 2, q.y + FAN[0][1] - q.h / 2];
-      taken.push([q.tx, q.ty, q.w, q.h]);
-      const lx = clamp(q.x, q.tx + 3, q.tx + q.w - 3), ly = q.y < q.ty ? q.ty : q.y > q.ty + q.h ? q.ty + q.h : q.ty + q.h / 2;
+      const l = q.l, dims = measure(l), size = c => dims[c ? 'short' : 'full'], farC = !q.near && !!l.short;
+      const box = (i, c) => { const [w, h] = size(c); return [q.x + FAN[i][0] - w / 2, q.y + FAN[i][1] - h / 2, w, h]; };
+      const fits = (i, c, pad) => clear(...box(i, c), pad), find = c => FAN.findIndex((_, i) => fits(i, c, 2));
+      let slot = l.slot, compact = farC || l.compact;
+      if (slot >= 0 && fits(slot, compact, -3)) l.blocked = 0;                       // still clear (a looser test to keep than to take)
+      else if (slot >= 0 && l.op && !settling && now - (l.blocked ||= now) < BLOCK_MS) { /* only just covered: stay for a moment */ }
+      else {                                                                         // move, shrink, or drop out
+        l.blocked = 0; let i = find(compact), c = compact;
+        if (i < 0 && !c && l.short) { i = find(true); c = true; }
+        if (i >= 0 && l.dropped && now - (l.roomAt ||= now) < ROOM_MS) i = -1;       // dropped out: back only once its room has stayed free
+        else if (i < 0) l.roomAt = 0;
+        slot = i; if (i >= 0) compact = c;
+      }
+      // Shrunk for want of room: grow back once the full text has had room for a while.
+      if (slot >= 0 && compact && !farC && !l.dropped) { const i = find(false); if (i < 0) l.roomAt = 0; else if (now - (l.roomAt ||= now) >= ROOM_MS) { slot = i; compact = false; l.roomAt = 0; } }
+      if (slot < 0) {
+        // No room even as a short tag: a place name or link margin drops out; a node, relay or the hall stays above its dot.
+        if (l.pri >= 3) { l.dropped = true; l.slot = -1; fadeLabel(l, false, fade); continue; }
+        slot = 0; compact = !!l.short;
+      }
+      if (l.dropped) l.roomAt = 0; l.dropped = false;
+      setText(l, compact);
+      const appear = !l.op || l.slot < 0; l.slot = slot;
+      if (appear) { l.ox = FAN[slot][0]; l.oy = FAN[slot][1]; } else { l.ox += (FAN[slot][0] - l.ox) * glide; l.oy += (FAN[slot][1] - l.oy) * glide; }
+      const [w, h] = size(compact); taken.push(box(slot, compact));
+      q.tx = q.x + l.ox - w / 2; q.ty = q.y + l.oy - h / 2; fadeLabel(l, true, appear ? Math.max(fade, .25) : fade);
+      const lx = clamp(q.x, q.tx + 3, q.tx + w - 3), ly = q.y < q.ty ? q.ty : q.y > q.ty + h ? q.ty + h : q.ty + h / 2;
       d += `M${Math.round(lx)} ${Math.round(ly)}L${Math.round(q.x)} ${Math.round(q.y)}` + leaderDot(Math.round(q.x), Math.round(q.y));
+      q.placed = true;
     }
   }
-  for (const q of shown) if (!q.gone) q.l.e.style.transform = `translate(${Math.round(q.tx)}px,${Math.round(q.ty)}px)`;
+  for (const q of shown) if (q.placed || mode === 'over') { const t = `translate(${Math.round(q.tx)}px,${Math.round(q.ty)}px)`; if (q.l.e.style.transform !== t) q.l.e.style.transform = t; }
   if (leaderPath.getAttribute('d') !== d) leaderPath.setAttribute('d', d);
 }
 function sprite(color) {
@@ -253,13 +279,13 @@ function sprite(color) {
 
 // A node's house: see-through front wall, so the inside shows; the other node spots are marked on its walls.
 function buildHouse(h) {
-  const g = new T.Group(); g.position.set(h.x * U, 0, h.z * U); g.userData.house = h.node;
+  const g = new T.Group(); g.position.set(h.x * U, (h.base || 0) * U, h.z * U); g.rotation.y = h.rot || 0; g.userData.house = h.node;
   const chb = mat(0x8a857b, { roughness: .95 }), light = mat(0xa58c68, { roughness: .9 }), slabM = mat(0x4a4640), H2 = h.floors * STOREY, hw = h.w / 2, hd = h.d / 2;
   const wb = (w, d, x, z, m, ht = H2, y = 0) => box(w * U, ht * U, d * U, m, x * U, (y + ht / 2) * U, z * U);
   const walls = (m, ht, y) => g.add(wb(2 * hw, WALL_T, 0, -hd, m, ht, y), wb(WALL_T, 2 * hd, -hw, 0, m, ht, y), wb(WALL_T, 2 * hd, hw, 0, m, ht, y), wb(2 * hw, WALL_T, 0, hd, glass(m.color.getHex()), ht, y));
   if (h.upper !== h.wall) { walls(chb, STOREY, 0); walls(light, H2 - STOREY, STOREY); } else walls(chb, H2, 0); // front wall: see-through
-  g.add(wb(1, .06, 2.5, hd + .06, mat(0x5b3a24), 2.1));                     // exit door
-  g.add(wb(WALL_T, 5, 0, -1, chb, STOREY));                                // inner concrete wall (ground floor)
+  g.add(wb(1, .06, hw - 1.5, hd + .06, mat(0x5b3a24), 2.1));                     // exit door
+  g.add(wb(WALL_T, 2 * hd - 2, 0, -1, chb, STOREY));                                // inner concrete wall (ground floor)
   for (const x of [-1, 1]) for (const z of [-1, 1]) g.add(wb(.25, .25, x * (hw - .125), z * (hd - .125), slabM));
   for (let f = 1; f <= h.floors; f++) g.add(wb(2 * hw + .3, 2 * hd + .3, 0, 0, slabM, .15, f * STOREY));
   if (h.roof === 'gi') {
@@ -268,22 +294,22 @@ function buildHouse(h) {
     rm.position.set(0, (H2 + .15) * U, -(hd + .4) * U); g.add(rm);
   }
   // the other node spots, as small marks
-  for (const s of NODE_SPOTS) { const m = new T.Mesh(new T.CircleGeometry(.09 * U, 20), mat(0x1e6fff, { emissive: 0x1e6fff, emissiveIntensity: .4 })); m.position.set((s.at[0] + s.face[0] * .01) * U, MOUNT_H * U, (s.at[1] + s.face[1] * .01) * U); m.rotation.y = Math.atan2(s.face[0], s.face[1]); m.userData.spot = s.key; g.add(m); }
+  for (const s of NODE_SPOTS) { const m = new T.Mesh(new T.CircleGeometry(.09 * U, 20), mat(0x1e6fff, { emissive: 0x1e6fff, emissiveIntensity: .4 })); const [sx, sz] = s.at(hw, hd); m.position.set((sx + s.face[0] * .01) * U, MOUNT_H * U, (sz + s.face[1] * .01) * U); m.rotation.y = Math.atan2(s.face[0], s.face[1]); m.userData.spot = s.key; g.add(m); }
   world.add(g); return g;
 }
-// D's five-storey NHA block: see-through front wall and slabs, so every floor's landing shows from outside.
+// The five-storey NHA block with a node: see-through front wall and slabs, so every floor's landing shows from outside.
 function buildBlock(b) {
-  const g = new T.Group(); g.position.set(b.x * U, 0, b.z * U); g.userData.block = true;
-  const hw = b.w / 2, hd = b.d / 2, stairX = MAP.stairX, H = b.H, wallM = mat(0x8a857b, { roughness: .95 }), slabM = mat(0x55514a, { transparent: true, opacity: .55, depthWrite: false });
+  const g = new T.Group(); g.position.set(b.x * U, (b.base || 0) * U, b.z * U); g.rotation.y = b.rot || 0; g.userData.block = true;
+  const hw = b.w / 2, hd = b.d / 2, sx = stairX(b), H = b.H, wallM = mat(0x8a857b, { roughness: .95 }), slabM = mat(0x55514a, { transparent: true, opacity: .55, depthWrite: false });
   const wb = (w, d, x, z, m, ht = H, y = 0) => box(w * U, ht * U, d * U, m, x * U, (y + ht / 2) * U, z * U);
   g.add(wb(2 * hw, WALL_T, 0, -hd, wallM), wb(WALL_T, 2 * hd, -hw, 0, wallM), wb(WALL_T, 2 * hd, hw, 0, wallM));
   g.add(wb(2 * hw, WALL_T, 0, hd, glass(0x8a857b)));                       // front wall: see-through
-  g.add(wb(WALL_T, 2 * hd, stairX, 0, wallM));                             // stairwell wall, the node is on its landing side
-  g.add(wb(1.2, .06, (stairX + hw) / 2, hd + .06, mat(0x5b3a24), 2.1));     // stairwell door
+  g.add(wb(WALL_T, 2 * hd, sx, 0, wallM));                             // stairwell wall, the node is on its landing side
+  g.add(wb(1.2, .06, (sx + hw) / 2, hd + .06, mat(0x5b3a24), 2.1));     // stairwell door
   for (let f = 1; f <= b.floors; f++) g.add(wb(2 * hw + .3, 2 * hd + .3, 0, 0, slabM, .15, f * STOREY));
   world.add(g); return g;
 }
-// A 1.6 m person beside the survivor's node, for scale.
+// A 1.6 m person beside the survivor's node and beside each tower, for scale.
 function buildPerson() {
   const g = new T.Group(), skin = mat(0xd9c2a3, { roughness: .9 }), cloth = mat(0x3f6c8f, { roughness: .9 });
   const body = new T.Mesh(new T.CylinderGeometry(.17 * U, .2 * U, 1.3 * U, 14), cloth); body.position.y = .65 * U;
@@ -293,24 +319,25 @@ function buildPerson() {
 
 function build() {
   built = true;
-  MAP.build(world, U); // the filler buildings, trees, roads, poles: instanced
-  HOUSE_KEYS.forEach(k => buildHouse(MAP.nodeHouses[k])); buildBlock(BLOCK); person = buildPerson();
-  for (const a of MAP.areas) addLabel(a.name, V3(...a.at), 'area', { short: a.short, lift: 1.2, pri: 3 });
-  // E: cones on the open lot
-  for (const [dx, dz] of [[-2, -2], [2, -2], [2, 2], [-2, 2]]) { const cone = new T.Mesh(new T.ConeGeometry(.2 * U, .7 * U, 12), mat(0xff6a00)); cone.position.set((SPOT.E.at[0] + dx) * U, .35 * U, (SPOT.E.at[1] + dz) * U); world.add(cone); }
+  const drawn = MAP.build(world, U); // the filler buildings, trees, roads, poles: instanced
+  heat = window.HeatMap?.({ map: MAP, U, world, group: drawn, calm, onChange: () => { syncHeatPanel(); mmAt = 0; } }) || null;
+  HOUSE_KEYS.forEach(k => buildHouse(place(k).house)); buildBlock(BLOCK); person = buildPerson();
+  for (const a of MAP.areas) addLabel(a.name, V3(...a.at), 'area', { short: a.short, lift: 1.2, pri: 3, far: a.far ?? 450 });
+  // the ground spot: cones on the open lot
+  for (const [dx, dz] of [[-2, -2], [2, -2], [2, 2], [-2, 2]]) { const cone = new T.Mesh(new T.ConeGeometry(.2 * U, .7 * U, 12), mat(0xff6a00)); const [ex, ez] = GROUND_SPOT.at; cone.position.copy(V3(ex + dx, gy(ex + dx, ez + dz) + .35, ez + dz)); world.add(cone); }
   // relay spots: rings, labels and rubble when a spot cannot be reached
   for (const s of RELAY_SPOTS) {
     const ring = new T.Mesh(new T.RingGeometry(1.8 * U, 2.1 * U, 48), new T.MeshBasicMaterial({ color: 0xffffff, side: T.DoubleSide }));
-    ring.rotation.x = -Math.PI / 2; ring.position.set(s.at[0] * U, (s.y + (s.y ? .45 : .03)) * U, s.at[1] * U); world.add(ring); spotRings[s.key] = ring;
-    const heap = new T.Group(); for (let i = 0; i < 6; i++) heap.add(box((.6 + i % 3 * .3) * U, (.3 + i % 2 * .3) * U, (.5 + i % 2 * .4) * U, mat(0x3a3836), (s.at[0] + Math.cos(i) * 1.2) * U, (s.y + (s.y ? .55 : .2)) * U, (s.at[1] + Math.sin(i * 2) * 1.2) * U));
+    ring.rotation.x = -Math.PI / 2; ring.position.copy(V3(s.at[0], s.g + s.y + (s.y ? .45 : .03), s.at[1])); world.add(ring); spotRings[s.key] = ring;
+    const heap = new T.Group(); for (let i = 0; i < 6; i++) heap.add(box((.6 + i % 3 * .3) * U, (.3 + i % 2 * .3) * U, (.5 + i % 2 * .4) * U, mat(0x3a3836), (s.at[0] + Math.cos(i) * 1.2) * U, (s.g + s.y + (s.y ? .55 : .2)) * U, (s.at[1] + Math.sin(i * 2) * 1.2) * U));
     world.add(heap); rubble[s.key] = heap;
-    s.label = addLabel(s.key, V3(s.at[0], s.y + .4, s.at[1] + 2.1), 'spot', { lift: .4, short: s.key, pri: 1 });
+    s.label = addLabel(s.key, V3(s.at[0], s.g + s.y + .4, s.at[1] + 2.1), 'spot', { lift: .4, short: s.key, pri: 1 });
   }
   // barangay hall: two storeys, see-through front wall and floors; desk, laptop, console
-  const hall = new T.Group(); hall.position.set(HALL.at[0] * U, 0, HALL.at[1] * U); world.add(hall);
-  const hm = mat(0x7d786e), hb = (w, d, x, z, m) => box(w * U, HALL.h * U, d * U, m, x * U, HALL.h / 2 * U, z * U);
-  hall.add(hb(2 * HALL.hw, WALL_T, 0, -HALL.hd, hm), hb(WALL_T, 2 * HALL.hd, -HALL.hw, 0, hm), hb(WALL_T, 2 * HALL.hd, HALL.hw, 0, hm), hb(2 * HALL.hw, WALL_T, 0, HALL.hd, glass(0x7d786e)));
-  for (const y of [STOREY, HALL.h]) hall.add(box((2 * HALL.hw + .4) * U, .2 * U, (2 * HALL.hd + .4) * U, mat(0x5d6b78, { transparent: true, opacity: .5, depthWrite: false }), 0, (y + .1) * U, 0));
+  const hall = new T.Group(); hall.position.copy(V3(HALL.x, HALL.base || 0, HALL.z)); hall.rotation.y = HALL.rot || 0; world.add(hall);
+  const hw = HALL.w / 2, hd = HALL.d / 2, hm = mat(0x7d786e), hb = (w, d, x, z, m) => box(w * U, HALL.H * U, d * U, m, x * U, HALL.H / 2 * U, z * U);
+  hall.add(hb(2 * hw, WALL_T, 0, -hd, hm), hb(WALL_T, 2 * hd, -hw, 0, hm), hb(WALL_T, 2 * hd, hw, 0, hm), hb(2 * hw, WALL_T, 0, hd, glass(0x7d786e)));
+  for (const y of [STOREY, HALL.H]) hall.add(box((2 * hw + .4) * U, .2 * U, (2 * hd + .4) * U, mat(0x5d6b78, { transparent: true, opacity: .5, depthWrite: false }), 0, (y + .1) * U, 0));
   hall.add(box(1.4 * U, .05 * U, .7 * U, mat(0x3a2818), 0, .75 * U, -1.5 * U));
   for (const [x, z] of [[-.65, -1.8], [.65, -1.8], [-.65, -1.2], [.65, -1.2]]) hall.add(box(.05 * U, .75 * U, .05 * U, mat(0x4a3b2c), x * U, .375 * U, z * U));
   const lap = new T.Group(); lap.position.set(-.25 * U, .775 * U, -1.45 * U); hall.add(lap);
@@ -320,7 +347,7 @@ function build() {
   const lid = new T.Group(); lid.position.set(0, .02 * U, -.12 * U); lid.rotation.x = -.26; lap.add(lid);
   lid.add(box(.34 * U, .22 * U, .012 * U, mat(0x2b3036), 0, .11 * U, -.007 * U)); laptopScreen.position.set(0, .11 * U, .0 * U); lid.add(laptopScreen);
   laptopScreen.userData.pick = 'laptop'; pickables.push(laptopScreen);
-  addLabel('Barangay hall · BDRRMC post', V3(HALL.at[0], HALL.h, HALL.at[1]), 'house', { lift: 1.2, short: 'Hall', pri: 2 });
+  addLabel(MAP.hallName, hallPt(0, HALL.H, 0), 'house', { lift: 1.2, short: 'Hall', pri: 2 });
   // the real devices, cloned once from the assembled models at true size ("Enlarge devices" scales them up)
   const nodeModel = snapshot(root, [], .207, 'back');
   const rgbM = rgb.m, lowM = low.m;
@@ -329,36 +356,37 @@ function build() {
     n.traverse(o => { if (o.isMesh && o.material === rgbM) o.material = mats.rgb = rgbM.clone(); else if (o.isMesh && o.material === lowM) o.material = mats.low = lowM.clone(); });
     const mark = sprite(0xc6d2d8); mark.userData.pick = 'node:' + p.key; pickables.push(mark);
     const g = new T.Group(); g.add(n); world.add(g, mark);
-    nodeObjs[p.key] = { g, mats, mark, label: addLabel('', new T.Vector3(), 'node', { short: p.key, pri: 0 }) };
+    nodeObjs[p.key] = { g, mats, mark, label: addLabel('', new T.Vector3(), 'node', { short: p.key, pri: 0, far: 300, farShort: true }) };
   }
   // one relay model per spot, shown where a tower stands
   const relayModel = snapshot(relayRoot, [], 4.1, 'bottom');
   for (const s of RELAY_SPOTS) {
-    const o = relayModel.clone(true); o.position.copy(V3(s.at[0], s.y + (s.y ? .35 : 0), s.at[1])); world.add(o); relayObjs[s.key] = o;
-    o.userData.mark = sprite(0xff7a2f); o.userData.mark.userData.pick = 'relay:' + s.key; o.userData.mark.position.copy(V3(s.at[0], s.y + 5, s.at[1])); pickables.push(o.userData.mark); world.add(o.userData.mark);
+    const o = relayModel.clone(true); o.position.copy(V3(s.at[0], s.g + s.y + (s.y ? .35 : 0), s.at[1])); world.add(o); relayObjs[s.key] = o;
+    o.userData.mark = sprite(0xff7a2f); o.userData.mark.userData.pick = 'relay:' + s.key; o.userData.mark.position.copy(V3(s.at[0], s.g + s.y + 5, s.at[1])); pickables.push(o.userData.mark); world.add(o.userData.mark);
+    const who = o.userData.person = buildPerson(); who.position.copy(o.position).add(V3(1.1, 0, .9)); who.visible = false;
   }
-  consoleObj = snapshot(consoleRoot, [desk, usbCable], .45, 'bottom'); consoleObj.position.set((HALL.at[0] + .45) * U, .775 * U, (HALL.at[1] - 1.5) * U); world.add(consoleObj);
-  const usb = new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3([V3(HALL.at[0] + .3, .79, HALL.at[1] - 1.5), V3(HALL.at[0] + .1, .78, HALL.at[1] - 1.3), V3(HALL.at[0] - .07, .79, HALL.at[1] - 1.45)]), 16, .006 * U, 6), mat(0x15181c)); world.add(usb);
-  const cMark = sprite(0x2a6bff); cMark.position.copy(V3(HALL.at[0] + .45, 1.6, HALL.at[1] - 1.5)); cMark.userData.pick = 'laptop'; pickables.push(cMark); world.add(cMark);
+  consoleObj = snapshot(consoleRoot, [desk, usbCable], .45, 'bottom'); consoleObj.position.copy(hallPt(.45, .775, -1.5)); consoleObj.rotation.y = HALL.rot || 0; world.add(consoleObj);
+  const usb = new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3([hallPt(.3, .79, -1.5), hallPt(.1, .78, -1.3), hallPt(-.07, .79, -1.45)]), 16, .006 * U, 6), mat(0x15181c)); world.add(usb);
+  const cMark = consoleMark = sprite(0x2a6bff); cMark.position.copy(hallPt(.45, 1.6, -1.5)); cMark.userData.pick = 'laptop'; pickables.push(cMark); world.add(cMark);
   // links (redrawn when a spot changes)
   for (const key of [...ALL.map(p => p.key), ...RELAY_SPOTS.map(s => s.key)]) { // a node's link to its tower; a tower's link onward
     const line = new T.Line(new T.BufferGeometry().setFromPoints([new T.Vector3(), new T.Vector3()]), new T.LineBasicMaterial({ color: 0xffffff, depthTest: false, transparent: true }));
     line.renderOrder = 9; line.userData.pick = 'link:' + key; pickables.push(line); world.add(line);
-    linkObjs[key] = { line, label: addLabel('', new T.Vector3(), 'link', { pri: 4 }) };
+    linkObjs[key] = { line, label: addLabel('', new T.Vector3(), 'link', { pri: 4, far: 400, farShort: true }) };
   }
   placeAll();
 }
 
-const nodePos = k => { const p = nodePlan(k); return V3(p[0], nodeY(k), p[1]); };
+const nodePos = k => { const p = nodePlan(k); return V3(p[0], baseOf(k) + nodeY(k), p[1]); };
 const nodeTip = k => nodePos(k).add(V3(0, NODE_TIP, 0));
-const endTip = e => e === 'console' ? consoleTip() : spotOf(e) ? V3(spotOf(e).at[0], towerH(spotOf(e)), spotOf(e).at[1]) : nodeTip(e);
-const consoleTip = () => V3(HALL.at[0] + .45, CONSOLE_H, HALL.at[1] - 1.5);
+const endTip = e => e === 'console' ? consoleTip() : spotOf(e) ? V3(spotOf(e).at[0], spotOf(e).g + towerH(spotOf(e)), spotOf(e).at[1]) : nodeTip(e);
+const consoleTip = () => hallPt(.45, CONSOLE_H, -1.5);
 
 // "3 walls · 1 slab · 6 m trees"; "over roofs 23 dB" when the path goes over the buildings in between.
 function obShort(o) {
   const n = (...k) => k.reduce((s, x) => s + o.own[x] + (o.viaRoofs ? 0 : o.other[x]), 0), w = n('chb', 'light', 'part', 'fence'), sl = n('slab'), gi = n('gi');
   const bits = [`${w} wall${w === 1 ? '' : 's'}`]; if (sl) bits.push(`${sl} slab${sl === 1 ? '' : 's'}`); if (gi) bits.push(`${gi} tin roof${gi === 1 ? '' : 's'}`);
-  if (o.viaRoofs && o.over > .5) bits.push(`over roofs ${f0(o.over)} dB`); if (o.fol >= 1) bits.push(`${f0(o.fol)} m trees`);
+  if (o.viaRoofs && o.otherDb > .5) bits.push(`over roofs${o.hill.loss > .5 ? ', a hill' : ''}${o.viaTops ? ' and trees' : ''} ${f0(o.otherDb)} dB`); if (!o.viaRoofs && o.hill.loss > .5) bits.push(`over a hill ${f0(o.hill.loss)} dB`); if (o.fol >= 1 && !o.viaTops) bits.push(`${f0(o.fol)} m trees`);
   return bits.join(' · ');
 }
 // Move the nodes and the relay to their spots, recolour and relabel the links.
@@ -367,26 +395,54 @@ function placeAll() {
   for (const p of ALL) {
     const o = nodeObjs[p.key], pos = nodePos(p.key), [fx, fz] = nodeFace(p.key);
     o.g.position.copy(pos); o.g.rotation.y = Math.atan2(fx, fz); o.g.scale.setScalar(st.big ? 3 : 1);
-    o.mark.position.copy(pos).add(V3(0, st.big ? .75 : .45, 0)); o.label.pos.copy(pos).add(V3(0, st.big ? .3 : .1, 0)); o.label.lift = .7;
+    o.mark.position.copy(pos).add(V3(0, st.big ? .75 : .45, 0)); o.mark.userData.y0 = undefined; o.label.pos.copy(pos).add(V3(0, st.big ? .3 : .1, 0)); o.label.lift = .7;
   }
   consoleObj.scale.setScalar(st.big ? 2 : 1);
   world.children.forEach(g => { if (g.userData.house) g.children.forEach(m => { if (m.userData.spot) m.visible = m.userData.spot !== st.spot[g.userData.house]; }); });
   // the person stands on the survivor's floor, in front of the node
   const k = st.house, pp = nodePlan(k), [fx, fz] = nodeFace(k), fl = floorOf(k);
-  person.position.copy(V3(pp[0] + fx * .7 + fz * .35, fl * STOREY + (fl ? .15 : 0), pp[1] + fz * .7 + fx * .35));
+  person.position.copy(V3(pp[0] + fx * .7 + fz * .35, baseOf(k) + fl * STOREY + (fl ? .15 : 0), pp[1] + fz * .7 + fx * .35));
   const on = new Set(net.towers), one = st.net === 'one';
   for (const s of RELAY_SPOTS) {
     const ok = reachable(s), t = on.has(s.key), o = relayObjs[s.key]; o.userData.on = o.userData.mark.visible = t;
     spotRings[s.key].material.color.setHex(t ? 0xff7a2f : ok ? 0xffffff : 0xd9534f); rubble[s.key].visible = !ok;
     s.label.text = `${s.key}${t ? (one ? ' · relay here' : ' · tower') : ok ? '' : ' · not accessible'}`;
   }
-  const set = (key, a, b, L) => { const o = linkObjs[key]; o.used = true; o.ends = L.ends; o.line.geometry.setFromPoints([a, b]); o.line.geometry.computeBoundingSphere(); o.line.material.color.setHex(marginColor(L.margin)); o.label.pos.copy(a).add(b).multiplyScalar(.5); o.label.text = `${sgn(L.margin)} dB · ${f0(L.d)} m · ${obShort(L.ob)}`; o.label.short = sgn(L.margin); o.label.e.style.borderColor = '#' + marginColor(L.margin).toString(16).padStart(6, '0'); };
+  const set = (key, a, b, L) => { const o = linkObjs[key]; o.used = true; o.ends = L.ends; o.pts = o.label.ends = [a.clone(), b.clone()]; o.up = null; o.line.geometry.setFromPoints([a, b]); o.line.geometry.computeBoundingSphere(); o.line.material.color.setHex(marginColor(L.margin)); o.label.pos.copy(a).add(b).multiplyScalar(.5); o.label.text = `${sgn(L.margin)} dB · ${f0(L.d)} m · ${obShort(L.ob)}`; o.label.short = sgn(L.margin); o.label.e.style.borderColor = '#' + marginColor(L.margin).toString(16).padStart(6, '0'); };
   for (const o of Object.values(linkObjs)) o.used = false;
   // every hop in use: node → tower, tower → tower, tower → console
   for (const p of ALL) { const path = net.node[p.key].path; set(p.key, nodeTip(p.key), endTip(path[1]), link(p.key, path[1])); for (let i = 1; i < path.length - 1; i++) set(path[i], endTip(path[i]), endTip(path[i + 1]), link(path[i], path[i + 1])); }
   for (const o of Object.values(linkObjs)) { o.line.visible = st.links && o.used; o.label.on = o.used; }
-  if (Site.on) syncPanel();
+  syncHeat(); if (Site.on) syncPanel();
 }
+
+/* ---------- signal heatmap (heat.js) ----------
+   From all the towers standing, all the nodes, everything (with the console), or one of them. A tower is heard by a survivor's
+   node; a node or the console is heard by a relay mast. */
+let heat = null, heatWait = 0;
+const HEAT_SETS = { towers: ['All towers', () => net.towers], nodes: ['All nodes', () => ALL.map(p => p.key)], all: ['Everything', () => [...net.towers, ...ALL.map(p => p.key), 'console']] };
+const heatRx = () => { const k = st.heat.src; return k === 'nodes' || k === 'console' || ALL.some(p => p.key === k) ? 'relay' : 'node'; };
+const heatFrom = () => HEAT_SETS[st.heat.src]?.[0].toLowerCase() || (st.heat.src === 'console' ? 'the console' : endOf(st.heat.src).name.replace(/^relay /, 'the tower at '));
+function syncHeat() {
+  if (!heat) return; const H = st.heat, rx = heatRx(), keys = HEAT_SETS[H.src]?.[1]() || [H.src];
+  heat.set({ show: Site.on ? H.show : 'off', sources: keys.map(k => ({ key: k, ...endOf(k) })), rx, h: H.h[rx], value: H.value, k: H.k, R: { ...st.radio }, houses: st.houses });
+}
+/* On the raised heat surface: the markers, the labels and the link lines stand on it, over their true spots, with a thin stem
+   down to each node, tower and the console (which stay on the ground). */
+let stems = null, lifted = false;
+const liftAt = p => heat && heat.raised() ? heat.riseAt(p.x / U, p.z / U) * U : 0;
+function liftMarks() {
+  const on = !!heat?.raised(); if (!on && !lifted) return; lifted = on;
+  const marks = [...ALL.map(p => nodeObjs[p.key].mark), ...RELAY_SPOTS.map(s => relayObjs[s.key].userData.mark), consoleMark], at = [];
+  for (const m of marks) { const u = m.userData; if (u.y0 === undefined) u.y0 = m.position.y; const up = liftAt(m.position); m.position.y = u.y0 + up; if (up && (m === consoleMark || m.visible)) at.push(m.position.x, u.y0, m.position.z, m.position.x, u.y0 + up, m.position.z); }
+  for (const o of Object.values(linkObjs)) {
+    if (!o.pts) continue; const [a, b] = o.pts, ua = liftAt(a), ub = liftAt(b); if (o.up && Math.abs(o.up[0] - ua) < .05 && Math.abs(o.up[1] - ub) < .05) continue;
+    o.up = [ua, ub]; const g = o.line.geometry.attributes.position; g.setXYZ(0, a.x, a.y + ua, a.z); g.setXYZ(1, b.x, b.y + ub, b.z); g.needsUpdate = true; o.line.geometry.computeBoundingSphere();
+  }
+  if (!stems) { stems = new T.LineSegments(new T.BufferGeometry().setAttribute('position', new T.BufferAttribute(new Float32Array(marks.length * 6), 3)), new T.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: .65, depthTest: false })); stems.frustumCulled = false; stems.renderOrder = 9; world.add(stems); }
+  stems.visible = on; stems.geometry.attributes.position.array.set(at); stems.geometry.attributes.position.needsUpdate = true; stems.geometry.setDrawRange(0, at.length / 3);
+}
+function setHeat(o) { Object.assign(st.heat, o); syncHeat(); syncHeatPanel(); }
 
 /* ---------- scripted run (simulated time) ---------- */
 // Each event has a label, so Step can say what comes next.
@@ -473,7 +529,7 @@ function send(k, button) {
     acked: () => { a.relayAck = true; if (!a.consoleAck && live(a)) n.led = 'blue-blink'; hop(a, 0, 'ack'); log(`${p.name} node: ACK from relay ${t1} · LED blinking blue`); },
     gaveUp: () => {
       if (a.has[t1]) { log(`${p.name} node: no ACK heard after 5 tries, but relay ${t1} has the alert and forwards it`); return; }
-      hop(a, 0, 'lost'); a.end = 'failed'; log(`No ACK after 5 tries: no link from ${p.name} to relay ${t1}. ${st.net === 'one' ? 'Pick another relay spot (Auto order P1 → P2 → H → E).' : 'Put a tower nearer, or clear a blocked spot.'}`);
+      hop(a, 0, 'lost'); a.end = 'failed'; log(`No ACK after 5 tries: no link from ${p.name} to relay ${t1}. ${st.net === 'one' ? `Pick another relay spot (Auto order ${AUTO_TEXT}).` : 'Put a tower nearer, or clear a blocked spot.'}`);
     },
   });
 }
@@ -570,18 +626,50 @@ function step() { if (!st.started || st.result) { start(); return; } const e = s
 
 /* ---------- interface: side panel, story strip, Data flow page, Survivor UI, labels ---------- */
 const css = `
-#site-panel{display:flex;flex-direction:column;gap:12px;padding:12px 14px;overflow-y:auto;overflow-x:hidden;min-height:0;font-size:13px}#site-panel[hidden]{display:none}
-#site-panel h3{margin:0 0 6px;font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--mut)}
-#site-panel section[hidden]{display:none}#site-panel label{display:flex;align-items:center;gap:6px;margin:3px 0;white-space:nowrap}#site-panel select{font:inherit;font-size:12px;background:var(--panel);color:var(--tx);border:1px solid var(--line);border-radius:6px;padding:3px 5px;flex:1;min-width:0}
-#site-panel .row{display:flex;flex-wrap:wrap;gap:4px;align-items:center}#site-panel button{border:1px solid var(--line);background:none;color:var(--tx);border-radius:8px;padding:5px 10px;font:inherit;font-size:12px;cursor:pointer}#site-panel button.on{background:#c2410c;border-color:#c2410c;color:#fff}
-#site-panel .status,#site-panel .note{font-size:12px;color:var(--mut)}#site-panel .lg{display:grid;grid-template-columns:auto 1fr;gap:3px 8px;font-size:12px;align-items:center}#site-panel .lg i{width:22px;height:4px;border-radius:2px;display:inline-block}#site-panel .lg i.dot{width:9px;height:9px;border-radius:50%}
-#site-panel label.rng{display:grid;grid-template-columns:8.4em minmax(0,1fr) 4.6em;white-space:normal}#site-panel label.rng input{width:100%;min-width:0}#site-panel label.rng output{text-align:right;font-variant-numeric:tabular-nums}#site-panel input[type=number]{width:5em;font:inherit;background:var(--panel);color:var(--tx);border:1px solid var(--line);border-radius:6px;padding:2px 4px}
-#site-info:empty{display:none}#site-info{border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:12px}#site-info b{display:block;margin-bottom:4px}
+@media(min-width:761px){#app.site-mode{grid-template-columns:1fr 360px}}
+#app.site-mode.sp-closed{grid-template-columns:1fr!important;grid-template-rows:1fr!important}#app.site-mode.sp-closed aside{display:none}
+#site-panel{position:relative;display:flex;flex-direction:column;min-height:0;flex:1;font-size:13px}#site-panel[hidden]{display:none}
+#site-panel .sp-top{flex:none;display:flex;flex-direction:column;gap:7px;padding:10px 14px 9px;border-bottom:1px solid var(--line)}
+#site-panel .sp-head{display:flex;align-items:center;gap:8px}#site-panel .sp-head h2{margin:0;flex:1;font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--mut)}
+#site-panel .sp-tabs{flex:none;display:flex;padding:0 8px;border-bottom:1px solid var(--line);overflow-x:auto;scrollbar-width:none}#site-panel .sp-tabs::-webkit-scrollbar{display:none}
+#site-panel .sp-tabs button{border:0;border-bottom:2px solid transparent;border-radius:0;background:none;color:var(--mut);padding:9px 8px 7px;font-size:12.5px;font-weight:600;white-space:nowrap}
+#site-panel .sp-tabs button[aria-selected="true"]{color:var(--tx);border-bottom-color:var(--acc)}#site-panel .sp-tabs button[hidden]{display:none}
+#site-panel .sp-body{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;padding:12px 14px 18px}
+#site-panel section{display:flex;flex-direction:column;gap:7px}#site-panel section[hidden]{display:none}
+#site-panel h3{margin:8px 0 0;font-size:11.5px;text-transform:uppercase;letter-spacing:.04em;color:var(--mut)}#site-panel section>h3:first-child{margin-top:0}
+#site-panel label{display:flex;align-items:center;gap:6px;margin:0;line-height:1.3}#site-panel label.stk{display:grid;grid-template-columns:minmax(0,1fr);gap:3px}#site-panel label.stk>span{font-size:12px;color:var(--mut)}
+#site-panel select{font:inherit;font-size:12.5px;background:var(--panel);color:var(--tx);border:1px solid var(--line);border-radius:6px;padding:5px 6px;width:100%;min-width:0}
+#site-panel .row{display:flex;flex-wrap:wrap;gap:5px;align-items:center}#site-panel .grow{flex:1}
+#site-panel button{border:1px solid var(--line);background:none;color:var(--tx);border-radius:8px;padding:5px 10px;font:inherit;font-size:12px;cursor:pointer}#site-panel button.on{background:#c2410c;border-color:#c2410c;color:#fff}
+#site-panel button:focus-visible,#site-goto button:focus-visible,#goto-pop button:focus-visible,#site-map-card button:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+#site-panel .seg-s{display:inline-flex}#site-panel .seg-s button{border-radius:0}#site-panel .seg-s button+button{margin-left:-1px}#site-panel .seg-s button:first-child{border-radius:8px 0 0 8px}#site-panel .seg-s button:last-child{border-radius:0 8px 8px 0}
+#site-panel button.sp-x{border:0;padding:2px 7px;font-size:15px;line-height:1;color:var(--mut)}
+#site-panel .status,#site-panel .note{font-size:12px;color:var(--mut);margin:0}
+#site-map-card .mm-credit{font-size:10px;line-height:1.3;color:var(--mut);padding:2px 8px 4px}#site-map-card:has(canvas[hidden]) .mm-credit{border-top:1px solid var(--line)}
+#site-panel details{font-size:12px;color:var(--mut)}#site-panel details summary{cursor:pointer;color:var(--tx);font-weight:600;padding:2px 0}#site-panel details p{margin:6px 0 0}
+#site-panel .checks{display:flex;flex-wrap:wrap;gap:3px 12px}
+#site-panel label.rng{display:grid;grid-template-columns:8.4em minmax(0,1fr) 4.6em}#site-panel label.rng input{width:100%;min-width:0}#site-panel label.rng output{text-align:right;font-variant-numeric:tabular-nums}#site-panel input[type=number]{width:5em;font:inherit;background:var(--panel);color:var(--tx);border:1px solid var(--line);border-radius:6px;padding:2px 4px}
+#site-info{flex:none;position:relative;max-height:42%;overflow:auto;border-top:2px solid var(--acc);background:var(--bg);padding:10px 14px 12px;font-size:12px}#site-info[hidden]{display:none}#site-info b{display:block;margin:0 26px 4px 0}#site-info .sp-x{position:absolute;top:6px;right:8px}
+#sp-open{position:absolute;top:50%;right:0;transform:translateY(-50%);z-index:4;border:1px solid var(--line);border-right:0;border-radius:10px 0 0 10px;background:var(--panel);color:var(--tx);padding:10px 6px;font:600 12px/1.2 system-ui;cursor:pointer;writing-mode:vertical-rl}#sp-open[hidden]{display:none}
+#app.site-mode #viewpoints{display:none}#app.site-mode #ctl{left:12px;transform:none}
+#site-goto{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--panel)}#site-goto[hidden]{display:none}
+#site-goto button{border:0;background:none;color:var(--tx);padding:7px 11px;font:inherit;cursor:pointer;white-space:nowrap}#site-goto button+button{border-left:1px solid var(--line)}#site-goto button.on{background:var(--acc);color:#fff}#site-goto button[aria-expanded="true"]{background:var(--bg)}
+#goto-pop{position:absolute;z-index:6;display:flex;flex-direction:column;min-width:190px;max-height:60%;overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:0 10px 28px rgba(0,0,0,.22);padding:4px}#goto-pop[hidden]{display:none}
+#goto-pop button{border:0;background:none;color:var(--tx);text-align:left;padding:7px 10px;border-radius:7px;font:inherit;font-size:13px;cursor:pointer}#goto-pop button:hover{background:var(--bg)}#goto-pop button.on{color:var(--acc);font-weight:600}#goto-pop small{display:block;color:var(--mut);font-size:11px}
+#site-map-card{position:absolute;right:12px;bottom:12px;z-index:3;width:224px;background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:0 6px 20px rgba(0,0,0,.14);overflow:hidden;font-size:12px}#site-map-card[hidden]{display:none}
+#site-map-card .mm-head{display:flex;gap:4px;padding:5px 6px}#site-map-card .mm-head button{border:1px solid var(--line);background:none;color:var(--tx);border-radius:7px;padding:3px 8px;font:inherit;font-size:12px;cursor:pointer}#site-map-card .mm-head button[aria-expanded="true"]{background:var(--bg)}#site-map-card .mm-head span{flex:1}
+#site-map-card canvas{display:block;width:100%;cursor:crosshair;touch-action:none;border-top:1px solid var(--line)}#site-map-card canvas[hidden]{display:none}
+#site-map-card .mm-legend{padding:7px 9px 9px;border-top:1px solid var(--line)}#site-map-card .mm-legend[hidden]{display:none}
+#site-map-card .lg{display:grid;grid-template-columns:auto 1fr;gap:3px 8px;font-size:11.5px;align-items:center}#site-map-card .lg+.lg{margin-top:6px}#site-map-card .lg i{width:22px;height:4px;border-radius:2px;display:inline-block}#site-map-card .lg i.dot{width:9px;height:9px;border-radius:50%}#site-map-card .lg i.sq{width:9px;height:9px;border-radius:2px}
+#app.site-mode #site-story{left:12px;transform:none;max-width:calc(100% - 260px)}
 #app.site-mode .ttl{background:rgba(16,22,29,.72);border-radius:10px;padding:8px 10px;color:#e7ecf2}#app.site-mode #node-subtitle{color:#cfd8e3}
 #site-labels{position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:1}#site-labels[hidden]{display:none}
 #site-labels svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}#site-labels path{fill:none;stroke:var(--acc);stroke-width:1.2;opacity:.85}
 .site-label{position:absolute;left:0;top:0;white-space:nowrap;font:600 11px/1.2 system-ui;color:#fff;background:rgba(16,22,29,.78);border-radius:6px;padding:2px 6px;border:1px solid transparent}.site-label.compact{padding:1px 4px}
 .site-label.area{font-weight:500;background:rgba(16,22,29,.6);color:#dfe6ee}.site-label.link{font-weight:500;font-size:10px;border-width:1px 1px 1px 4px}.site-label.spot{background:rgba(255,122,47,.92);color:#111}.site-label.house,.site-label.bldg{font-size:12px}.site-label.node,.site-label.lvl{font-weight:500;font-size:10px}
+#site-panel .cover{display:flex;gap:2px;height:12px;border-radius:4px;overflow:hidden}#site-panel .cover i{display:block;min-width:0}#site-panel .cover-l{display:grid;grid-template-columns:10px 1fr auto;gap:3px 8px;align-items:center;font-size:12px;font-variant-numeric:tabular-nums}#site-panel .cover-l i{width:10px;height:10px;border-radius:3px}
+#site-map-card .mm-heat{padding:6px 9px 8px;border-top:1px solid var(--line);font-size:11px;line-height:1.35}#site-map-card .mm-heat[hidden]{display:none}#site-map-card .mm-heat b{display:block;font-weight:600}#site-map-card .mm-heat .bar{position:relative;height:10px;border:1px solid var(--line);border-radius:3px;margin:3px 0 1px}#site-map-card .mm-heat .bar u{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--tx);box-shadow:0 0 0 1px var(--panel)}#site-map-card .mm-heat .ticks{display:flex;justify-content:space-between;font-variant-numeric:tabular-nums;color:var(--mut)}#site-map-card .mm-heat .ln{display:inline-block;width:20px;height:6px;border-radius:2px;vertical-align:middle;margin-right:5px;background:linear-gradient(#fff,#fff) center/100% 2px no-repeat,#3a3a44}#site-map-card .mm-heat .ln.d{background:repeating-linear-gradient(90deg,#fff 0 5px,transparent 5px 8px) center/100% 2px no-repeat,#3a3a44}#site-map-card .mm-heat span.k{margin-right:10px;white-space:nowrap}#site-map-card .mm-heat .mk{display:block}
+#heat-read{position:absolute;left:0;top:0;z-index:5;pointer-events:none;max-width:270px;background:rgba(16,22,29,.88);color:#e7ecf2;border-radius:8px;padding:5px 9px;font:500 11px/1.35 system-ui;border-left:5px solid #888}#heat-read[hidden]{display:none}#heat-read b{display:block;font-size:13px;font-variant-numeric:tabular-nums}
 #site-quake{position:absolute;top:12px;right:12px;z-index:3;background:#b52b27;color:#fff;font:700 13px/1 system-ui;letter-spacing:.06em;padding:7px 12px;border-radius:999px;pointer-events:none}#site-quake[hidden]{display:none}
 #site-story{position:absolute;left:50%;transform:translateX(-50%);bottom:64px;z-index:3;width:max-content;max-width:calc(100% - 24px);box-sizing:border-box;background:rgba(16,22,29,.88);color:#e7ecf2;border-radius:12px;padding:8px 10px;font-size:12px;pointer-events:none}#site-story[hidden]{display:none}
 #site-story ol{display:flex;flex-wrap:wrap;gap:4px;list-style:none;margin:0 0 6px;padding:0}#site-story li{border:1px solid #3b4a5a;border-radius:999px;padding:2px 8px;color:#aab6c4}
@@ -605,10 +693,10 @@ const css = `
 .sbtn.safe{background:#2fb36b}.sbtn.help{background:#f2c230}.sbtn.trap{background:#c8312a;color:#fff}.sbtn:disabled{opacity:.45;cursor:not-allowed}
 .trapwrap{position:relative}.guardlid{position:absolute;inset:-7px;border-radius:50%;border:2px solid #e8f0f5;background:rgba(214,228,238,.88);color:#0f1720;font:700 12px/1.15 system-ui;cursor:pointer;z-index:1}.guardlid.open{inset:auto;left:50%;bottom:-30px;transform:translateX(-50%);border-radius:999px;padding:3px 10px;background:#e8f0f5;white-space:nowrap;font-size:11px}
 .sv-legend{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px 14px;font-size:12px;max-width:560px}.sv-legend span{display:flex;align-items:center;gap:7px}.sv-legend i{width:9px;height:9px;border-radius:50%;display:inline-block;flex-shrink:0}.sv-legend i.blink{animation:legend-blink 1.4s ease-in-out infinite}
-#app.present #site-panel{font-size:16px}#app.present #site-panel h3{font-size:14px}#app.present #site-panel button,#app.present #site-panel select{font-size:15px}#app.present #site-panel .note,#app.present #site-panel .status{font-size:14px}
+#app.present #site-panel{font-size:16px}#app.present #site-panel h3{font-size:14px}#app.present #site-panel button,#app.present #site-panel select,#app.present #site-goto button,#app.present #goto-pop button{font-size:15px}#app.present #site-panel .note,#app.present #site-panel .status,#app.present #site-panel details,#app.present #site-info{font-size:14px}
 #app.present .site-label{font-size:15px}#app.present .site-label.link,#app.present .site-label.node,#app.present .site-label.lvl{font-size:13px}#app.present #site-story{font-size:16px}#app.present .site-page{font-size:16px}#app.present .site-page .sub,#app.present .flow-cols ol{font-size:14px}#app.present #fc-hint,#app.present #nav-hint{display:none!important}#app.present .ttl{font-size:17px}
 @media(prefers-reduced-motion:reduce){.led.red-blink,.led.blue-blink,.sv-legend i.blink{animation:none}}
-@media(max-width:760px){#site-quake{top:auto;bottom:64px;right:auto;left:12px}#site-story{bottom:60px;padding:6px 8px;font-size:11px}#site-story li{padding:1px 6px;font-size:10px}.hops{grid-template-columns:1fr}.hops .arrow{padding:2px 0}.sv-legend{grid-template-columns:1fr}.flow-cols{grid-template-columns:1fr}.lidp{grid-template-columns:1fr}.lidp .btns{flex-direction:row;flex-wrap:wrap;justify-content:center}.sbtn{width:92px;height:92px}.sbtn svg{width:108px;height:108px}.site-page{padding:12px}}`;
+@media(max-width:760px){#site-panel{overflow-y:auto}#site-panel .sp-body{flex:none;overflow:visible}#site-panel .sp-tabs{position:sticky;top:0;z-index:2;background:var(--panel)}#site-info{position:sticky!important;bottom:0;z-index:2}#site-map-card{width:156px;right:8px;bottom:8px}#site-map-card .mm-heat .mk{display:none!important}#app.site-mode #ar-wrap{display:none!important}#app.site-mode #site-story{max-width:calc(100% - 24px)}#app.site-mode #ctl{left:8px}#site-quake{top:auto;bottom:64px;right:auto;left:12px}#site-story{bottom:60px;padding:6px 8px;font-size:11px}#site-story li{padding:1px 6px;font-size:10px}.hops{grid-template-columns:1fr}.hops .arrow{padding:2px 0}.sv-legend{grid-template-columns:1fr}.flow-cols{grid-template-columns:1fr}.lidp{grid-template-columns:1fr}.lidp .btns{flex-direction:row;flex-wrap:wrap;justify-content:center}.sbtn{width:92px;height:92px}.sbtn svg{width:108px;height:108px}.site-page{padding:12px}}`;
 document.head.append(Object.assign(el('style'), { textContent: css }));
 const app = $('#app'), aside = $('aside');
 const labelLayer = el('div'); labelLayer.id = 'site-labels'; labelLayer.hidden = true; stage.insertBefore(labelLayer, $('#tags'));
@@ -618,67 +706,129 @@ const quakeTag = el('div', '', 'SHAKING'); quakeTag.id = 'site-quake'; quakeTag.
 const STEPS = ['Shaking', 'Nodes wake', 'Button held', 'Node → relay', 'Relay → relay', 'Relay → console', 'On the laptop', 'Help to the node'];
 const story = el('div'); story.id = 'site-story'; story.hidden = true; story.innerHTML = `<ol>${STEPS.map((s, i) => `<li data-i="${i}">${s}</li>`).join('')}</ol><p></p>`; stage.append(story);
 const calm = matchMedia('(prefers-reduced-motion: reduce)'); // no shaking camera and no blinking for people who asked for less motion
+const heatRead = el('div'); heatRead.id = 'heat-read'; heatRead.hidden = true; stage.append(heatRead); // the signal under the pointer
 const panel = el('div'); panel.id = 'site-panel'; panel.hidden = true; aside.append(panel);
 const opt = (v, t, cur) => `<option value="${v}"${v === cur ? ' selected' : ''}>${t}</option>`;
 const placeOpts = () => ALL.map(p => opt(p.key, `${p.name} (${p.area})`, st.house)).join('');
+// The side panel: Run stays on top; the settings sit in tabs (only the tabs a page uses show); what was clicked in the scene
+// shows in a card pinned at the bottom. A section's data-in lists the pages it belongs to, data-pane its tab.
+const TABS = [['scenario', 'Scenario'], ['nodes', 'Nodes & towers'], ['radio', 'Radio'], ['heat', 'Heatmap'], ['view', 'View']];
+const FIRST_TAB = { placement: 'nodes', control: 'scenario', dataflow: 'scenario' };
+let tabOf = { ...FIRST_TAB }; try { Object.assign(tabOf, JSON.parse(localStorage.getItem('kalasag-site-tabs') || '{}')); } catch { /* storage blocked */ }
+const stk = (text, ctl) => `<label class="stk"><span>${text}</span>${ctl}</label>`;
 panel.innerHTML = `
-<section data-in="control dataflow placement"><h3>Run</h3><div class="row"><button data-act="play">Play</button><button data-act="pause">Pause</button><button data-act="step">Step</button><button data-act="reset">Reset</button></div>
- <div class="row" style="margin-top:6px">Speed <button data-speed="0.5">0.5×</button><button data-speed="1">1×</button><button data-speed="2">2×</button></div>
- <div class="row" style="margin-top:6px"><button data-act="present" aria-pressed="false">Present</button><button data-act="demo">Reset demo</button></div><p class="status" id="site-status"></p>
- <p class="note">Space plays or pauses. Present: full screen, larger text. Reset demo: every setting back to its default.</p><p class="sr" id="site-live" aria-live="polite"></p></section>
-<section data-in="control dataflow placement"><h3>Map</h3><p class="note" id="site-scene-note"></p></section>
-<section data-in="control dataflow"><h3>Scenario</h3>
- <label>Survivor in <select data-set="house">${placeOpts()}</select></label>
- <label>Survivor <select data-set="press">${opt('yes', 'holds a button', st.press)}${opt('no', 'cannot press (AUTO)', st.press)}</select></label>
- <label>Button <select data-set="button">${BUTTONS.map(b => opt(b, b, st.button)).join('')}</select></label>
- <label>Intensity <select data-set="intensity">${Object.keys(INTENSITY).map(k => opt(k, `${k} · PGA ${INTENSITY[k]} g`, st.intensity)).join('')}</select></label>
- <p class="note">Intensity → PGA and the ${WAKE_G} g wake threshold are illustrative (PHIVOLCS PEIS read as ≈ MMI bands); the wake duration comes from a shake test.</p>
- <p class="note"><b>Proposed alert rules</b> (pending the S3-14 firmware): a press after shaking is Confirmed; a press with no shaking is Unverified and is checked first; shaking with no press for ${AUTO_WAIT} s sends AUTO; SAFE is logged and no team is sent. Order: confirmed TRAPPED, confirmed NEED HELP, AUTO, unverified.</p></section>
-<section data-in="placement"><h3>Node spots, one node per setting</h3>${HOUSE_KEYS.map(k => `<label>${place(k).name} <select data-house="${k}">${NODE_SPOTS.map(s => opt(s.key, s.name, st.spot[k])).join('')}</select></label>`).join('')}
- <label>NHA D <select data-set="floor">${[1, 2, 3, 4, 5].map(f => opt(String(f), `Floor ${f}, stairwell landing`, String(st.floor))).join('')}</select></label>
- <p class="note">Mounting height ⚠️ not set (reach range, BP 344); drawn at ${MOUNT_H} m above the floor. The NHA block's size and layout are illustrative until the pilot building is confirmed (SDP).</p></section>
-<section data-in="placement control dataflow"><h3>Relay towers</h3><div class="row"><button data-net="one">As built: 1 tower</button><button data-net="network">Network</button></div>
- <p class="note">The V1.0 prototype has one relay tower; a real deployment would have more. The simulation can put a tower on any spot.</p>
+<div class="sp-top"><div class="sp-head"><h2>Simulation</h2><button type="button" class="sp-x" data-act="collapse" aria-label="Hide the side panel" title="Hide the side panel">»</button></div>
+ <div class="row"><button data-act="play" title="Play (Space)">▶ Play</button><button data-act="pause" title="Pause (Space)">Pause</button><button data-act="step">Step</button><button data-act="reset" title="Back to t = 0, same settings">Reset</button></div>
+ <div class="row">Speed <span class="seg-s"><button data-speed="0.5">0.5×</button><button data-speed="1">1×</button><button data-speed="2">2×</button></span><span class="grow"></span><button data-act="present" aria-pressed="false" title="Full screen, larger text">Present</button></div>
+ <div class="row">Map <span class="seg-s">${window.SiteMaps.list.map(([k, t]) => `<button data-map="${k}" aria-pressed="${k === MAP.id}"${k === MAP.id ? ' class="on"' : ''}>${t}</button>`).join('')}</span></div>
+ <p class="status" id="site-status"></p><p class="sr" id="site-live" aria-live="polite"></p></div>
+<div class="sp-tabs" role="tablist" aria-label="Simulation settings">${TABS.map(([k, t]) => `<button type="button" role="tab" data-tab="${k}" aria-selected="false">${t}</button>`).join('')}</div>
+<div class="sp-body">
+<section data-pane="scenario" data-in="control dataflow" role="tabpanel"><h3>Survivor</h3>
+ ${stk('Node', `<select data-set="house">${placeOpts()}</select>`)}
+ ${stk('What the survivor does', `<select data-set="press">${opt('yes', 'Holds a button', st.press)}${opt('no', 'Cannot press (AUTO)', st.press)}</select>`)}
+ ${stk('Button', `<select data-set="button">${BUTTONS.map(b => opt(b, b, st.button)).join('')}</select>`)}
+ <h3>Earthquake</h3>${stk('Intensity', `<select data-set="intensity">${Object.keys(INTENSITY).map(k => opt(k, `${k} · PGA ${INTENSITY[k]} g`, st.intensity)).join('')}</select>`)}
+ <details><summary>About the intensity and the alert rules</summary><p>Intensity → PGA and the ${WAKE_G} g wake threshold are illustrative (PHIVOLCS PEIS read as ≈ MMI bands); the wake duration comes from a shake test.</p>
+ <p><b>Proposed alert rules</b> (pending the S3-14 firmware): a press after shaking is Confirmed; a press with no shaking is Unverified and is checked first; shaking with no press for ${AUTO_WAIT} s sends AUTO; SAFE is logged and no team is sent. Order: confirmed TRAPPED, confirmed NEED HELP, AUTO, unverified.</p></details></section>
+<section data-pane="nodes" data-in="placement" role="tabpanel"><h3>Node spots, one node per setting</h3>${HOUSE_KEYS.map(k => stk(place(k).name, `<select data-house="${k}">${NODE_SPOTS.map(s => opt(s.key, s.name, st.spot[k])).join('')}</select>`)).join('')}
+ ${stk(MAP.places.find(p => p.block).name, `<select data-set="floor">${[1, 2, 3, 4, 5].map(f => opt(String(f), `Floor ${f}, stairwell landing`, String(st.floor))).join('')}</select>`)}
+ <details><summary>About the node spots</summary><p>Mounting height ⚠️ not set (reach range, BP 344); drawn at ${MOUNT_H} m above the floor. ${MAP.blockNote}</p></details></section>
+<section data-pane="nodes" data-in="placement control dataflow"><h3>Relay towers</h3><div class="row"><button data-net="one">As built: 1 tower</button><button data-net="network">Network</button></div>
  ${RELAY_SPOTS.map(s => `<label><input type="checkbox" data-tower="${s.key}"${st.towers[s.key] ? ' checked' : ''}> Tower at ${s.key} · ${s.where}</label>`).join('')}
- <label>1 tower at <select data-set="relayPick">${opt('auto', 'Auto (P1 → P2 → H → E)', 'auto')}${RELAY_SPOTS.map(s => opt(s.key, s.name, '')).join('')}</select></label>
- <div class="row" style="margin-top:4px">Reachable after the quake: ${['P1', 'P2', 'H', 'M'].map(k => `<label><input type="checkbox" data-access="${k}" checked> ${k}</label>`).join('')}</div><p class="status" id="site-relay"></p></section>
-<section data-in="placement control"><h3>Radio what-if</h3><div class="row"><button data-preset="nominal">Nominal</button><button data-preset="worst">Worst case</button></div>
+ ${stk('As built: the one tower at', `<select data-set="relayPick">${opt('auto', `Auto (${AUTO_TEXT})`, 'auto')}${RELAY_SPOTS.map(s => opt(s.key, s.name, '')).join('')}</select>`)}
+ <span class="note">Reachable after the quake</span><div class="checks">${ROOF_SPOTS.map(({ key: k }) => `<label><input type="checkbox" data-access="${k}" checked> ${k}</label>`).join('')}</div><p class="status" id="site-relay"></p>
+ <details><summary>About the towers</summary><p>The V1.0 prototype has one relay tower; a real deployment would have more. The simulation can put a tower on any spot.</p></details></section>
+<section data-pane="radio" data-in="placement control" role="tabpanel"><h3>Radio what-if</h3><div class="row"><button data-preset="nominal">Nominal</button><button data-preset="worst">Worst case</button></div>
  ${RADIO_UI.map(([k, label, min, max, stp]) => `<label class="rng">${label}<input type="range" data-radio="${k}" min="${min}" max="${max}" step="${stp}" value="${st.radio[k]}"><output data-out="${k}"></output></label>`).join('')}
  <label>Seed <input type="number" data-radio="seed" min="1" max="99999" step="1" value="${st.radio.seed}"><button data-act="newseed">New seed</button></label><p class="note" id="site-radio-note"></p></section>
-<section data-in="control dataflow placement"><h3>Show</h3><label><input type="checkbox" data-show="links" checked> Links</label><label>Labels <select data-set="labels">${opt('point', 'Pointing at it', st.labels)}${opt('over', 'Over it', st.labels)}${opt('off', 'Off', st.labels)}</select></label>
- <label><input type="checkbox" data-show="follow"> Follow the alert (camera)</label><label><input type="checkbox" data-show="big"> Enlarge devices (nodes 3×, console 2×)</label></section>
-<section data-in="placement control"><h3>Legend</h3><div class="lg"><i style="background:#2fb36b"></i>Link margin ≥ ${FADE_MARGIN} dB (the fading margin wanted)<i style="background:#e0a021"></i>0–${FADE_MARGIN} dB: works, little room for fading<i style="background:#d9534f"></i>below 0 dB: most packets lost</div>
- <div class="lg" style="margin-top:6px"><i class="dot" style="background:#ff2a2a"></i>Pulse: alert<i class="dot" style="background:#2a6bff"></i>Pulse: ACK<i class="dot" style="background:#2fb36b"></i>Pulse: help message · a pulse that fades halfway was lost</div>
- <p class="note" id="site-legend-note"></p></section>
-<section id="site-info" data-in="placement control dataflow"></section>`;
+<section data-pane="heat" data-in="placement control" role="tabpanel"><h3>Signal heatmap</h3>
+ <div class="row"><span class="seg-s" role="group" aria-label="Show the heatmap">${[['off', 'Off'], ['paint', 'Painted'], ['raise', 'Raised'], ['both', 'Both']].map(([k, t]) => `<button type="button" data-heat-show="${k}">${t}</button>`).join('')}</span></div>
+ ${stk('Signal from', `<select data-heat="src"><optgroup label="Together (the strongest at each spot)">${Object.entries(HEAT_SETS).map(([k, [t]]) => opt(k, t, st.heat.src)).join('')}</optgroup><optgroup label="One relay tower">${RELAY_SPOTS.map(s => opt(s.key, `${s.key} · ${s.where}`, '')).join('')}</optgroup><optgroup label="One node">${ALL.map(p => opt(p.key, `${MAP.places.find(q => q.key === p.key).name} · ${p.area}`, '')).join('')}</optgroup><optgroup label="Console">${opt('console', 'Console · barangay hall', '')}</optgroup></select>`)}
+ <div class="row">Value <span class="seg-s" role="group" aria-label="Value"><button type="button" data-heat-value="signal">Signal (dBm)</button><button type="button" data-heat-value="margin">Margin (dB)</button></span></div>
+ <label class="rng">Receiver height<input type="range" data-heat="h" min="1" max="20" step=".1"><output data-out="heat-h"></output></label>
+ <label class="rng">Raised scale<input type="range" data-heat="k" min=".5" max="5" step=".5"><output data-out="heat-k"></output></label>
+ <p class="status" id="heat-who"></p><p class="status" id="heat-status" role="status"></p>
+ <h3>Homes covered</h3><div id="heat-cover"></div>
+ <details><summary>About the heatmap</summary><p>An estimate from the same link budget as the links, without fading; not a measurement. Each spot is the straight path from the antenna, with what it crosses on the map. Inside a house its walls count. Several antennas: the strongest at each spot. Margin: the weaker of the two directions, over the receiver's limit for the spreading factor. White lines: solid at +${FADE_MARGIN} dB, dashed at 0 dB. Raised: the height above the ground is the signal above the receiver's limit. The markers, labels and link lines then stand on that surface, each over its true spot (the white stem). The lines and the raised surface are smoothed over about 60 m; the colours are not. Homes covered: each home's margin on its ground floor, at its middle. With this tab open, click a tower, a node or the laptop to see its signal.</p></details></section>
+<section data-pane="view" data-in="control dataflow placement" role="tabpanel"><h3>Show</h3><label><input type="checkbox" data-show="links" checked> Links and their margins</label>
+ ${stk('Labels', `<select data-set="labels">${opt('point', 'Pointing at it', st.labels)}${opt('over', 'Over it', st.labels)}${opt('off', 'Off', st.labels)}</select>`)}
+ ${MAP.setHouses ? stk('Estimated houses (on lots without data)', `<select data-set="houses">${opt('off', 'Off', st.houses)}${opt('show', 'Show (look only)', st.houses)}${opt('count', 'Show and count in the radio', st.houses)}</select>`) : ''}
+ <label><input type="checkbox" data-show="follow"> Follow the alert (camera)</label><label><input type="checkbox" data-show="big"> Enlarge devices (nodes 3×, console 2×)</label>
+ <h3>Settings</h3><div class="row"><button data-act="demo" title="Every setting back to its default">Reset demo</button></div>
+ <details><summary>About this model</summary><p id="site-scene-note"></p><p id="site-legend-note"></p></details></section>
+</div>
+<div id="site-info" hidden></div>`;
+// Reopens the side panel after » hid it.
+const spOpen = el('button', '', 'Settings «'); spOpen.id = 'sp-open'; spOpen.type = 'button'; spOpen.hidden = true; spOpen.title = 'Show the side panel'; stage.append(spOpen);
+let spClosed = false; try { spClosed = localStorage.getItem('kalasag-site-panel') === 'closed'; } catch { /* storage blocked */ }
+function setPanelClosed(on) {
+  spClosed = on; app.classList.toggle('sp-closed', on && Site.on); spOpen.hidden = !(on && Site.on && view);
+  try { localStorage.setItem('kalasag-site-panel', on ? 'closed' : 'open'); } catch { /* storage blocked */ }
+  dispatchEvent(new Event('resize'));
+}
+spOpen.onclick = () => setPanelClosed(false);
+function showTab(k) {
+  if (view && FIRST_TAB[view]) { tabOf[view] = k; try { localStorage.setItem('kalasag-site-tabs', JSON.stringify(tabOf)); } catch { /* storage blocked */ } }
+  syncTabs();
+}
+function syncTabs() {
+  const secs = [...panel.querySelectorAll('section[data-in]')], here = secs.filter(s => s.dataset.in.split(' ').includes(view)), has = new Set(here.map(s => s.dataset.pane));
+  const cur = has.has(tabOf[view]) ? tabOf[view] : TABS.map(t => t[0]).find(k => has.has(k));
+  panel.querySelectorAll('.sp-tabs [data-tab]').forEach(b => { b.hidden = !has.has(b.dataset.tab); const on = b.dataset.tab === cur; b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1; });
+  secs.forEach(s => { s.hidden = !(here.includes(s) && s.dataset.pane === cur); });
+}
+panel.querySelector('.sp-tabs').addEventListener('keydown', e => { // arrow keys move between the tabs
+  if (!['ArrowLeft', 'ArrowRight'].includes(e.key)) return;
+  const tabs = [...panel.querySelectorAll('.sp-tabs [data-tab]:not([hidden])')], i = tabs.indexOf(document.activeElement); if (i < 0) return;
+  const n = tabs[(i + (e.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length]; showTab(n.dataset.tab); n.focus(); e.preventDefault();
+});
 const radioSel = k => panel.querySelector(`[data-radio="${k}"]`);
 function syncRadio() {
   const R = st.radio, unit = Object.fromEntries(RADIO_UI.map(r => [r[0], r[5]]));
   for (const [k] of RADIO_UI) { radioSel(k).value = R[k]; panel.querySelector(`[data-out="${k}"]`).textContent = k === 'sf' ? `SF${R.sf}` : k === 'mast' ? `${R.mast.toFixed(2)} m` : `${R[k]}${unit[k] ? ' ' + unit[k] : ''}`; }
   radioSel('seed').value = R.seed;
   $('#site-radio-note').textContent = `SF${R.sf}: sensitivity ≈ ${dbm(sens())} dBm, an alert ≈ ${f0(toa(ALERT_BYTES) * 1000)} ms on air, an ACK ≈ ${f0(toa(ACK_BYTES) * 1000)} ms. Node EIRP ≈ ${f1(R.tx - CABLE.node + GAIN.node)} dBm, relay ≈ ${f1(RELAY_TX - CABLE.relay + GAIN.relay)} dBm. Relay antenna tip ≈ ${f1(relayTipH())} m above its spot (the model is drawn at full mast height).`;
-  $('#site-legend-note').textContent = `Illustrative budget at 915 MHz: free-space loss up to the two-ray breakpoint (4·hT·hR/λ, from the antenna heights), then n = ${R.nFar}; + what the straight line crosses on the map: for the buildings at each end ${R.wall} dB per concrete wall or partition, ${LIGHT_WALL} dB per light wall, ${R.slab} dB per slab, ${GI_ROOF} dB per tin roof (illustrative); the buildings in between count the same way through their walls, or the path goes over their roofs (knife-edge diffraction, ITU-R P.526, Deygout), whichever loses less; tree canopy by Weissberger's model (≈ ${f1(weissberger(1))} dB per metre up to 14 m)${R.debris ? `; + ${R.debris} dB debris at the nodes` : ''}; − cable loss at each end (node ${CABLE.node}, relay ${CABLE.relay}, console ${CABLE.console} dB, estimates); against SX1262 SF${R.sf} BW125 ≈ ${dbm(sens())} dBm. TX: node and console ${R.tx} dBm (S3-05 radio sheet: 21 dBm, assumed), relay ${RELAY_TX} dBm (≈ 200 mW EIRP with its 8 dBi antenna); antennas ${GAIN.node} / ${GAIN.relay} / ${GAIN.console} dBi (parts register). Fading: random normal, σ = ${R.sigma} dB. The map is drawn at true size (illustrative, not a survey). Timing is not to scale: pulses are slowed down to be seen and the waits are shortened. Devices are drawn at true size unless enlarged; the person is 1.6 m tall. Click a link, a node or the laptop.`;
+  $('#site-legend-note').textContent = `Illustrative budget at 915 MHz: free-space loss up to the two-ray breakpoint (4·hT·hR/λ, from the antenna heights), then n = ${R.nFar}; + what the straight line crosses on the map: for the buildings at each end ${R.wall} dB per concrete wall or partition, ${LIGHT_WALL} dB per light wall, ${R.slab} dB per slab, ${GI_ROOF} dB per tin roof (illustrative); the buildings in between count the same way through their walls, or the path goes over their roofs (knife-edge diffraction, ITU-R P.526, Deygout), whichever loses less${MAP.terrain ? '; a hilltop that stands above the line between the two ends counts as an edge too, and the path may go over the treetops instead of through the canopy' : ''}; tree canopy by Weissberger's model (≈ ${f1(weissberger(1))} dB per metre up to 14 m)${R.debris ? `; + ${R.debris} dB debris at the nodes` : ''}; − cable loss at each end (node ${CABLE.node}, relay ${CABLE.relay}, console ${CABLE.console} dB, estimates); against SX1262 SF${R.sf} BW125 ≈ ${dbm(sens())} dBm. TX: node and console ${R.tx} dBm (S3-05 radio sheet: 21 dBm, assumed), relay ${RELAY_TX} dBm (≈ 200 mW EIRP with its 8 dBi antenna); antennas ${GAIN.node} / ${GAIN.relay} / ${GAIN.console} dBi (parts register). Fading: random normal, σ = ${R.sigma} dB. ${MAP.note} Drawn at true size. Timing is not to scale: pulses are slowed down to be seen and the waits are shortened. Devices are drawn at true size unless enlarged; the people by the survivor's node and the towers are 1.6 m tall. Click a link, a node or the laptop.`;
 }
 function fillPlaces() {
   panel.querySelector('[data-set="house"]').innerHTML = placeOpts();
   $('#sv-house').innerHTML = ALL.map(p => opt(p.key, p.name, uiHouse)).join('');
-  $('#site-scene-note').textContent = `${MAP.note} Drawn at true size, about 800 × 950 m: A dense area, B subdivision, C main road, D NHA blocks (pick D's floor in Placement), one node each. The relay spots are on high ground: P1 on an NHA block roof, P2 on a four-storey building by the main road, H on the school roof, M on the midway building; E is on the ground. The barangay hall is about 620 m from the houses (assumed).`;
+  $('#site-scene-note').textContent = `${MAP.note} ${MAP.scene}`;
 }
 // Every control back to the state's values (after Reset demo).
 function syncControls() {
-  for (const k of ['house', 'floor', 'button', 'intensity', 'press', 'relayPick', 'labels']) { const e = panel.querySelector(`[data-set="${k}"]`); if (e) e.value = st[k]; }
+  MAP.setHouses?.(st.houses); if (mmT) drawBase();
+  for (const k of ['house', 'floor', 'button', 'intensity', 'press', 'relayPick', 'labels', 'houses']) { const e = panel.querySelector(`[data-set="${k}"]`); if (e) e.value = st[k]; }
   for (const k of HOUSE_KEYS) panel.querySelector(`[data-house="${k}"]`).value = st.spot[k];
-  for (const k of ['P1', 'P2', 'H', 'M']) panel.querySelector(`[data-access="${k}"]`).checked = st.access[k];
+  for (const { key: k } of ROOF_SPOTS) panel.querySelector(`[data-access="${k}"]`).checked = st.access[k];
   for (const s of RELAY_SPOTS) panel.querySelector(`[data-tower="${s.key}"]`).checked = st.towers[s.key];
   for (const k of ['links', 'follow', 'big']) panel.querySelector(`[data-show="${k}"]`).checked = st[k];
-  syncRadio();
+  syncRadio(); syncHeatPanel();
+}
+// The Heatmap tab and the legend on the map card.
+function syncHeatPanel() {
+  const H = st.heat, rx = heatRx(), on = H.show !== 'off', sig = H.value === 'signal', sel = (a, v) => panel.querySelectorAll(`[data-heat-${a}]`).forEach(b => { const y = b.dataset[a === 'show' ? 'heatShow' : 'heatValue'] === v; b.classList.toggle('on', y); b.setAttribute('aria-pressed', String(y)); });
+  sel('show', H.show); sel('value', H.value); panel.querySelector('[data-heat="src"]').value = H.src;
+  const hIn = panel.querySelector('[data-heat="h"]'), kIn = panel.querySelector('[data-heat="k"]'); if (document.activeElement !== hIn) hIn.value = H.h[rx]; kIn.value = H.k; kIn.disabled = !['raise', 'both'].includes(H.show);
+  panel.querySelector('[data-out="heat-h"]').textContent = `${f1(H.h[rx])} m`; panel.querySelector('[data-out="heat-k"]').textContent = `${H.k} m/dB`;
+  const one = spotOf(H.src), none = one && !net.towers.includes(H.src);
+  $('#heat-who').textContent = `From ${heatFrom()}${none ? ' (no tower stands there now)' : ''}, heard by ${rx === 'node' ? `a survivor's node (${GAIN.node} dBi)` : `a relay mast (${GAIN.relay} dBi)`} ${f1(H.h[rx])} m above the ground or floor. Estimate, not a measurement.`;
+  const say = !on ? 'Off.' : !heat ? 'Starts with the 3D scene.' : heat.busy ? `Tracing the paths… ${f0(100 * (1 - heat.busy / Math.max(1, heat.total)))} % (coarse first)${heat.slices ? ' · on the page itself, so only to every 2nd spot' : ''}` : `Traced every ${heat.step * (heat.slices ? 2 : 1)} m.`;
+  if ($('#heat-status').textContent !== say) $('#heat-status').textContent = say;
+  const c = on && heat?.coverage, pct = v => c.done ? 100 * v / c.done : 0, rows = c ? [['#2fb36b', `≥ ${FADE_MARGIN} dB margin`], ['#e0a021', `0–${FADE_MARGIN} dB`], ['#d9534f', 'below 0 dB']] : [];
+  const html = !on ? '<p class="status">Shown with the heatmap.</p>' : !c || !c.done ? '<p class="status">Counting…</p>' : `<div class="cover" role="img" aria-label="${rows.map(([, t], i) => `${f0(pct(c.counts[i]))} % ${t}`).join(', ')}">${rows.map(([k], i) => `<i style="background:${k};flex:${c.counts[i]} 0 0"></i>`).join('')}</div><div class="cover-l" style="margin-top:6px">${rows.map(([k, t], i) => `<i style="background:${k}"></i><span>${t}</span><span>${f0(pct(c.counts[i]))} % · ${c.counts[i].toLocaleString('en')}</span>`).join('')}</div><p class="status" style="margin-top:5px">${c.done < c.of ? `${heat.slices ? 'A sample of' : 'So far'} ${c.done.toLocaleString('en')} of the ${c.of.toLocaleString('en')} homes` : `Of ${c.of.toLocaleString('en')} homes ${MAP.boundary ? 'in the barangay' : 'on the map'}`} (buildings; an NHA block counts as one).</p>`;
+  setHTML($('#heat-cover'), html);
+  const lg = mapCard.querySelector('.mm-heat'); lg.hidden = !on; if (!on || !heat) { uiAt = 0; return; }
+  const [lo, hi] = heat.DOMAIN[H.value], at = v => clamp((v - lo) / (hi - lo) * 100, 0, 100);
+  setHTML(lg, `<b>${sig ? 'Signal, dBm' : 'Margin, dB'} (estimate)</b>from ${heatFrom()}<div class="bar" style="background:linear-gradient(90deg,${heat.RAMP.join()})"><u style="left:calc(${at(sig ? sens() : 0)}% - 1px)" title="The receiver's limit"></u></div><div class="ticks"><span>≤ ${dbm(lo)}</span><span>${dbm((lo + hi) / 2)}</span><span>≥ ${dbm(hi)}</span></div><span class="k"><i class="ln"></i>+${FADE_MARGIN} dB margin</span><span class="k"><i class="ln d"></i>0 dB</span><span class="mk">Mark on the scale: the receiver’s limit${sig ? `, ${dbm(sens())} dBm` : ''}.</span>`); uiAt = 0;
 }
 function resetDemo() {
   Object.assign(st, JSON.parse(JSON.stringify(DEFAULTS))); saveLabels(); resetRun(); fillPlaces(); syncControls(); placeAll(); info(''); followAt = '';
   if (Site.on) { buildViewpoints(); setFree(false); goTo('overview', false); Site.view(view); }
 }
-// Nominal also puts the default towers back; Worst case leaves one tower, on the ground at E.
-const PRESETS = { nominal: () => ({ radio: { ...RADIO0, seed: st.radio.seed }, net: 'network', relayPick: 'auto' }), worst: () => ({ radio: { ...RADIO0, debris: 20, sigma: 6, seed: st.radio.seed }, net: 'one', relayPick: 'E' }) };
+// Nominal also puts the default towers back; Worst case leaves one tower, on the ground spot.
+const PRESETS = { nominal: () => ({ radio: { ...RADIO0, seed: st.radio.seed }, net: 'network', relayPick: 'auto' }), worst: () => ({ radio: { ...RADIO0, debris: 20, sigma: 6, seed: st.radio.seed }, net: 'one', relayPick: GROUND_SPOT.key }) };
 const setNet = (mode, pick = 'auto') => { st.net = mode; st.relayPick = pick; if (mode === 'network') st.towers = { ...DEFAULTS.towers }; syncControls(); };
 function setPresent(on) {
   const b = panel.querySelector('[data-act="present"]');
@@ -693,12 +843,19 @@ panel.addEventListener('click', e => {
   else if (a === 'present') setPresent(!app.classList.contains('present')); else if (a === 'demo') resetDemo();
   else if (a === 'newseed') { st.radio.seed = 1 + Math.floor(Math.random() * 99999); resetRun(); syncRadio(); }
   else if (a === 'dashboard') window.Nav?.go('#/interfaces/dashboard');
+  else if (a === 'closeinfo') info('');
+  else if (a === 'collapse') setPanelClosed(true);
+  const tb = e.target.closest('.sp-tabs [data-tab]'); if (tb) showTab(tb.dataset.tab);
+  const hs = e.target.closest('[data-heat-show]')?.dataset.heatShow, hv = e.target.closest('[data-heat-value]')?.dataset.heatValue; if (hs) setHeat({ show: hs }); if (hv) setHeat({ value: hv });
   if (pr) { const p = PRESETS[pr](); st.radio = p.radio; setNet(p.net, p.relayPick); resetRun(); syncRadio(); placeAll(); }
+  const mk = e.target.closest('[data-map]')?.dataset.map; if (mk) { window.SiteMaps.choose(mk); return; }
   const nt = e.target.closest('[data-net]')?.dataset.net; if (nt) { setNet(nt); resetRun(); placeAll(); }
   if (sp) st.speed = Number(sp);
   syncPanel();
 });
 panel.addEventListener('input', e => {
+  const hk = e.target.dataset.heat; // the receiver height traces again: once the slider rests
+  if (hk === 'k') setHeat({ k: Number(e.target.value) }); if (hk === 'h') { st.heat.h[heatRx()] = Number(e.target.value); syncHeatPanel(); clearTimeout(heatWait); heatWait = setTimeout(syncHeat, 250); }
   const k = e.target.dataset.radio; if (!k) return;
   const v = Number(e.target.value); if (!Number.isFinite(v)) return;
   st.radio[k] = k === 'seed' ? Math.max(1, Math.round(v)) : v; if (k === 'seed' || k === 'sigma') resetRun(); // the fading draws follow the seed
@@ -706,15 +863,16 @@ panel.addEventListener('input', e => {
 });
 panel.addEventListener('change', e => {
   const t = e.target;
-  if (t.dataset.set) st[t.dataset.set] = t.value; if (t.dataset.set === 'labels') saveLabels(); if (t.dataset.house) st.spot[t.dataset.house] = t.value;
-  if (t.dataset.set === 'floor') fillPlaces(); // D's name carries its floor
+  if (t.dataset.set) st[t.dataset.set] = t.value; if (t.dataset.set === 'labels') saveLabels(); if (t.dataset.set === 'houses') { MAP.setHouses(t.value); if (mmT) drawBase(); } if (t.dataset.house) st.spot[t.dataset.house] = t.value;
+  if (t.dataset.heat) { if (t.dataset.heat === 'src') setHeat({ src: t.value }); return; }
+  if (t.dataset.set === 'floor') fillPlaces(); // the block's name carries its floor
   if (t.dataset.access) st.access[t.dataset.access] = t.checked; if (t.dataset.show) st[t.dataset.show] = t.checked;
   if (t.dataset.tower) { st.towers[t.dataset.tower] = t.checked; st.net = 'network'; } if (t.dataset.set === 'relayPick') st.net = 'one';
   if (t.dataset.show === 'follow') followAt = '';
   // A hand-picked relay spot that becomes unreachable falls back to Auto.
   if (t.dataset.access && !t.checked && st.relayPick === t.dataset.access) {
     st.relayPick = 'auto'; panel.querySelector('[data-set="relayPick"]').value = 'auto';
-    info(`<b>Spot ${t.dataset.access} is not accessible</b>The one tower goes back to Auto (P1 → P2 → H → E).`);
+    info(`<b>Spot ${t.dataset.access} is not accessible</b>The one tower goes back to Auto (${AUTO_TEXT}).`);
   }
   placeAll();
 });
@@ -742,15 +900,20 @@ function syncPanel() {
   // Screen readers hear each new event once, not the running clock.
   if (last && last[1] !== liveSaid) { liveSaid = last[1]; $('#site-live').textContent = last[1]; }
 }
-function info(html) { $('#site-info').innerHTML = html; }
+// What was clicked in the scene, in the card at the bottom of the side panel (× or Escape closes it).
+function info(html) {
+  const c = $('#site-info'); c.hidden = !html; if (!html) hotLabel = null;
+  c.innerHTML = html ? `<button type="button" class="sp-x" data-act="closeinfo" aria-label="Close">×</button>${html}` : '';
+  if (html && spClosed) setPanelClosed(false);
+}
 const obList = c => { const dB = obDb(), t = Object.keys(OB_NAMES).filter(k => c[k]).map(k => `${c[k]} ${OB_NAMES[k][c[k] === 1 ? 0 : 1]} × ${dB[k]} dB`); return t.length ? t.join(' + ') : 'nothing'; };
 function linkInfo(L) {
   const o = L.ob;
   return `<b>${L.from} → ${L.to}</b>Distance on the map ${f0(L.d)} m · antennas at ${f1(L.hT)} m and ${f1(L.hR)} m · two-ray breakpoint 4·hT·hR/λ ≈ ${f0(L.bp)} m<br>` +
     `Free space to ${f0(Math.min(L.d, L.bp))} m ${f1(L.fs)} dB${L.far ? ` + beyond the breakpoint ${f1(10 * st.radio.nFar)}·log10(${f0(L.d)} / ${f0(L.bp)}) = ${f1(L.far)} dB` : ''}<br>` +
     `The buildings at the ends: ${obList(o.own)} = ${f1(o.ownDb)} dB<br>` +
-    `The buildings in between: through their walls ${obList(o.other)} = ${f1(o.through)} dB; over the roofs (knife-edge, ${o.diff.n} edge${o.diff.n === 1 ? '' : 's'}) ${f1(o.over)} dB → ${o.through === o.over ? 'clear' : o.viaRoofs ? 'over the roofs' : 'through the walls'}, ${f1(o.otherDb)} dB<br>` +
-    `Tree canopy on the path ${f1(o.fol)} m → ${f1(o.folDb)} dB (Weissberger)${L.debris ? ` · debris ${L.debris} dB` : ''} · total path loss ${f1(L.pl)} dB<br>` +
+    `The buildings in between: through their walls ${o.blocked ? 'is not possible (the line runs into the ground)' : `${obList(o.other)} = ${f1(o.through)} dB`}; over the roofs (knife-edge, ${o.diff.n} edge${o.diff.n === 1 ? '' : 's'}) ${f1(o.over)} dB${o.over < Infinity && o.tops < Infinity ? `; over the roofs and treetops ${f1(o.tops)} dB` : ''} → ${o.viaTops ? 'over the roofs and treetops' : o.through === o.over ? 'clear' : o.viaRoofs ? 'over the roofs' : 'through the walls'}, ${f1(o.otherDb)} dB<br>` +
+    `Tree canopy on the path ${f1(o.fol)} m → ${o.viaTops ? 'passed over, 0' : f1(o.folDb)} dB (Weissberger)${L.debris ? ` · debris ${L.debris} dB` : ''} · total path loss ${f1(L.pl)} dB<br>` +
     `EIRP ${f1(L.eirp)} dBm (TX ${txOf(L.tx)} dBm − cable ${CABLE[L.tx]} dB + ${GAIN[L.tx]} dBi) · receive antenna ${GAIN[L.rx]} dBi − cable ${CABLE[L.rx]} dB<br>` +
     `Received ≈ ${dbm(L.prx)} dBm · margin ${sgn(L.margin)} dB over ${dbm(L.sens)} dBm (SF${st.radio.sf}; ${FADE_MARGIN} dB wanted for fading) · SNR ≈ ${sgn(L.snr)} dB<br>` +
     `Fading in the run: random normal, σ = ${st.radio.sigma} dB, seed ${st.radio.seed}.<br><i>Illustrative, not a radio survey.</i>`;
@@ -891,17 +1054,254 @@ cv.addEventListener('pointerup', e => {
   if (!Site.on || !down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 6) return;
   const b = cv.getBoundingClientRect(); mp.set((e.clientX - b.left) / b.width * 2 - 1, -((e.clientY - b.top) / b.height) * 2 + 1); ray.setFromCamera(mp, cam); ray.params.Line.threshold = Math.max(3, cam.position.length() * .012);
   // A node, the relay or the laptop wins over a link line passing close by.
+  if (e.pointerType === 'touch') heatPtr = [e.clientX, e.clientY];
   const hits = ray.intersectObjects(pickables.filter(o => o.visible), false), hit = (hits.find(h => !h.object.isLine) || hits[0])?.object.userData.pick; if (!hit) return;
+  // With the Heatmap tab open and the heatmap on, a click on a marker also shows that antenna's signal.
+  if (st.heat.show !== 'off' && tabOf[view] === 'heat' && !hit.startsWith('link')) setHeat({ src: hit === 'laptop' ? 'console' : hit.split(':')[1] });
   if (hit === 'laptop') { info(`<b>BDRRMC laptop (simulation)</b>The screen lists this run's alerts, most urgent first. The Interfaces → Dashboard page is a separate demo with its own test data; it does not show this run.<br><button type="button" data-act="dashboard" style="margin-top:6px">Open the Dashboard demo</button>`); return; }
   const [kind, k] = hit.split(':');
   if (kind === 'relay') {
     const s = spotOf(k), up = net.up[k]?.path, served = ALL.filter(p => net.node[p.key].tower === k).map(p => p.name);
-    info(`<b>Relay tower at ${s.name}</b>Antenna tip ≈ ${f1(towerH(s))} m above the street${s.y ? ` (mast on a ${f1(s.y)} m roof)` : ''}. Every link counts what its straight line crosses on the map.<br>` +
+    info(`<b>Relay tower at ${s.name}</b>Antenna tip ≈ ${f1(towerH(s))} m above the street${s.y ? ` (mast on a ${f1(s.y)} m roof)` : ''}${MAP.terrain ? `; the ground there is ${sgn(s.g)} m against the hall's corner` : ''}. Every link counts what its straight line crosses on the map.<br>` +
       `Route to the console: ${up ? up.join(' → ') : 'none above 0 dB'}${served.length ? ` · first tower for ${served.join(', ')}` : ''}${up ? `<br>${pairInfo(link(k, up[1]), link(up[1], k))}` : ''}`); return;
   }
-  if (kind === 'link') { const [x, y] = linkObjs[k].ends; info(pairInfo(link(x, y), link(y, x))); }
-  if (kind === 'node') { const n = st.nodes[k], pl = place(k), tw = net.node[k].tower; info(`<b>${pl.name} node</b>${pl.house ? nodeSpot(k).name : 'Stairwell landing wall'} · height ⚠️ not set (drawn at ${MOUNT_H} m above the floor)<br>${n.awake ? `Awake · felt ≈ ${n.felt.toFixed(3)} g` : 'Asleep'} · LED ${ledName[n.led]}<br>First tower: relay ${tw}, route ${net.node[k].path.slice(1).join(' → ')}<br>${pairInfo(link(k, tw), link(tw, k))}`); }
+  if (kind === 'link') { const [x, y] = linkObjs[k].ends; info(pairInfo(link(x, y), link(y, x))); hotLabel = linkObjs[k].label; }
+  if (kind === 'node') { hotLabel = nodeObjs[k].label; const n = st.nodes[k], pl = place(k), tw = net.node[k].tower; info(`<b>${pl.name} node</b>${pl.house ? nodeSpot(k).name : 'Stairwell landing wall'} · height ⚠️ not set (drawn at ${MOUNT_H} m above the floor)<br>${n.awake ? `Awake · felt ≈ ${n.felt.toFixed(3)} g` : 'Asleep'} · LED ${ledName[n.led]}<br>First tower: relay ${tw}, route ${net.node[k].path.slice(1).join(' → ')}<br>${pairInfo(link(k, tw), link(tw, k))}`); }
 });
+
+/* ---------- moving around the map ----------
+   Orbit on the site works like a web map: drag moves across the ground (the point under the pointer stays under it);
+   right-drag, Ctrl-drag or Shift-drag turns and tilts (never below the horizon); the wheel or a pinch zooms toward the
+   pointer; two fingers also move and twist. Arrow keys or W A S D move, Q / E turn, + / − zoom. index.html hands the
+   pointer and the wheel over through Site.drag and Site.wheel; free cam is unchanged. A long trip (Go to, the map card,
+   Follow the alert) rises out of the streets first, travels, then comes down. */
+const gRay = new T.Raycaster(), gNdc = new T.Vector2(), gPlane = new T.Plane(new T.Vector3(0, 1, 0), 0);
+const R_MIN = .6 * U, rMax = () => 1.5 * Math.max(MAP.bounds.x1 - MAP.bounds.x0, MAP.bounds.z1 - MAP.bounds.z0) * U;
+let trip = null, looseLook = false;
+const floorAt = (X, Z) => gy(X / U, Z / U) * U; // the ground's height, in scene units
+// The spot of the map under a screen point: along the ray until it meets the ground (or the raised heat surface).
+function spotUnder(cx, cy) {
+  const b = cv.getBoundingClientRect(); gNdc.set((cx - b.left) / b.width * 2 - 1, -((cy - b.top) / b.height) * 2 + 1);
+  cam.updateMatrixWorld(); gRay.setFromCamera(gNdc, cam); const { origin: o, direction: d } = gRay.ray, B = MAP.bounds;
+  const above = t => { const x = o.x + d.x * t, z = o.z + d.z * t; return o.y + d.y * t - floorAt(x, z) - (heat ? heat.riseAt(x / U, z / U) * U : 0); };
+  let t = 0, far = rMax() * 3, h = above(0); if (h < 0) return null;
+  for (let i = 0; i < 400 && t < far; i++) {
+    const t1 = t + Math.max(U, h * .45); h = above(t1);
+    if (h <= 0) { let a = t, c = t1; for (let k = 0; k < 14; k++) { const m = (a + c) / 2; if (above(m) > 0) a = m; else c = m; } const x = (o.x + d.x * c) / U, z = (o.z + d.z * c) / U; return x > B.x0 && x < B.x1 && z > B.z0 && z < B.z1 ? [x, z] : null; }
+    t = t1;
+  }
+  return null;
+}
+// Under the pointer: the signal there, traced exactly (heat.probe).
+let heatPtr = null, heatFor = '', heatAt = 0;
+cv.addEventListener('pointermove', e => { heatPtr = e.buttons ? null : [e.clientX, e.clientY]; }); cv.addEventListener('pointerleave', e => { if (e.pointerType !== 'touch') heatPtr = null; }); cv.addEventListener('pointerdown', () => { heatPtr = null; });
+function readHeat(now) {
+  if (!heat || st.heat.show === 'off' || !heatPtr || pageOpen()) { if (!heatRead.hidden) heatRead.hidden = true; heatFor = ''; return; }
+  if (now - heatAt < 110) return; heatAt = now;
+  const key = [...heatPtr, cam.position.x, cam.position.y, cam.position.z].map(Math.round).join() + JSON.stringify([st.heat, st.radio]); if (key === heatFor) return; heatFor = key;
+  const s = spotUnder(...heatPtr), p = s && heat.probe(...s); if (!p) { heatRead.hidden = true; return; }
+  const H = st.heat, v = H.value === 'signal' ? p.dbm : p.margin, [lo, hi] = heat.DOMAIN[H.value], c = heat.RAMP[Math.round(clamp((v - lo) / (hi - lo), 0, 1) * (heat.RAMP.length - 1))], o = p.ob;
+  setHTML(heatRead, `<b>${dbm(p.dbm)} dBm · margin ${sgn(p.margin)} dB both ways</b>from ${p.name} · ${f0(p.d)} m<br>${o.ownDb || o.otherDb || o.folDb ? obShort(o) : 'nothing in the way'}`);
+  heatRead.style.borderLeftColor = c; heatRead.hidden = false;
+  const sr = stage.getBoundingClientRect(), x = heatPtr[0] - sr.left, y = heatPtr[1] - sr.top, w = heatRead.offsetWidth, h = heatRead.offsetHeight;
+  heatRead.style.transform = `translate(${Math.round(x + 18 + w > sr.width ? x - w - 14 : x + 18)}px,${Math.round(clamp(y + 14, 4, sr.height - h - 4))}px)`;
+}
+function groundAt(cx, cy) { // the point on the ground (at the look-at height) under a screen point
+  const b = cv.getBoundingClientRect(); gNdc.set((cx - b.left) / b.width * 2 - 1, -((cy - b.top) / b.height) * 2 + 1);
+  cam.updateMatrixWorld(); gRay.setFromCamera(gNdc, cam); gPlane.constant = free ? -floorAt(cam.position.x, cam.position.z) : -cameraTarget.y;
+  const p = gRay.ray.intersectPlane(gPlane, new T.Vector3());
+  return p && p.distanceTo(cam.position) < rMax() * 2 ? p : null;
+}
+// Moves the look-at point, kept over the map and at its height above the ground; both: the camera follows at once (a drag),
+// else it glides (a zoom).
+function moveLook(dx, dz, both = true) {
+  const B = MAP.bounds, m = 80, x = clamp(vpLook.x + dx, (B.x0 - m) * U, (B.x1 + m) * U), z = clamp(vpLook.z + dz, (B.z0 - m) * U, (B.z1 + m) * U);
+  const dy = floorAt(x, z) - floorAt(vpLook.x, vpLook.z);
+  if (both) { cameraTarget.x += x - vpLook.x; cameraTarget.y += dy; cameraTarget.z += z - vpLook.z; }
+  vpLook.x = x; vpLook.y += dy; vpLook.z = z; looseLook = true;
+}
+function panScreen(x0, y0, x1, y1) { const a = groundAt(x0, y0), b = groundAt(x1, y1); if (!a || !b) return; const d = a.sub(b), lim = Math.max(r, 30 * U); if (d.length() > lim) d.setLength(lim); moveLook(d.x, d.z); }
+// Zoom about the point under the pointer: the look-at point moves toward it by the share the distance shrinks.
+function zoomAt(cx, cy, f) {
+  const r0 = rT, r1 = clamp(rT * f, R_MIN, rMax()); if (r1 === r0) return; rT = r1;
+  const g = groundAt(cx, cy); if (g) { const k = 1 - r1 / r0; moveLook((g.x - vpLook.x) * k, (g.z - vpLook.z) * k, false); }
+}
+const turn = (dx, dy) => { thT -= dx * .006; phT = clamp(phT - dy * .006, .06, phMax()); };
+function drag(p, dx, dy, e, pts) {
+  if (free || !Site.on) return false; trip = null;
+  if (pts.size === 1) { if (p.pan || e.ctrlKey || e.shiftKey || (e.buttons & 2)) turn(dx, dy); else panScreen(p.x - dx, p.y - dy, p.x, p.y); }
+  else if (pts.size === 2) {
+    const o = [...pts.values()].find(q => q !== p); if (!o) return true;
+    const x0 = p.x - dx, y0 = p.y - dy, d0 = Math.hypot(x0 - o.x, y0 - o.y), d1 = Math.hypot(p.x - o.x, p.y - o.y);
+    if (d0 > 2 && d1 > 2) { zoomAt((p.x + o.x) / 2, (p.y + o.y) / 2, d0 / d1); thT += Math.atan2(p.y - o.y, p.x - o.x) - Math.atan2(y0 - o.y, x0 - o.x); }
+    panScreen((x0 + o.x) / 2, (y0 + o.y) / 2, (p.x + o.x) / 2, (p.y + o.y) / 2);
+  }
+  return true;
+}
+function wheel(e) { if (free || !Site.on) return false; trip = null; zoomAt(e.clientX, e.clientY, Math.exp(clamp(e.deltaY, -150, 150) * (e.ctrlKey ? .01 : .0015))); return true; }
+// Keys move the map in Orbit (free cam has its own keys in index.html).
+const NAV_KEYS = ['arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'w', 'a', 's', 'd', 'q', 'e', '+', '=', '-', '_'], navKeys = new Set();
+addEventListener('keydown', e => {
+  if (!Site.on || free || typing(e) || pageOpen() || e.ctrlKey || e.metaKey || e.altKey || e.target.closest?.('#site-panel, #goto-pop, #site-goto, #site-map-card, button, select, input, textarea, a')) return;
+  const k = e.key.toLowerCase(); if (NAV_KEYS.includes(k)) { navKeys.add(k); e.preventDefault(); }
+});
+addEventListener('keyup', e => navKeys.delete(e.key.toLowerCase())); addEventListener('blur', () => navKeys.clear());
+function keyMove(dt) {
+  if (!navKeys.size || free) return; trip = null;
+  const K = navKeys, has = (...k) => k.some(x => K.has(x)), sp = Math.max(r, 8 * U) * 1.1 * dt, fx = -Math.sin(th), fz = -Math.cos(th);
+  const f = (has('arrowup', 'w') ? 1 : 0) - (has('arrowdown', 's') ? 1 : 0), s = (has('arrowright', 'd') ? 1 : 0) - (has('arrowleft', 'a') ? 1 : 0);
+  if (f || s) moveLook((fx * f - fz * s) * sp, (fz * f + fx * s) * sp);
+  if (has('q')) thT += dt * 1.2; if (has('e')) thT -= dt * 1.2;
+  if (has('+', '=')) rT = clamp(rT * Math.exp(-dt * 1.6), R_MIN, rMax()); if (has('-', '_')) rT = clamp(rT * Math.exp(dt * 1.6), R_MIN, rMax());
+}
+// A long trip: up first (high enough to see both ends), then down to the view's own distance and tilt.
+function rise(from, r0) {
+  const D = from.distanceTo(vpLook);
+  if (!free && D > Math.max(60 * U, r0 * .8)) { trip = { r: rT, ph: phT }; rT = clamp(Math.max(r0, D * .8), rT, rMax()); phT = Math.min(phT, .95); }
+}
+function travel(key) {
+  closeGoto(); trip = null; looseLook = false;
+  const from = cameraTarget.clone(), r0 = r; goTo(key, false, true); rise(from, r0);
+}
+function lookAtPoint(x, z) {
+  closeGoto(); trip = null;
+  if (free) { const b = cv.getBoundingClientRect(), c = groundAt(b.left + b.width / 2, b.top + b.height / 2) || new T.Vector3(cam.position.x, 0, cam.position.z), P = new T.Vector3(x * U, c.y, z * U); glideTo(cam.position.clone().add(P.clone().sub(c)), P, false); return; }
+  const from = cameraTarget.clone(), r0 = r; vpLook.set(x * U, gy(x, z) * U, z * U); panYT = 0; rT = clamp(r0, 30 * U, 220 * U); phT = Math.min(phT, 1.15); looseLook = true; rise(from, r0);
+}
+
+/* ---------- Go to row ----------
+   Over the scene in place of the device viewpoints: the whole site, the hall, the map's areas (the NHA), and menus for the
+   nodes and the relay spots. */
+const gotoBar = el('div'); gotoBar.id = 'site-goto'; gotoBar.hidden = true; gotoBar.setAttribute('role', 'toolbar'); gotoBar.setAttribute('aria-label', 'Go to');
+$('#inspection-nav').insertBefore(gotoBar, $('#viewpoints'));
+const gotoPop = el('div'); gotoPop.id = 'goto-pop'; gotoPop.hidden = true; gotoPop.setAttribute('role', 'menu'); stage.append(gotoPop);
+const GOTO_MENUS = { nodes: () => ALL.map(p => [p.key, `${p.name} node`, p.area]), towers: () => RELAY_SPOTS.map(s => [s.key, `Relay spot ${s.key}`, s.where]) };
+const vLabel = k => VIEWS.find(v => v[0] === k)?.[1] || k;
+function buildGoto() {
+  const b = (k, t, menu) => `<button type="button"${menu ? ` data-menu="${menu}" aria-haspopup="menu" aria-expanded="false"` : ` data-go="${k}"`}>${t}</button>`;
+  gotoBar.innerHTML = GOTO_TOP.map(k => b(k, vLabel(k))).join('') + b('', 'Nodes ▾', 'nodes') + b('', 'Towers ▾', 'towers');
+  syncGoto();
+}
+function syncGoto() {
+  const cur = looseLook ? '' : currentVp();
+  gotoBar.querySelectorAll('button').forEach(b => { const on = b.dataset.go ? b.dataset.go === cur : GOTO_MENUS[b.dataset.menu]().some(x => x[0] === cur); if (b.classList.contains('on') !== on) { b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); } });
+}
+function openGoto(btn) {
+  const same = !gotoPop.hidden && gotoPop.dataset.menu === btn.dataset.menu; closeGoto(); if (same) return;
+  const cur = looseLook ? '' : currentVp();
+  gotoPop.innerHTML = GOTO_MENUS[btn.dataset.menu]().map(([k, t, sub]) => `<button type="button" role="menuitem" data-go="${k}"${k === cur ? ' class="on"' : ''}>${t}${sub ? `<small>${sub}</small>` : ''}</button>`).join('');
+  gotoPop.dataset.menu = btn.dataset.menu; gotoPop.hidden = false; btn.setAttribute('aria-expanded', 'true');
+  const sr = stage.getBoundingClientRect(), b = btn.getBoundingClientRect();
+  gotoPop.style.left = Math.max(8, Math.min(b.left - sr.left, sr.width - gotoPop.offsetWidth - 8)) + 'px'; gotoPop.style.top = (b.bottom - sr.top + 4) + 'px';
+  gotoPop.querySelector('button')?.focus(); uiAt = 0;
+}
+function closeGoto() { if (gotoPop.hidden) return; gotoPop.hidden = true; gotoBar.querySelectorAll('[aria-expanded="true"]').forEach(b => b.setAttribute('aria-expanded', 'false')); uiAt = 0; }
+gotoBar.addEventListener('click', e => { const t = e.target.closest('button'); if (!t) return; if (t.dataset.menu) openGoto(t); else travel(t.dataset.go); t.blur(); });
+gotoPop.addEventListener('click', e => { const t = e.target.closest('[data-go]'); if (t) travel(t.dataset.go); });
+gotoPop.addEventListener('keydown', e => {
+  const items = [...gotoPop.querySelectorAll('button')], i = items.indexOf(document.activeElement);
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { items[(i + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length]?.focus(); e.preventDefault(); }
+});
+document.addEventListener('pointerdown', e => { if (!gotoPop.hidden && !e.target.closest('#goto-pop, #site-goto')) closeGoto(); }, true);
+addEventListener('keydown', e => { if (e.key !== 'Escape' || !Site.on) return; if (!gotoPop.hidden) { const m = gotoPop.dataset.menu; closeGoto(); gotoBar.querySelector(`[data-menu="${m}"]`)?.focus(); } else if (!$('#site-info').hidden) info(''); });
+
+/* ---------- map card ----------
+   A small plan of the whole map in the corner of the scene: what the camera sees (the orange area), the links in use, the
+   nodes (their LED colour), the towers and the hall. Click a marker to go to it, click elsewhere to look there, drag to
+   move the view. It folds away (remembered), and holds the legend. */
+const mapCard = el('div'); mapCard.id = 'site-map-card'; mapCard.hidden = true;
+mapCard.innerHTML = `<div class="mm-head"><button type="button" data-mm="map" aria-expanded="true" title="Show or hide the map">Map</button><span></span><button type="button" data-mm="legend" aria-expanded="false">Legend</button></div>
+ <canvas role="img" aria-label="Plan of the map: click a marker to go to it, click or drag elsewhere to move the view"></canvas>
+ ${MAP.credit ? `<div class="mm-credit">${MAP.credit}</div>` : ''}
+ <div class="mm-heat" hidden></div>
+ <div class="mm-legend" hidden><div class="lg"><i style="background:#2fb36b"></i>Link margin ≥ ${FADE_MARGIN} dB (the fading margin wanted)<i style="background:#e0a021"></i>0–${FADE_MARGIN} dB: works, little room for fading<i style="background:#d9534f"></i>Below 0 dB: most packets lost</div>
+ <div class="lg"><i class="dot" style="background:#ff2a2a"></i>Pulse: alert<i class="dot" style="background:#2a6bff"></i>Pulse: ACK<i class="dot" style="background:#2fb36b"></i>Pulse: help (one that fades halfway was lost)</div>
+ <div class="lg"><i class="dot" style="background:#c6d2d8;box-shadow:inset 0 0 0 1.5px #333"></i>Map: node (LED colour when lit)<i class="sq" style="background:#ff7a2f"></i>Map: relay tower<i class="sq" style="background:#2a6bff"></i>Map: barangay hall</div></div>`;
+stage.append(mapCard);
+const mmCv = mapCard.querySelector('canvas'), mmBase = document.createElement('canvas');
+let mmT = null, mmAt = 0, mmHits = [], mmOpen = true, mmSaved = ''; // open on a wide stage unless the viewer folded it
+try { mmSaved = localStorage.getItem('kalasag-site-minimap') || ''; } catch { /* storage blocked */ }
+function mmLayout() {
+  const B = MAP.bounds, W = mapCard.clientWidth - 2; if (W < 40) return;
+  const bw = B.x1 - B.x0, bd = B.z1 - B.z0, H = Math.round(clamp(W * bd / bw, 110, 250)), dpr = Math.min(devicePixelRatio || 1, 2), s = Math.min(W / bw, H / bd) * .97;
+  const ox = (W - bw * s) / 2, oz = (H - bd * s) / 2;
+  mmT = { W, H, dpr, s, px: x => ox + (x - B.x0) * s, pz: z => oz + (z - B.z0) * s, mx: X => B.x0 + (X - ox) / s, mz: Y => B.z0 + (Y - oz) / s };
+  for (const c of [mmCv, mmBase]) { c.width = Math.round(W * dpr); c.height = Math.round(H * dpr); } mmCv.style.height = H + 'px';
+  drawBase(); mmAt = 0;
+}
+// The still part: ground, roads, water, buildings (the NHA, the hall and the node buildings picked out), the boundary.
+function drawBase() {
+  const g = mmBase.getContext('2d'), { W, H, dpr, s, px, pz } = mmT;
+  const dark = parseInt((getComputedStyle(document.documentElement).getPropertyValue('--panel').trim() + '000000').slice(1, 3), 16) < 128;
+  const C = dark ? { land: '#1a2024', road: '#56616d', main: '#8a7a55', path: '#3a4148', water: '#2b5866', bld: '#30363d', nha: '#c98a2c', hall: '#3d7cff', node: '#e7ecf2', open: '#22301f', tree: '#24402c', line: '#9aa6b3' }
+    : { land: '#e4e9df', road: '#ffffff', main: '#fbe7b8', path: '#efe9dc', water: '#a6cbd9', bld: '#c7c2b8', nha: '#e3a03a', hall: '#2a6bff', node: '#18202a', open: '#d3dfc3', tree: '#bcd3a8', line: '#5b697a' };
+  g.setTransform(dpr, 0, 0, dpr, 0, 0); g.fillStyle = C.land; g.fillRect(0, 0, W, H);
+  const KIND = { main: C.main, street: C.road, path: C.path, water: C.water, lot: C.open, court: C.open, plaza: C.open, parking: C.road, yard: C.open };
+  for (const r of [...(MAP.ground || [])].sort((a, b) => b.layer - a.layer)) { g.fillStyle = KIND[r.kind] || C.road; g.fillRect(px(r.x0), pz(r.z0), Math.max(.6, (r.x1 - r.x0) * s), Math.max(.6, (r.z1 - r.z0) * s)); }
+  if (MAP.canopy) { g.fillStyle = C.tree; for (const t of MAP.trees) g.fillRect(px(t.x - t.r), pz(t.z - t.r), Math.max(.5, 2 * t.r * s), Math.max(.5, 2 * t.r * s)); }
+  g.lineCap = g.lineJoin = 'round';
+  for (const w of MAP.water || []) { g.strokeStyle = C.water; g.lineWidth = Math.max(1, w.w * s); g.beginPath(); w.pts.forEach(([x, z], i) => g[i ? 'lineTo' : 'moveTo'](px(x), pz(z))); g.stroke(); }
+  for (const rd of MAP.roads || []) { g.strokeStyle = rd.main ? C.main : C.road; g.lineWidth = Math.max(rd.main ? 1.6 : .8, rd.w * s); g.beginPath(); rd.pts.forEach(([x, z], i) => g[i ? 'lineTo' : 'moveTo'](px(x), pz(z))); g.stroke(); }
+  for (const b of [...MAP.buildings, ...(st.houses !== 'off' && MAP.fill || [])]) {
+    g.fillStyle = b.kind === 'nha' ? C.nha : b.kind === 'hall' ? C.hall : b.node ? C.node : C.bld;
+    const w = Math.max(.7, b.w * s), d = Math.max(.7, b.d * s);
+    if (b.rot) { g.save(); g.translate(px(b.x), pz(b.z)); g.rotate(-b.rot); g.fillRect(-w / 2, -d / 2, w, d); g.restore(); } else g.fillRect(px(b.x) - w / 2, pz(b.z) - d / 2, w, d);
+  }
+  if (MAP.boundary) { g.strokeStyle = C.line; g.setLineDash([4, 3]); g.lineWidth = 1.2; g.beginPath(); MAP.boundary.forEach(([x, z], i) => g[i ? 'lineTo' : 'moveTo'](px(x), pz(z))); g.closePath(); g.stroke(); g.setLineDash([]); }
+}
+const hex = c => '#' + c.toString(16).padStart(6, '0');
+const stageMid = () => { const b = cv.getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]; };
+function drawMini() {
+  if (!mmT || !mmOpen || mapCard.hidden) return;
+  const g = mmCv.getContext('2d'), { dpr, px, pz } = mmT, P = v => [px(v.x / U), pz(v.z / U)];
+  g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(mmBase, 0, 0); g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  if (heat && st.heat.show !== 'off') { const b = heat.box, s = mmT.s; g.globalAlpha = .78; g.drawImage(heat.canvas, px(b.x), pz(b.z), b.w * s, b.d * s); g.globalAlpha = 1; }
+  // what the camera sees: its view's four corners on the ground, capped far out
+  const o = cam.position, cap = Math.max(r, 40 * U) * 3, corners = [], lookY = free ? floorAt(o.x, o.z) : Math.min(cameraTarget.y, o.y);
+  cam.updateMatrixWorld();
+  for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+    gNdc.set(x, y); gRay.setFromCamera(gNdc, cam); const d = gRay.ray.direction, h = Math.hypot(d.x, d.z) || 1;
+    let p = d.y < -1e-3 ? o.clone().addScaledVector(d, -Math.max(0, o.y - lookY) / d.y) : null;
+    if (!p || Math.hypot(p.x - o.x, p.z - o.z) > cap) p = new T.Vector3(o.x + d.x / h * cap, 0, o.z + d.z / h * cap);
+    corners.push(P(p));
+  }
+  g.fillStyle = 'rgba(232,89,12,.07)'; g.strokeStyle = 'rgba(232,89,12,.95)'; g.lineWidth = 1.4; g.beginPath(); corners.forEach(([x, y], i) => g[i ? 'lineTo' : 'moveTo'](x, y)); g.closePath(); g.fill(); g.stroke();
+  // the links in use, coloured by their margin
+  if (st.links) for (const [a, b] of hopsInUse()) { const [x0, y0] = P(endTip(a)), [x1, y1] = P(endTip(b)); g.strokeStyle = hex(marginColor(both(a, b))); g.lineWidth = 1.6; g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke(); }
+  mmHits = [];
+  const on = new Set(net.towers);
+  for (const s of RELAY_SPOTS) { const [x, y] = P(V3(s.at[0], 0, s.at[1])), t = on.has(s.key); g.fillStyle = t ? '#ff7a2f' : 'rgba(255,255,255,.85)'; g.strokeStyle = reachable(s) ? '#3b2a1e' : '#d9534f'; g.lineWidth = 1.2; g.fillRect(x - 3.5, y - 3.5, 7, 7); g.strokeRect(x - 3.5, y - 3.5, 7, 7); mmHits.push([x, y, s.key]); }
+  { const [x, y] = P(V3(HALL.x, 0, HALL.z)); g.fillStyle = '#2a6bff'; g.strokeStyle = '#fff'; g.lineWidth = 1.2; g.fillRect(x - 4, y - 4, 8, 8); g.strokeRect(x - 4, y - 4, 8, 8); mmHits.push([x, y, 'hall']); }
+  for (const p of ALL) { const n = st.nodes[p.key], [x, y] = P(nodePos(p.key)); g.fillStyle = n.led === 'off' ? (n.awake ? '#ffffff' : '#c6d2d8') : hex(LED_HEX[n.led]); g.strokeStyle = '#18202a'; g.lineWidth = 1.5; g.beginPath(); g.arc(x, y, 4, 0, 7); g.fill(); g.stroke(); mmHits.push([x, y, p.key]); }
+  // the look-at point
+  const [tx, ty] = P(free ? (groundAt(...stageMid()) || cameraTarget) : cameraTarget); g.strokeStyle = 'rgba(232,89,12,1)'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(tx - 5, ty); g.lineTo(tx + 5, ty); g.moveTo(tx, ty - 5); g.lineTo(tx, ty + 5); g.stroke();
+}
+function setMini(on, save = true) {
+  mmOpen = on; mmCv.hidden = !on; mapCard.querySelector('[data-mm="map"]').setAttribute('aria-expanded', String(on));
+  if (save) { mmSaved = on ? 'open' : 'closed'; try { localStorage.setItem('kalasag-site-minimap', mmSaved); } catch { /* storage blocked */ } }
+  if (on) mmLayout(); uiAt = 0;
+}
+mapCard.querySelector('.mm-head').addEventListener('click', e => {
+  const b = e.target.closest('[data-mm]'); if (!b) return;
+  if (b.dataset.mm === 'map') setMini(!mmOpen);
+  else { const lg = mapCard.querySelector('.mm-legend'); lg.hidden = !lg.hidden; b.setAttribute('aria-expanded', String(!lg.hidden)); uiAt = 0; }
+});
+let mmDrag = null;
+const mmXY = e => { const b = mmCv.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; };
+mmCv.addEventListener('pointerdown', e => { try { mmCv.setPointerCapture(e.pointerId); } catch { /* synthetic pointer */ } mmDrag = { x: e.clientX, y: e.clientY, moved: 0 }; e.preventDefault(); });
+mmCv.addEventListener('pointermove', e => {
+  if (!mmDrag || !mmT) return; mmDrag.moved += Math.abs(e.clientX - mmDrag.x) + Math.abs(e.clientY - mmDrag.y); mmDrag.x = e.clientX; mmDrag.y = e.clientY;
+  if (mmDrag.moved > 4 && !free) { const [X, Y] = mmXY(e); trip = null; moveLook(mmT.mx(X) * U - vpLook.x, mmT.mz(Y) * U - vpLook.z); }
+});
+mmCv.addEventListener('pointerup', e => {
+  if (!mmDrag || !mmT) return; const click = mmDrag.moved <= 4; mmDrag = null; if (!click) return;
+  const [X, Y] = mmXY(e), hit = mmHits.map(h => [Math.hypot(h[0] - X, h[1] - Y), h[2]]).filter(h => h[0] < 9).sort((a, b) => a[0] - b[0])[0];
+  if (hit) travel(hit[1]); else lookAtPoint(mmT.mx(X), mmT.mz(Y));
+});
+mmCv.addEventListener('pointercancel', () => { mmDrag = null; });
+let mmW = 0; new ResizeObserver(() => { const w = mapCard.clientWidth; if (w && w !== mmW && mmOpen) { mmW = w; mmLayout(); } }).observe(mapCard);
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (mmT) drawBase(); });
+new MutationObserver(() => { if (mmT) drawBase(); }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
 
 /* ---------- per-frame update ---------- */
 const LED_HEX = { off: 0xc6d2d8, 'red-blink': 0xff2a2a, 'blue-blink': 0x2a6bff, blue: 0x2a6bff, green: 0x2aff6a };
@@ -913,17 +1313,29 @@ function followTarget() {
   if (!a) return st.hold ? st.hold.k : '';
   return a.at; // the node, a tower or the hall: where the alert (or its ACK, or the help) was last heard
 }
+// Smooth movement: while the view moves and frames take long, fewer pixels are drawn (down to 60 % each way); sharp again when it stands.
+const SHARP = renderer.getPixelRatio(), eyeWas = new T.Vector3(), turnWas = new T.Quaternion(), pace = { ms: 16, need: 1, now: 1, at: 0, seen: 0, moved: 0 };
+function drawAt(k) { if (k !== pace.now) { pace.now = k; renderer.setPixelRatio(SHARP * k); } }
+function keepPace(now) {
+  const ms = now - pace.seen; pace.seen = now;
+  if (eyeWas.distanceTo(cam.position) > cam.position.distanceTo(cameraTarget) * 1e-4 || Math.abs(turnWas.dot(cam.quaternion)) < 1 - 2e-9) { if (now - pace.moved > 250) { pace.ms = 16; pace.at = now; } pace.moved = now; }
+  eyeWas.copy(cam.position); turnWas.copy(cam.quaternion);
+  if (now - pace.moved > 250) return drawAt(1);
+  if (ms < 200) pace.ms += (ms - pace.ms) * .15; // longer: a hidden page or a hitch
+  if (now - pace.at > 400) { const want = pace.ms > 35 ? Math.max(.6, pace.need * .8) : pace.ms < 20 ? Math.min(1, pace.need / .8) : pace.need; if (want !== pace.need) { pace.need = want; pace.at = now; } }
+  drawAt(pace.need);
+}
 function update(dt) {
   if (st.playing) advance(dt * st.speed);
   const now = performance.now();
   if (!surv.hidden) renderSurvivor();
   if (!Site.on) return;
-  // The map is 950 m across and the devices a few centimetres: the depth range follows the camera, so neither flickers.
-  const dc = cam.position.distanceTo(free ? vpLook : cameraTarget), near = clamp(Math.min(dc, Math.max(cam.position.y, 1)) * .004, .02, 40), far = Math.max(dc * 8, 3e4);
+  // The map is a kilometre or more across and the devices a few centimetres: the depth range follows the camera, so neither flickers.
+  const dc = cam.position.distanceTo(free ? vpLook : cameraTarget), near = clamp(Math.min(dc, Math.max(cam.position.y - floorAt(cam.position.x, cam.position.z), 1)) * .004, .02, 40), far = Math.max(dc * 8, 3e4);
   if (Math.abs(cam.near - near) > near * .1 || Math.abs(cam.far - far) > far * .1) { cam.near = near; cam.far = far; cam.updateProjectionMatrix(); }
   // A true-size device far from the camera is under a pixel: draw only its marker (a node model is about 600 meshes).
   const near3 = (o, m) => { o.visible = cam.position.distanceTo(o.position) < m * U; };
-  for (const p of ALL) near3(nodeObjs[p.key].g, st.big ? 150 : 50); for (const o of Object.values(relayObjs)) { o.visible = o.userData.on; if (o.visible) near3(o, 400); } near3(consoleObj, st.big ? 80 : 40);
+  for (const p of ALL) near3(nodeObjs[p.key].g, st.big ? 150 : 50); for (const o of Object.values(relayObjs)) { o.visible = o.userData.on; if (o.visible) near3(o, 400); o.userData.person.visible = o.visible; } near3(consoleObj, st.big ? 80 : 40);
   // earthquake: the whole site shakes, the buildings sway a little on their own (a banner only, under reduced motion)
   quakeTag.hidden = !st.quake; if (st.quake) quakeTag.textContent = `SHAKING · intensity ${st.intensity}`;
   const q = st.playing && !calm.matches && st.quake, a = q ? Math.max(0, q.pga * 6 * Math.min(1, st.t - q.t0, (q.t0 + q.dur - st.t) / 1.5)) : 0;
@@ -941,27 +1353,35 @@ function update(dt) {
   st.pulses = st.pulses.filter(p => {
     const k = (st.t - p.t0) / p.dur;
     if (k >= 1 || k < 0) { world.remove(p.s); return false; }
-    p.s.position.lerpVectors(p.a, p.b, p.lost ? Math.min(k, .55) : k); p.s.material.opacity = p.lost && k > .55 ? 1 - (k - .55) / .45 : 1; return true;
+    const u = p.lost ? Math.min(k, .55) : k; p.s.position.lerpVectors(p.a, p.b, u); p.s.position.y += liftAt(p.a) * (1 - u) + liftAt(p.b) * u; p.s.material.opacity = p.lost && k > .55 ? 1 - (k - .55) / .45 : 1; return true;
   });
-  placeLabels();
-  if (st.follow && view === 'control') { const tgt = followTarget(); if (tgt && tgt !== followAt) { followAt = tgt; goTo(tgt, false); } }
+  keyMove(dt);
+  if (trip && cameraTarget.distanceTo(vpLook) < Math.max(r * .12, 3 * U)) { rT = trip.r; phT = trip.ph; trip = null; } // the trip comes down
+  keepPace(now); MAP.lod?.(cam.position); heat?.frame(now); liftMarks(); placeLabels(dt); readHeat(now);
+  if (now - mmAt > 80) { mmAt = now; drawMini(); }
+  if (st.follow && view === 'control') { const tgt = followTarget(); if (tgt && tgt !== followAt) { followAt = tgt; travel(tgt); } }
   if (now - screenAt > 500) { screenAt = now; drawScreen(); }
-  if (now - flowAt > 200) { flowAt = now; syncPanel(); story.hidden = !(view === 'control' && st.started); if (!story.hidden) renderStory(); if (!flow.hidden) renderFlow(); }
+  // Until the viewer folds or opens it by hand, the map card is open on a wide stage.
+  if (now - flowAt > 200) { flowAt = now; syncPanel(); syncGoto(); if (!mmSaved && mmOpen !== stage.clientWidth > 560) setMini(!mmOpen, false); story.hidden = !(view === 'control' && st.started); if (!story.hidden) renderStory(); if (!flow.hidden) renderFlow(); }
 }
 
 /* ---------- viewpoints ---------- */
-const VIEWS = [['overview', 'Whole site'], ['A', 'A · dense area'], ['B', 'B · subdivision'], ['C', 'C · main road'], ['D', 'D · NHA'], ...RELAY_SPOTS.map(s => [s.key, s.key]), ['hall', 'Hall']];
+// The map's own views (the whole site first, then areas such as the NHA), the hall, each node and each relay spot.
+const MAP_VIEWS = MAP.views;
+const VIEWS = [['overview', MAP_VIEWS[0].label], ['hall', MAP.hallView], ...MAP_VIEWS.slice(1).map(v => [v.key, v.label]), ...ALL.map(p => [p.key, `${p.key} · ${p.area}`]), ...RELAY_SPOTS.map(s => [s.key, s.key])];
+const GOTO_TOP = ['overview', ...MAP_VIEWS.filter(v => v.key === 'hallout').map(v => v.key), 'hall', ...MAP_VIEWS.slice(1).map(v => v.key).filter(k => k !== 'hallout')];
 function frame(v) {
-  const k = v[0], s = RELAY_SPOTS.find(x => x.key === k); let pos, look;
-  if (k === 'overview') { look = V3(-20, 0, -80); pos = look.clone().add(V3(250, 780, 720)); }
-  else if (ALL.some(p => p.key === k)) { look = nodePos(k); pos = look.clone().add(place(k).house ? V3(4, 2.2, 9) : V3(1.6, 1, 7)); }
-  else if (s) { look = V3(s.at[0], s.y + 2.2, s.at[1]); pos = look.clone().add(V3(7, 3.5, 12)); }
-  else { look = V3(HALL.at[0], .9, HALL.at[1] - 1.5); pos = look.clone().add(V3(1.2, 1.1, 3.4)); }
+  const k = v[0], s = RELAY_SPOTS.find(x => x.key === k), mv = MAP_VIEWS.find(x => x.key === k); let pos, look;
+  if (mv) { look = V3(...mv.look); pos = look.clone().add(V3(...mv.from)); }
+  else if (ALL.some(p => p.key === k)) { look = nodePos(k); const b = bldOf(k), o = place(k).block ? [1.6, 1, 7] : [b.w < 7.8 ? 2.2 : 4, 2.2, 9], [x, z] = turned(b.rot, o[0], o[2]); pos = look.clone().add(V3(x, o[1], z)); }
+  else if (s) { look = V3(s.at[0], s.g + s.y + 2.2, s.at[1]); pos = look.clone().add(V3(7, 3.5, 12)); }
+  else { look = hallPt(0, .9, -1.5); pos = hallPt(1.2, 2, 1.9); }
   return { pos, look, dist: pos.distanceTo(look), range: [-1e9, 1e9] };
 }
 
+const hintEl = $('#nav-hint'), HINT_DEVICE = hintEl.textContent, HINT_SITE = 'Map · drag: move · right-drag or Ctrl-drag: turn and tilt · wheel or pinch: zoom to the pointer · arrows / W A S D: move';
 const Site = window.Site = {
-  on: false, frame, update,
+  on: false, frame, update, floor: floorAt,
   get viewpoints() { return VIEWS; },
   apply(on) {
     if (on) {
@@ -972,26 +1392,29 @@ const Site = window.Site = {
       site.visible = true; labelLayer.hidden = st.labels === 'off'; app.classList.add('site-mode');
       sel = null; activeParts = []; activePick = []; renderPartList([]);
       $('#node-title').textContent = 'KALASAG · real-world simulation';
-      $('#node-subtitle').textContent = 'Four survivor nodes · relay spots on high ground · console at the barangay hall · true-size devices on a true-size illustrative map · 1 unit = 10 cm';
+      $('#node-subtitle').textContent = `${['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight'][ALL.length] || ALL.length} survivor nodes · relay spots on high ground · console at the barangay hall · true-size devices on ${MAP.title} · 1 unit = 10 cm`;
       $('#cap').style.display = 'none';
-      // The site opens in Orbit: drag turns around the view, which suits a first look better than free cam.
-      placeAll(); buildViewpoints(); setFree(false); goTo(currentVp(), true);
+      // The site opens in Orbit with the map controls (drag moves, right-drag turns), the Go to row and the map card.
+      gotoBar.hidden = mapCard.hidden = false; hintEl.textContent = HINT_SITE; app.classList.toggle('sp-closed', spClosed); setMini(mmSaved ? mmSaved === 'open' : stage.clientWidth > 560, false);
+      placeAll(); buildViewpoints(); buildGoto(); setFree(false); goTo(currentVp(), true); looseLook = false; settle();
     } else if (this.on) {
-      this.on = false; site.visible = false; labelLayer.hidden = quakeTag.hidden = story.hidden = true; app.classList.remove('site-mode');
+      this.on = false; drawAt(1); syncHeat(); heatRead.hidden = true; site.visible = false; labelLayer.hidden = quakeTag.hidden = story.hidden = true; app.classList.remove('site-mode', 'sp-closed');
+      gotoBar.hidden = mapCard.hidden = spOpen.hidden = true; closeGoto(); hintEl.textContent = HINT_DEVICE; navKeys.clear(); trip = null;
     }
   },
   view(name) {
     view = name;
     panel.hidden = !(this.on && name);
-    panel.querySelectorAll('section[data-in]').forEach(s => { s.hidden = !s.dataset.in.split(' ').includes(name); });
+    syncTabs(); spOpen.hidden = !(this.on && name && spClosed);
     flow.hidden = !(this.on && name === 'dataflow'); if (!flow.hidden) renderFlow();
     surv.hidden = name !== 'survivor'; if (!surv.hidden) renderSurvivor();
     if (this.on) syncPanel();
   },
-  state: st, map: MAP, places: () => ALL.map(p => p.key), resetDemo,
+  state: st, pace, map: MAP, places: () => ALL.map(p => p.key), resetDemo, drag, wheel, travel,
+  labelState: () => labels.map(l => ({ text: l.e.textContent, slot: l.slot, compact: l.compact, op: l.op })), // for checks
   // each node's link to its first tower, and each tower's link onward ('P1': P1 → the next hop)
   links: () => ({ ...Object.fromEntries(Object.entries(net.up).filter(([, u]) => u).map(([t, u]) => [t, link(t, u.path[1])])), ...Object.fromEntries(ALL.map(p => [p.key, link(p.key, net.node[p.key].tower)])) }),
-  route: () => net, link, relaySpot, play, step, reset: resetRun,
+  route: () => net, link, endOf, relaySpot, play, step, reset: resetRun, setHeat, spotUnder, get heat() { return heat; },
 };
-route(); fillPlaces(); syncRadio();
+route(); fillPlaces(); syncRadio(); syncHeatPanel();
 })();

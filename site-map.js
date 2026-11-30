@@ -1,18 +1,12 @@
-/* Barangay map for the real-world simulation (deployment.js). Illustrative, typical of North Caloocan neighbourhoods; not a
-   survey of Barangay 175: no building on it stands for a real one. Metres: x east, z south (north is −z), drawn at true size,
+/* The illustrative map of the real-world simulation (the second map; site-map-175.js is the real one). Typical of North
+   Caloocan neighbourhoods; not a survey of Barangay 175: no building on it stands for a real one. Flat, drawn at true size,
    about 800 × 950 m. Four settings with one survivor node each: A dense area, B subdivision, C main road, D NHA blocks; the
    school (spot H), chapel, covered court, midway building (spot M), open lot (spot E) and, about 620 m from the houses
-   (assumed), the barangay hall with the health centre.
-   One building list draws the map and feeds the radio model, so the picture and the numbers always match. Each building is
-   {x, z, w, d, floors, storey, wall, upper, roof, kind}: wall is the ground storey's material and upper the storeys above
-   ('chb' concrete hollow block, 'light' wood or sheet, 'none' open sides); roof 'slab' (concrete) or 'gi' (tin). A seeded
-   generator places the filler, so every load draws the same map; each kind of object is one InstancedMesh.
-   Exposes window.SiteMap: the plan data, build(world, U) and obstacles(a, b), what the straight line between two antennas
-   crosses (for the link budget in deployment.js). Uses the viewer's globals from index.html (T, mat). */
-(function () {
+   (assumed), the barangay hall with the health centre. A seeded generator places the filler, so every load draws the same
+   map. Drawing and radio: map-kit.js. */
+window.SiteMaps.add('illustrative', 'Illustrative', function () {
 'use strict';
-let seed = 175;
-const rnd = () => { seed = (seed + 0x6D2B79F5) >>> 0; let t = seed; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+const K = window.MapKit, rnd = K.rng(175);
 const between = (a, b) => a + (b - a) * rnd();
 const NOTE = 'Illustrative map, typical of North Caloocan neighbourhoods; not a survey of Barangay 175.';
 const BOUNDS = { x0: -400, x1: 400, z0: -560, z1: 390 };
@@ -22,8 +16,7 @@ const free = r => !RES.some(q => hit(r, q));
 const reserve = (x0, z0, x1, z1) => RES.push([x0, z0, x1, z1]);
 function add(o) {
   const b = Object.assign({ storey: 3, wall: 'chb', roof: 'gi', kind: 'house', tone: rnd() }, o);
-  b.upper = b.upper || b.wall; b.H = b.floors * b.storey; b.top = b.H + (b.roof === 'gi' ? 1.4 : .5);
-  b.x0 = b.x - b.w / 2; b.x1 = b.x + b.w / 2; b.z0 = b.z - b.d / 2; b.z1 = b.z + b.d / 2; B.push(b); return b;
+  K.finish(b); B.push(b); return b;
 }
 // Flat ground patches by layer (0 is drawn on top): roads, paths, the canal, the open lot, yards.
 const patch = (x0, z0, x1, z1, kind, layer = 2) => GROUND.push({ x0, z0, x1, z1, kind, layer });
@@ -53,6 +46,7 @@ B_EW.forEach(z => road(-140.5, z - 3.5, 140.5, z + 3.5));
 
 /* ---------- shared places and the node buildings ---------- */
 // NHA blocks: 24 × 9 m, five storeys, stairwell at the east end (stairX); D is in the middle block, P1 on the south one.
+// The node is on the landing wall, 3.5 m from the block's end (STAIR_X).
 const STAIR_X = 8.5, NHA = { w: 24, d: 9, floors: 5, wall: 'chb', roof: 'slab', kind: 'nha', col: 0xc9c3b5 };
 const blocks = [-88, -60, -32].map((z, i) => add({ ...NHA, x: -255, z, name: `NHA block ${i + 1}`, inner: [['x', STAIR_X, -4.5, 4.5]], ...(i === 1 ? { detail: 'block' } : {}) }));
 reserve(-272, -97, -238, -23); patch(-272, -97, -238, -23, 'parking', 3);
@@ -163,65 +157,36 @@ for (const [x0, x1] of cuts([...N_NS, -10], 3.9, -398, 398)) for (const [z0, z1]
 fill(141, 84, 398, 388); fill(-188, 144, -141, 388);
 
 /* ---------- places with labels, and the relay spots on the high buildings ---------- */
+// far: metres from the camera within which a place is named (the four settings are named from anywhere).
 const AREAS = [
-  ['A · Dense area', 'A', -300, 6, 290], ['B · Subdivision', 'B', 0, 6, 290], ['C · Main road (jeepney route)', 'C', 250, 0, 60], ['D · NHA blocks', 'D', -255, 15, -88],
+  ['A · Dense area', 'A', -300, 6, 290, Infinity], ['B · Subdivision', 'B', 0, 6, 290, Infinity], ['C · Main road (jeepney route)', 'C', 250, 0, 60, Infinity], ['D · NHA blocks', 'D', -255, 15, -88, Infinity],
   ['School', 'School', 250, 9.9, -85], ['Chapel', 'Chapel', -170, 7, 12], ['Covered court', 'Court', -125, 7, 14], ['Midway building', 'Midway', -40, 12, -220],
   ['Open lot', 'Lot', -168, 0, 100], ['Health centre', 'Health', 40, 6, -530], ['Drainage canal', 'Canal', -382, 0, 340],
-].map(([name, short, x, y, z]) => ({ name, short, at: [x, y, z] }));
+].map(([name, short, x, y, z, far = 450]) => ({ name, short, at: [x, y, z], far }));
+// Camera views of the map: the whole site first (the default view), then the areas the Go to row lists.
+const VIEWS = [{ key: 'overview', label: 'Whole site', look: [-20, 0, -80], from: [250, 780, 720] }, { key: 'nha', label: 'NHA blocks', look: [-255, 6, -60], from: [70, 75, 115] }];
 const spot = (b, x, z) => ({ at: [x, z], y: b ? b.H : 0, b });
 const SPOTS = { P1: spot(blocks[2], -245, -32), P2: spot(p2, 60, 44), H: spot(school, 250, -85), M: spot(midway, -40, -220), E: spot(null, -168, 113) };
 
 /* ---------- meshes ---------- */
-const PAL = {
-  paint: [0xd9cfb8, 0xe3d59a, 0xc9c6bc, 0xd7a48b, 0xa9c7b0, 0xa8bfd0, 0xe6e3da, 0xcdb89a, 0xb8c4a0, 0xd8b4b4, 0xf0e6d2],
-  bare: [0x8f8c84, 0x9a958a, 0xa29d92], light: [0xb49a73, 0x9c8a6a, 0x8fa0a6, 0xa7adb3, 0x7f9c8a],
-  gi: [0x8a3b2a, 0xa33a2e, 0x3d5f8a, 0x4b7a52, 0x8e959c, 0x3f7f7f, 0x6b4a3a, 0xb0b5b9, 0x9c6b3a],
-  leaf: [0x2f5a2a, 0x3b6b2f, 0x46772f, 0x2d4f2b, 0x557f36], awn: [0xc8312a, 0x2f6fb5, 0x2f8a4f, 0xe0a021, 0xd9d2c0],
-  ground: { main: 0x2a2c2e, street: 0x45474a, path: 0x6b6151, lot: 0x6a5a42, water: 0x2e5560, court: 0x4d6f86, plaza: 0x8a857c, parking: 0x55575a, yard: 0x55663a },
-};
-const pickTone = (list, t) => list[Math.floor(t * list.length) % list.length];
+const { PAL, pickTone, flat } = K;
 function build(world, U) {
   const g = new T.Group(); g.name = 'site-map'; world.add(g);
-  const m4 = new T.Matrix4(), q = new T.Quaternion(), p = new T.Vector3(), s = new T.Vector3(), c = new T.Color(), Y = new T.Vector3(0, 1, 0);
-  // One InstancedMesh per kind; each item is [x, y, z, sx, sy, sz, turn about y, colour] in metres.
-  function inst(geo, material, items) {
-    const n = Math.max(1, items.length), m = new T.InstancedMesh(geo, material, n);
-    m.instanceColor = new T.InstancedBufferAttribute(new Float32Array(n * 3), 3); m.count = items.length;
-    items.forEach(([x, y, z, sx, sy, sz, ry, col], i) => { q.setFromAxisAngle(Y, ry); m4.compose(p.set(x * U, y * U, z * U), q, s.set(sx * U, sy * U, sz * U)); m.setMatrixAt(i, m4); m.setColorAt(i, c.setHex(col)); });
-    m.frustumCulled = false; g.add(m); return m;
-  }
-  const unitBox = new T.BoxGeometry(1, 1, 1).translate(0, .5, 0), unitCyl = new T.CylinderGeometry(1, 1, 1, 7).translate(0, .5, 0);
-  const prism = new T.ExtrudeGeometry(new T.Shape([new T.Vector2(-.5, 0), new T.Vector2(.5, 0), new T.Vector2(0, 1)]), { depth: 1, bevelEnabled: false }).translate(0, 0, -.5);
-  const flat = layer => mat(0xffffff, { roughness: 1, metalness: 0, polygonOffset: true, polygonOffsetFactor: layer, polygonOffsetUnits: layer * 2 });
+  const { inst, buildings, trees, unitBox, unitCyl, plane } = K.drawer(g, U);
   // Ground and the flat patches: a polygon offset per layer keeps each on top of the one below, at any distance.
-  const ground = new T.Mesh(new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), flat(5)); ground.material.color.setHex(0x2b3524);
+  const ground = new T.Mesh(new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), flat(5)); ground.material.color.setHex(0x2b3524); ground.renderOrder = 1;
   ground.position.set(0, 0, (BOUNDS.z0 + BOUNDS.z1) / 2 * U); ground.scale.set((BOUNDS.x1 - BOUNDS.x0 + 120) * U, 1, (BOUNDS.z1 - BOUNDS.z0 + 120) * U); g.add(ground);
-  const plane = new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
   for (const layer of [1, 2, 3]) inst(plane, flat(layer), GROUND.filter(r => r.layer === layer).map(r => [(r.x0 + r.x1) / 2, 0, (r.z0 + r.z1) / 2, r.x1 - r.x0, 1, r.z1 - r.z0, 0, PAL.ground[r.kind]]));
   const dashes = []; for (let x = -396; x < 396; x += 12) dashes.push([x, 0, (MAIN[0] + MAIN[1]) / 2, 5, 1, .2, 0, 0xd9d2c0]);
   inst(plane, flat(0), dashes);
-  // Buildings: a mixed house is a concrete ground storey with a light storey on top, set in a little.
-  const bodies = [], roofs = [], caps = [];
-  for (const b of B) {
-    if (b.detail) continue;
-    const col = b.col ?? (b.kind === 'dense' && b.tone < .55 ? pickTone(PAL.bare, b.tone * 1.8) : pickTone(PAL.paint, b.tone));
-    if (b.wall === 'none') for (const [dx, dz] of [[-1, -1], [1, -1], [-1, 1], [1, 1], [0, -1], [0, 1]]) bodies.push([b.x + dx * (b.w / 2 - .3), 0, b.z + dz * (b.d / 2 - .3), .4, b.H, .4, 0, 0x9a958c]);
-    else if (b.upper !== b.wall && b.floors > 1) bodies.push([b.x, 0, b.z, b.w, b.storey, b.d, 0, col], [b.x, b.storey, b.z, b.w - .2, b.H - b.storey, b.d - .2, 0, pickTone(PAL.light, b.tone * 7 % 1)]);
-    else bodies.push([b.x, 0, b.z, b.w, b.H, b.d, 0, col]);
-    if (b.floors > 2 && b.kind !== 'house' && b.kind !== 'shop') for (let f = 1; f < b.floors; f++) bodies.push([b.x, f * b.storey - .12, b.z, b.w + .16, .24, b.d + .16, 0, 0x8d877c]);
-    if (b.roof === 'slab') caps.push([b.x, b.H, b.z, b.w + .2, .35, b.d + .2, 0, 0x77746c]);
-    else { const along = b.w > b.d; roofs.push([b.x, b.H, b.z, (along ? b.d : b.w) + .6, 1.4, (along ? b.w : b.d) + .6, along ? Math.PI / 2 : 0, b.rc ?? pickTone(PAL.gi, b.tone * 13 % 1)]); }
-  }
+  // Fences, canal edges and jeepneys are drawn with the buildings.
+  const bodies = [];
   for (const [x0, z0, x1, z1, h] of FENCES) bodies.push([(x0 + x1) / 2, 0, (z0 + z1) / 2, Math.hypot(x1 - x0, z1 - z0), h, .16, x0 === x1 ? Math.PI / 2 : 0, 0xb7b2a6]);
   for (const x of [-386.3, -378.7]) bodies.push([x, 0, 237, .3, .6, 306, 0, 0x8a877f]); // canal edges
   for (const [x, z] of JEEPNEYS) bodies.push([x, .45, z, 6.5, 1.9, 2, 0, pickTone(PAL.awn, (x + 400) / 97 % 1)], [x, 2.35, z, 6.7, .12, 2.1, 0, 0xd9d2c0]);
-  inst(unitBox, mat(0xffffff, { roughness: .92, metalness: 0 }), bodies);
-  inst(unitBox, mat(0xffffff, { roughness: .95, metalness: 0 }), caps);
-  inst(prism, mat(0xffffff, { roughness: .6, metalness: .35 }), roofs);
+  buildings(B, bodies);
   inst(unitBox, mat(0xffffff, { roughness: .8, metalness: .2 }), [...GATES.map(([x, z]) => [x, 0, z, 3, 1.9, .08, 0, 0x3b3f44]), ...AWNINGS.map(a => [a.x, a.y, a.z, a.w, .12, a.d, 0, pickTone(PAL.awn, a.tone)])]);
-  // Trees: canopies, trunks; coconut palms have a small crown on a tall trunk.
-  inst(new T.IcosahedronGeometry(1, 1), mat(0xffffff, { roughness: 1, metalness: 0, flatShading: true }), TREES.map(t => [t.x, (t.lo + t.hi) / 2, t.z, t.r, (t.hi - t.lo) / 2, t.r, t.tone * 6, t.kind === 'palm' ? 0x3f6b2a : pickTone(PAL.leaf, t.tone)]));
-  inst(unitCyl, mat(0x6b5a45, { roughness: 1, metalness: 0 }), TREES.map(t => [t.x, 0, t.z, t.kind === 'palm' ? .17 : t.kind === 'acacia' ? .35 : .22, t.lo + (t.hi - t.lo) * (t.kind === 'palm' ? .4 : .3), t.kind === 'palm' ? .17 : .3, 0, 0x6b5a45]));
+  trees(TREES);
   // Power poles and three lines on each side of the main road.
   inst(unitCyl, mat(0xffffff, { roughness: .9, metalness: 0 }), POLES.map(([x, z]) => [x, 0, z, .14, 9, .14, 0, 0x9a958c]));
   const wire = [];
@@ -231,68 +196,28 @@ function build(world, U) {
   return g;
 }
 
-/* ---------- what a radio path crosses ----------
-   The straight line from a to b ([x, y, z] metres) against the same lists that draw the map. Per building: the walls where
-   it enters or leaves the footprint below the eaves (ground storey: wall, above: upper), the floor slabs and the roof it
-   passes over the footprint, and the inner partitions. Buildings that hold an end of the path (the node's house, the hall)
-   are "own"; the others are "other", and their roof edges (plus the perimeter walls) are the knife edges for diffraction
-   over the roofs: ITU-R P.526 J(v), three edges by Deygout's method. Tree canopy: metres of the path inside each ellipsoid.
-   Cached per pair of end points; deployment.js turns the counts into dB. */
-const LAMBDA = 299.792458 / 915, CACHE = new Map();
-const J = v => v <= -.78 ? 0 : 6.9 + 20 * Math.log10(Math.sqrt((v - .1) ** 2 + 1) + v - .1);
-function deygout(edges, D, ha, hb) {
-  // the edge with the largest v between two points (d, h) along the path
-  const main = (dl, hl, dr, hr) => { let best = null; for (const [d, h] of edges) { if (d <= dl + .5 || d >= dr - .5) continue; const d1 = d - dl, d2 = dr - d, v = (h - (hl + (hr - hl) * d1 / (dr - dl))) * Math.sqrt(2 * (dr - dl) / (LAMBDA * d1 * d2)); if (!best || v > best.v) best = { d, h, v }; } return best; };
-  const m = main(0, ha, D, hb); if (!m || m.v <= -.78) return { loss: 0, n: 0 };
-  const sides = [main(0, ha, m.d, m.h), main(m.d, m.h, D, hb)].filter(e => e && e.v > -.78);
-  return { loss: J(m.v) + sides.reduce((s, e) => s + J(e.v), 0), n: 1 + sides.length };
-}
-function obstacles(a, b) {
-  const key = [...a, ...b].map(v => Math.round(v * 100)).join(), hitC = CACHE.get(key); if (hitC) return hitC;
-  const dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2], D = Math.max(Math.hypot(dx, dz), 1e-6), L = Math.hypot(dx, dy, dz);
-  const zero = () => ({ chb: 0, light: 0, part: 0, slab: 0, gi: 0, fence: 0 }), own = zero(), other = zero(), edges = [];
-  const xa = Math.min(a[0], b[0]), xb = Math.max(a[0], b[0]), za = Math.min(a[2], b[2]), zb = Math.max(a[2], b[2]);
-  const inside = (k, p) => p[0] > k.x0 && p[0] < k.x1 && p[2] > k.z0 && p[2] < k.z1 && p[1] > 0 && p[1] < k.H;
-  for (const k of B) {
-    if (k.x1 < xa || k.x0 > xb || k.z1 < za || k.z0 > zb) continue;
-    let t0 = 0, t1 = 1; // where the line is over the footprint, 0 at a and 1 at b
-    for (const [p, d, lo, hi] of [[a[0], dx, k.x0, k.x1], [a[2], dz, k.z0, k.z1]]) {
-      if (Math.abs(d) < 1e-9) { if (p <= lo || p >= hi) t1 = -1; continue; }
-      let u = (lo - p) / d, v = (hi - p) / d; if (u > v) [u, v] = [v, u]; t0 = Math.max(t0, u); t1 = Math.min(t1, v);
-    }
-    if (t0 >= t1) continue;
-    const isOwn = inside(k, a) || inside(k, b), c = isOwn ? own : other;
-    for (const t of [t0, t1]) { if (t <= 0 || t >= 1 || k.wall === 'none') continue; const y = a[1] + t * dy; if (y > 0 && y < k.H) c[y < k.storey ? k.wall : k.upper]++; }
-    if (Math.abs(dy) > 1e-9) for (let f = 1; f <= k.floors; f++) { const t = (f * k.storey - a[1]) / dy; if (t > t0 && t < t1 && t > 0 && t < 1) c[f === k.floors && k.roof === 'gi' ? 'gi' : 'slab']++; }
-    for (const [ax, at, from, to, fl] of k.inner || []) {
-      const X = ax === 'x', d = X ? dx : dz; if (Math.abs(d) < 1e-9) continue;
-      const t = ((X ? k.x : k.z) + at - (X ? a[0] : a[2])) / d; if (t <= 0 || t >= 1) continue;
-      const q = X ? a[2] + t * dz : a[0] + t * dx, q0 = X ? k.z : k.x, y = a[1] + t * dy;
-      if (q > q0 + from && q < q0 + to && y > 0 && y < (fl || k.floors) * k.storey) c.part++;
-    }
-    if (!isOwn) for (const t of [t0, t1]) if (t > 0 && t < 1) edges.push([t * D, k.top]);
-  }
-  for (const [x0, z0, x1, z1, h] of FENCES) {
-    if (Math.max(x0, x1) < xa || Math.min(x0, x1) > xb || Math.max(z0, z1) < za || Math.min(z0, z1) > zb) continue;
-    const X = x0 === x1, d = X ? dx : dz; if (Math.abs(d) < 1e-9) continue;
-    const t = ((X ? x0 : z0) - (X ? a[0] : a[2])) / d, q = X ? a[2] + t * dz : a[0] + t * dx;
-    if (t <= 0 || t >= 1 || q < Math.min(X ? z0 : x0, X ? z1 : x1) || q > Math.max(X ? z0 : x0, X ? z1 : x1)) continue;
-    edges.push([t * D, h]); if (a[1] + t * dy < h) other.fence++;
-  }
-  let fol = 0;
-  for (const tr of TREES) {
-    if (tr.x + tr.r < xa || tr.x - tr.r > xb || tr.z + tr.r < za || tr.z - tr.r > zb) continue;
-    const ry = (tr.hi - tr.lo) / 2, ox = (a[0] - tr.x) / tr.r, oy = (a[1] - tr.lo - ry) / ry, oz = (a[2] - tr.z) / tr.r, ux = dx / tr.r, uy = dy / ry, uz = dz / tr.r;
-    const qa = ux * ux + uy * uy + uz * uz, qb = 2 * (ox * ux + oy * uy + oz * uz), qc = ox * ox + oy * oy + oz * oz - 1, disc = qb * qb - 4 * qa * qc;
-    if (disc <= 0) continue;
-    const s = Math.sqrt(disc), u0 = Math.max(0, (-qb - s) / (2 * qa)), u1 = Math.min(1, (-qb + s) / (2 * qa)); if (u1 > u0) fol += (u1 - u0) * L;
-  }
-  const o = { own, other, diff: deygout(edges, D, a[1], b[1]), edges: edges.length, fol, D, L };
-  if (CACHE.size > 5000) CACHE.clear(); CACHE.set(key, o); return o;
-}
-
-window.SiteMap = {
-  note: NOTE, bounds: BOUNDS, storey: 3, stairX: STAIR_X, buildings: B, fences: FENCES, trees: TREES, areas: AREAS, spots: SPOTS,
-  nodeHouses: { A: nodeA, B: nodeB, C: nodeC }, blocks, dBlock: blocks[1], hall, health, school, midway, chapel, court, build, obstacles,
+/* ---------- for deployment.js ---------- */
+const relay = (key, name, where, extra = {}) => ({ key, name, where, g: 0, ...SPOTS[key], ...extra });
+return {
+  label: 'Illustrative', note: NOTE, title: 'a true-size illustrative map',
+  scene: 'Drawn at true size, about 800 × 950 m: A dense area, B subdivision, C main road, D NHA blocks (pick D\'s floor in Placement), one node each. The relay spots are on high ground: P1 on an NHA block roof, P2 on a four-storey building by the main road, H on the school roof, M on the midway building; E is on the ground. The barangay hall is about 620 m from the houses (assumed).',
+  blockNote: 'The NHA block\'s size and layout are illustrative until the pilot building is confirmed (SDP).',
+  bounds: BOUNDS, storey: 3, buildings: B, fences: FENCES, trees: TREES, areas: AREAS, views: VIEWS, ground: GROUND, groundY: () => 0,
+  // One node per setting. site: how strongly it shakes against the reference house (upper floors sway more; illustrative).
+  places: [
+    { key: 'A', name: 'House A', area: 'dense area', house: nodeA, site: 1.1 },
+    { key: 'B', name: 'House B', area: 'subdivision', house: nodeB, site: 1 },
+    { key: 'C', name: 'Shophouse C', area: 'main road', house: nodeC, site: .95 },
+    { key: 'D', name: 'NHA D', area: 'NHA blocks', block: blocks[1], site: 1, sid: 'NHA-B2' },
+  ],
+  first: 'B',
+  relays: [
+    relay('P1', 'P1 · NHA block roof, 15 m', 'NHA block roof'), relay('P2', 'P2 · four-storey building by the main road, 12 m', 'four-storey, main road'),
+    relay('H', 'H · school roof, 10 m', 'school roof'), relay('M', 'M · midway building roof, 12 m', 'midway building roof'),
+    relay('E', 'E · open lot, on the ground (emergency, temporary)', 'open lot, ground', { ground: true }),
+  ],
+  auto: ['P1', 'P2', 'H', 'E'], towers: { P1: true, P2: true, H: false, M: true, E: false },
+  hall, hallName: 'Barangay hall · BDRRMC post', hallView: 'Barangay hall',
+  build, obstacles: K.obstacles({ buildings: B, fences: FENCES, trees: TREES }),
 };
-})();
+});
