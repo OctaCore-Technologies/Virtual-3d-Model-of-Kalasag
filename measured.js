@@ -22,8 +22,8 @@ const hex = c => '#' + c.toString(16).padStart(6, '0');
 const app = $('#app'), nav = $('#inspection-nav'), ctl = $('#ctl');
 const overlay = el('div'); overlay.id = 'm-overlay'; overlay.hidden = true; stage.insertBefore(overlay, $('#tags'));
 const toggles = el('span'); toggles.id = 'm-toggles'; toggles.hidden = true;
-const options = { dims: true, links: true, power: false };
-for (const [key, text] of [['dims', 'Dimensions'], ['links', 'Connections'], ['power', 'Power nets']]) {
+const options = { dims: true }; // the wires follow Wires in the control bar (index.html wireMode), as in the 3D model view
+for (const [key, text] of [['dims', 'Dimensions']]) {
   const label = el('label', 'chk'), input = el('input'); input.type = 'checkbox'; input.checked = options[key]; input.id = 'm-' + key;
   input.onchange = () => { options[key] = input.checked; if (current) current.stale = true; };
   label.append(input, document.createTextNode(text)); toggles.append(label);
@@ -193,14 +193,25 @@ function build(id) {
 
     const top = desk && space !== 'site' ? new T.Vector3(centreAt.x, centreAt.y + size.y / 2, centreAt.z) : new T.Vector3(centreAt.x, centreAt.y, centreAt.z + size.z / 2);
     const title = p.name && p.name !== p.ref ? `${p.ref} · ${p.name}` : p.ref;
-    const entry = { id: v.parts.length + 1, name: title, cat: `${KIND[p.kind]} · ${p.src} ${(SOURCE[p.src] || SOURCE['est.']).label}`, spec: p.sizeText, obj: g, anchor: top.toArray(), measured: p, space, offset, fills };
+    const entry = { id: v.parts.length + 1, wref: [p.ref], name: title, cat: `${KIND[p.kind]} · ${p.src} ${(SOURCE[p.src] || SOURCE['est.']).label}`, spec: p.sizeText, obj: g, anchor: top.toArray(), measured: p, space, offset, fills };
     g.traverse(o => { if (o.isMesh) { o.userData.part = entry; v.pick.push(o); } });
     v.parts.push(entry);
     const terminals = new Map(Object.entries(p.terminals).map(([n, q]) => [n, conv(q)]));
     for (const q of terminals.values()) { const dot = new T.Mesh(new T.SphereGeometry(space === 'site' ? .45 : .055, 8, 6), new T.MeshBasicMaterial({ color: 0xd9b24a })); dot.position.copy(q); g.add(dot); }
     v.byRef.set(p.ref, { entry, terminals, raw: p.terminals, space });
   }
-  for (const p of d.parts) addPart(p, 'box');
+  // Resistors and capacitors sit on their wires (set there by frame() once the wires are routed), not in the block that holds them.
+  v.model = wireModel(KEY[id]); // the wires, with the passives split out (index.html)
+  const PV = PASSIVES[KEY[id]], block = PV && d.parts.find(p => p.ref === PV.block);
+  for (const p of d.parts) if (p !== block || PV.keep) addPart(p, 'box');
+  v.bodies = new Map();
+  for (const s of block ? passiveList(KEY[id]) : []) {
+    const g = new T.Group(); g.visible = false; group.add(g);
+    const mesh = new T.Mesh(new T.CylinderGeometry(s.body.r, s.body.r, s.body.len, 16), material(SOURCE['est.'].color)); mesh.userData.base = 1; g.add(mesh, edgesOf(mesh, 0x64748b, .75));
+    const entry = { id: v.parts.length + 1, wref: [s.ref], kind: 'cable', onWire: true, off: true, name: `${s.ref} · ${s.value} · ${s.short}`, cat: `On its wire · est. ${SOURCE['est.'].label}`, spec: s.role, obj: g, anchor: [0, 0, 0], space: 'box', offset: new T.Vector3(), fills: [mesh],
+      measured: { ref: s.ref, name: `${s.value} · ${s.short}`, kind: block.kind, src: 'est.', terminals: {}, register: block.register || [], datasheets: block.datasheets || [], sizeText: 'Drawn on its wire, smaller than real (not to scale)', note: s.role + '.' + (s.note ? ` ${s.value}: ${s.note}.` : '') + ' Where it sits along the wire is illustrative.' } };
+    mesh.userData.part = entry; v.pick.push(mesh); v.parts.push(entry); v.bodies.set(s.ref, { entry, body: s.body });
+  }
   for (const p of d.external) addPart(p, 'box');
 
   /* relay: mast and tripod at true height */
@@ -240,17 +251,21 @@ function build(id) {
   /* connections */
   let colour = 0;
   d.nets.forEach((net, index) => {
-    const color = net.kind === 'power' ? POWER_COLORS[net.rail] : net.kind === 'rf' ? RF_COLOR : NET_COLORS[colour++ % NET_COLORS.length];
+    // The same colours by use as the 3D model's wires (index.html netColor): black ground, red supply, one colour per signal job.
+    const color = typeof netColor === 'function' ? netColor(net) : net.kind === 'power' ? POWER_COLORS[net.rail] : net.kind === 'rf' ? RF_COLOR : NET_COLORS[colour++ % NET_COLORS.length];
     const g = new T.Group(); group.add(g);
     const label = el('button', 'm-net', net.label); label.type = 'button'; label.style.borderColor = hex(color); overlay.append(label);
-    const n = { net, index, color, g, label, tubes: [], at: new T.Vector3() };
-    label.onclick = () => { if (sel) select(sel); current.net = current.net === n ? null : n; current.stale = true; netInfo(current.net); };
-    for (const [from, to, via] of net.links) {
+    const n = { net, index, color, g, label, tubes: [], at: new T.Vector3(), m: v.model };
+    label.onclick = () => { if (sel) select(sel); current.net = current.net === n ? null : n; current.stale = true; wiresChanged(); netInfo(current.net); };
+    for (const w of v.model.wires) if (w.n === net) {
       const tube = new T.Mesh(new T.BufferGeometry(), new T.MeshBasicMaterial({ color, transparent: true }));
-      tube.renderOrder = 5; g.add(tube); n.tubes.push({ from, to, via, tube });
+      tube.renderOrder = 5; g.add(tube); n.tubes.push({ from: w.a, to: w.b, via: w.route, tube, w });
     }
     v.nets.push(n);
   });
+  // A connection through a resistor or capacitor is two tubes (one each side, in its net's colour) routed as one wire.
+  const tubes = v.nets.flatMap(n => n.tubes);
+  for (const c of v.model.comps) { const b = v.bodies.get(c.ref), [ta, tb] = ['.a', '.b'].map(e => tubes.find(t => t.from === c.ref + e || t.to === c.ref + e)); Object.assign(ta, { mate: tb, body: b.body, entry: b.entry }); tb.mateOf = ta; }
   v.IH = IH; v.IL = IL; v.IW = IW; v.lidDir = lidDir; v.board = v.parts.find(p => p.measured.kind === 'board');
   return v;
 }
@@ -261,7 +276,8 @@ const endOf = (v, key) => { const cut = key.indexOf('.'), part = v.byRef.get(key
 function route(v, n, inner) {
   let longest = -1;
   for (const t of n.tubes) {
-    const a = endOf(v, t.from), b = endOf(v, t.to);
+    if (t.mateOf || !t.tube.visible && !t.mate?.tube.visible) continue; // wires not on show are not routed
+    const a = endOf(v, t.from), b = endOf(v, (t.mate || t).to);
     const A = a.at.clone().add(a.moved), B = b.at.clone().add(b.moved);
     let points, radius = n.net.kind === 'power' ? .055 : .04;
     if (t.via) {
@@ -274,7 +290,7 @@ function route(v, n, inner) {
       // Inside the case: routed together with every other wire by routeHarness (index.html), so none overlap.
       // Wires between parts under the board stay below its underside, wherever the board has moved.
       const ceil = v.board ? v.fromBox([0, 0, v.board.measured.pos[2]]).dot(v.lidDir) + v.board.offset.dot(v.lidDir) * sep : Infinity;
-      inner.push({ t, a: A, b: B, net: n.index, ceil, radius, r: radius });
+      inner.push({ t, a: A, b: B, net: n.index, ceil, radius, r: radius, id: t.w.k, first: !!t.body, body: t.body });
       continue;
     }
     const curve = new T.CatmullRomCurve3(points, false, 'centripetal');
@@ -284,7 +300,8 @@ function route(v, n, inner) {
     if (length > longest) { longest = length; n.at.copy(curve.getPointAt(t.via ? .5 : .62)); }
   }
 }
-const touches = (n, ref) => n.net.links.some(([a, b]) => a.startsWith(ref + '.') || b.startsWith(ref + '.'));
+// A net reaches a part when one of its wires does, through a resistor or capacitor too.
+const touches = (n, ref) => n.tubes.some(t => n.m.chains[t.w.ch].reach.includes(ref));
 
 /* ---------- information panel ---------- */
 function panel(title, category, ...nodes) {
@@ -322,7 +339,7 @@ function showMeasuredInfo(p) {
   if (q.note) rows.append(para(q.note));
   const reg = el('div', 'source-info'); reg.append(el('b', '', 'Parts register'));
   for (const r of q.register) reg.append(para(`${r.ref}: ${r.item}. Size ${r.size} (${r.sizeSource}).`));
-  panel(p.name, p.cat, rows, netList('Connections', v.nets.filter(n => touches(n, q.ref))), reg, links('Datasheet', q.datasheets));
+  panel(p.name, p.cat, rows, pinTable(v.model, [q.ref]), reg, links('Datasheet', q.datasheets));
 }
 function notes(list) {
   const box = el('div', 'source-info'); box.append(el('b', '', 'Layout notes'));
@@ -332,7 +349,7 @@ function notes(list) {
 function netInfo(n) {
   if (!n) return showMeasuredInfo(null);
   const ends = el('div', 'source-info'); ends.append(el('b', '', 'Runs between'));
-  for (const [a, b] of n.net.links) ends.append(para(`${a.replace('.', ' ')} → ${b.replace('.', ' ')}`));
+  for (const { w } of n.tubes) ends.append(para(`${n.m.names[w.ra]} · ${pinName(w.ta)} → ${n.m.names[w.rb]} · ${pinName(w.tb)}`));
   const coax = current.d.site && n.net.kind === 'rf' ? current.d.site.coax : null;
   panel(n.net.label, n.net.kind === 'power' ? `Power · ${n.net.rail}` : n.net.kind === 'rf' ? 'Radio feed' : `Signal ${n.net.signal}`, ends,
     coax && para(`Coax: ${coax.register[0].item}, ${coax.length / 1000} m. Run drawn ≈ ${(coax.drawnLength / 1000).toFixed(1)} m.`), coax && links('Cable datasheet', coax.datasheets),
@@ -367,7 +384,7 @@ window.Measured = {
     overlay.hidden = toggles.hidden = legend.hidden = !on;
     if (!on) { current = null; cam.far = 300; return; }
     const v = current = view(id);
-    v.group.visible = true; v.stale = true; v.net = null; v.sel = undefined;
+    v.group.visible = true; v.stale = true; v.net = null; v.sel = undefined; v.look = -1;
     for (const other of Object.values(views)) for (const x of [...other.dims, ...other.nets]) x.label.hidden = other !== v;
     root.visible = relayRoot.visible = consoleRoot.visible = wall.visible = floor.visible = false;
     activeParts = v.parts; activePick = v.pick; renderPartList(activeParts);
@@ -385,7 +402,7 @@ window.Measured = {
       p.chips = []; if (!p.measured?.ref || !p.tag || p.groupLead) continue; const refs = (p.members || [p]).map(q => q.measured.ref), more = el('span', 'more');
       for (const n of v.nets) if (refs.some(ref => touches(n, ref))) {
         const c = el('button', 'chip', n.net.label); c.type = 'button'; c.style.borderLeftColor = hex(n.color); c.dataset.kind = n.net.kind;
-        c.onclick = e => { e.stopPropagation(); if (sel) select(sel); current.net = current.net === n ? null : n; current.stale = true; netInfo(current.net); };
+        c.onclick = e => { e.stopPropagation(); if (sel) select(sel); current.net = current.net === n ? null : n; current.stale = true; wiresChanged(); netInfo(current.net); };
         more.append(c); p.chips.push(c);
       }
       if (p.chips.length) p.tag.append(more);
@@ -396,7 +413,7 @@ window.Measured = {
     cam.far = 4000; showMeasuredInfo(null);
   },
   // Parts at a separation (for framing a viewpoint), the case outline, and a redraw after a viewpoint change.
-  place(s) { if (current) { current.parts.forEach(p => p.obj.position.copy(p.offset).multiplyScalar(s)); current.group.updateMatrixWorld(true); } },
+  place(s) { if (current) { current.parts.forEach(p => p.onWire || p.obj.position.copy(p.offset).multiplyScalar(s)); current.group.updateMatrixWorld(true); } },
   shell() { return current ? current.outerBox.clone() : new T.Box3(); },
   stale() { if (current) current.stale = true; },
   info: showMeasuredInfo,
@@ -404,27 +421,34 @@ window.Measured = {
   pages: (id, kind) => pagesOf(KEY[id] || id, kind),
   frame() {
     const v = current; if (!v) return;
-    if (v.sel !== sel) { v.sel = sel; if (sel) v.net = null; v.stale = true; }
+    if (v.sel !== sel) { v.sel = sel; if (sel) v.net = null; v.look = -1; }
+    // Which wires show: the Wires control, the selected part (its wires through a resistor or capacitor too) or net, the wire
+    // types ticked in the legend, and a pin row pointed at in the info panel (index.html wireState). Only those are routed.
+    if (v.look !== wireVer) {
+      v.look = wireVer;
+      const st = wireState(v.model, sel?.wref, v.net?.net.id); let key = '';
+      for (const n of v.nets) for (const t of n.tubes) { const s = st[t.w.k]; key += s ? 1 : 0; t.s = s; t.tube.visible = s > 0; t.tube.material.opacity = s === 1 ? .12 : 1; }
+      for (const { entry: p } of v.bodies.values()) { p.off = !v.model.chains[p.wref[0]].ks.some(k => st[k] > 0); p.obj.visible = !p.off; } // shown with their wire
+      showWireLegend(st.any);
+      // Parts the selection's wires do not reach fade, as in the 3D model view (index.html fadeParts).
+      for (const p of v.parts) p.faded = st.focus && st.reach.size > 0 && p !== sel && Array.isArray(p.wref) && !p.wref.some(r => st.reach.has(r));
+      if (key !== v.shown) { v.shown = key; v.stale = true; }
+    }
+    // The wires followed their pins without a full route while the parts moved: route them in full now they have settled.
+    if (v.routeCache?.quick && !wiresMoving()) v.stale = true;
     const moved = Math.abs(sep - v.drawnSep) > .0005;
-    if (moved) { v.parts.forEach(p => p.obj.position.copy(p.offset).multiplyScalar(sep)); v.drawnSep = sep; }
-    const ref = sel?.measured?.ref;
+    if (moved) { v.parts.forEach(p => p.onWire || p.obj.position.copy(p.offset).multiplyScalar(sep)); v.drawnSep = sep; }
     if (moved || v.stale) {
       const inner = [];
-      for (const n of v.nets) {
-        n.on = n.net.kind === 'power' ? options.power : options.links;
-        n.focus = v.net ? v.net === n : ref ? touches(n, ref) : true;
-        n.g.visible = n.on;
-        if (n.on) route(v, n, inner);
-      }
-      if (inner.length) routeHarness(inner, v.lidDir, Math.max(...inner.map(w => w.radius))).forEach((w, i) => { const t = inner[i].t; t.tube.geometry.dispose(); t.tube.geometry = wireTube(w, inner[i].radius, 6); });
-      for (const p of v.parts) for (const c of p.chips || []) c.hidden = c.dataset.kind === 'power' ? !options.power : !options.links;
+      for (const n of v.nets) route(v, n, inner);
+      if (inner.length) routeHarness(inner, v.lidDir, Math.max(...inner.map(w => w.radius)), v.routeCache || (v.routeCache = {})).forEach((w, i) => { const t = inner[i].t, lay = (q, p) => { q.tube.geometry.dispose(); q.tube.geometry = wireTube(p, inner[i].radius, 6); }; if (t.body) { lay(t, w.halves[0]); lay(t.mate, w.halves[1]); seatBody(t.entry.obj, w); } else lay(t, w); });
       v.stale = false;
     }
     // Up close, the mast behind the box is faded so the inside of the box stays readable.
     v.mast?.traverse(o => { if (!o.isMesh) return; const solid = farView(); if (o.material.transparent === solid) { o.material.transparent = !solid; o.material.depthWrite = solid; o.material.needsUpdate = true; } o.material.opacity = solid ? 1 : .14; });
     // X-ray: parts turn glassy and the wires show through them.
-    for (const p of v.parts) for (const mesh of p.fills) { const o = mesh.userData.base * (1 - .65 * xr), tr = o < 1; if (mesh.material.transparent !== tr) { mesh.material.transparent = tr; mesh.material.needsUpdate = true; } mesh.material.opacity = o; mesh.material.depthWrite = o >= .5; }
-    for (const n of v.nets) for (const t of n.tubes) { t.tube.material.opacity = n.focus ? 1 : .08; t.tube.material.depthTest = xr < .5 || !n.focus; }
+    for (const p of v.parts) for (const mesh of p.fills) { const o = mesh.userData.base * (1 - .65 * xr) * (p.faded ? .15 : 1), tr = o < 1; if (mesh.material.transparent !== tr) { mesh.material.transparent = tr; mesh.material.needsUpdate = true; } mesh.material.opacity = o; mesh.material.depthWrite = o >= .5; }
+    for (const n of v.nets) for (const t of n.tubes) t.tube.material.depthTest = xr < .5 || t.s === 1;
     cam.updateMatrixWorld();
     const W = stage.clientWidth, H = stage.clientHeight, taken = [], narrow = W < 620;
     const tower = farView();
