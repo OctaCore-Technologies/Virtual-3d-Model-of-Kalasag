@@ -140,19 +140,24 @@ await page.getByRole('tab',{name:'Multisim',exact:true}).click();await check('Mu
 await page.locator('.nav-set[data-for="multisim"] button').nth(2).click();await check('the second row picks the sub-circuit',()=>location.hash==='#/multisim/3'&&$('#drawing-view .dv-doc h3').textContent.startsWith('Sub-circuit 3'));
 for(const route of ['#/devices/console/schematic/2','#/multisim/5','#/interfaces/dashboard','#/simulation/control','#relay']){await page.goto(baseURL+route);await settle();
  await check('route opens directly: '+route,r=>{const want=r==='#relay'?'#/devices/relay/3d':r;return location.hash===want&&(r.includes('dashboard')?stage.classList.contains('console-mode'):r.includes('simulation')?Site.on:true)},route)}
-// Real-world simulation: the map, pointing labels, the Auto relay rule, a full run, a lost packet and retry, the relay
+// Real-world simulation on the illustrative map: the map, pointing labels, the Auto relay rule, a full run, a lost packet and retry, the relay
 // network, Data flow and the Survivor UI.
-await page.goto(baseURL+'#/simulation/placement');await settle();
+const tab=k=>page.locator(`#site-panel .sp-tabs [data-tab="${k}"]`).click();
+const pick=(sel,v)=>page.evaluate(([s,v])=>{const e=document.querySelector('#site-panel '+s);e.value=v;e.dispatchEvent(new Event('change',{bubbles:true}))},[sel,v]);
+await page.goto(baseURL+'?map=illustrative#/simulation/placement');await settle();
 await check('the map shows four settings, five relay spots, the hall and its illustrative note',()=>Site.on&&Site.places().join()==='A,B,C,D'&&document.querySelectorAll('.site-label.spot').length===5&&document.querySelectorAll('.site-label.area').length>=10&&/not a survey of Barangay 175/.test($('#site-scene-note').textContent)&&Site.relaySpot().key==='P1');
-await check('the site viewpoints replace the device ones',()=>[...document.querySelectorAll('#viewpoints button')].map(b=>b.textContent).join()==='Whole site,A · dense area,B · subdivision,C · main road,D · NHA,P1,P2,H,M,E,Hall');
+await check('a 1.6 m person stands by every tower that is up, on the same roof',()=>{let n=0,ok=true;scene.traverse(o=>{const p=o.userData.person;if(!p)return;n++;const b=new T.Box3().setFromObject(p);ok=ok&&p.visible===o.visible&&Math.abs(b.max.y-b.min.y-16)<.5&&Math.abs(b.min.y-o.position.y)<.5});return n===5&&ok});
+await check('five tabs: Scenario (Simulation control only), Nodes & towers, Radio, Heatmap, View',()=>[...document.querySelectorAll('#site-panel .sp-tabs button')].map(b=>b.textContent).join()==='Scenario,Nodes & towers,Radio,Heatmap,View');
+await check('the Go to row replaces the device viewpoints',()=>[...document.querySelectorAll('#site-goto button')].map(b=>b.textContent).join()==='Whole site,Barangay hall,NHA blocks,Nodes ▾,Towers ▾');
 await check('the map is instanced: few draw calls at the whole site',()=>renderer.info.render.calls<300);
+await check('no switch for estimated houses on the illustrative map',()=>!document.querySelector('#site-panel [data-set="houses"]'));
 await check('labels point at their objects with leader lines by default',()=>Site.state.labels==='point'&&$('#site-labels path').getAttribute('d').length>100);
-await page.locator('#site-panel [data-set="labels"]').selectOption('over');await page.waitForTimeout(200);
+await tab('view');await page.locator('#site-panel [data-set="labels"]').selectOption('over');await page.waitForTimeout(200);
 await check('Over it centres the labels without lines, and the choice is remembered',()=>$('#site-labels path').getAttribute('d')===''&&localStorage.getItem('kalasag-site-labels')==='over');
 await page.locator('#site-panel [data-set="labels"]').selectOption('off');await page.waitForTimeout(200);await check('Labels off hides them',()=>$('#site-labels').hidden);
 await page.locator('#site-panel [data-set="labels"]').selectOption('point');
 await page.evaluate(()=>{const d=Site.links().A.d;const e=document.querySelector('#site-panel [data-house="A"]');e.value='back';e.dispatchEvent(new Event('change',{bubbles:true}));window.__moved=Site.links().A.d!==d});await check('a house spot switch moves its node',()=>window.__moved);
-for(const [k,want] of [['P1','P2'],['P2','H'],['H','E']]){await page.locator(`#site-panel [data-access="${k}"]`).uncheck();await check(`Auto moves the relay to ${want} when ${k} is not accessible`,w=>Site.relaySpot().key===w,want)}
+await tab('nodes');for(const [k,want] of [['P1','P2'],['P2','H'],['H','E']]){await page.locator(`#site-panel [data-access="${k}"]`).uncheck();await check(`Auto moves the relay to ${want} when ${k} is not accessible`,w=>Site.relaySpot().key===w,want)}
 for(const k of ['P1','P2','H'])await page.locator(`#site-panel [data-access="${k}"]`).check();
 await page.getByRole('button',{name:'Simulation control',exact:true}).click();await page.locator('#site-panel [data-act="play"]').click();
 await page.evaluate(()=>{let n=0;while(Site.state.playing&&n++<400)Site.update(.25)});
@@ -164,14 +169,14 @@ await page.evaluate(()=>{const e=document.querySelector('#site-panel [data-set="
 await check('a press with no shaking felt is Unverified, checked, then answered',()=>Site.state.alerts.B.kind==='Unverified'&&Site.state.log.some(([,x])=>/checks first/.test(x))&&Site.state.nodes.B.led==='green');
 await page.evaluate(()=>{const p=document.querySelector('#site-panel [data-preset="worst"]');window.__m=Site.links().C.margin;p.click();window.__w=[Site.relaySpot().key,Site.links().C.margin];document.querySelector('#site-panel [data-preset="nominal"]').click()});
 await check('the Worst case preset leaves one tower, at E, and cuts the margins; Nominal brings the network back',()=>window.__w[0]==='E'&&window.__w[1]<window.__m-20&&Site.relaySpot().key==='P1'&&Site.state.net==='network');
-await page.locator('#site-panel [data-set="relayPick"]').selectOption('E');await page.locator('#site-panel [data-set="house"]').selectOption('C');await page.locator('#site-panel [data-act="reset"]').click();await page.locator('#site-panel [data-act="play"]').click();
+await pick('[data-set="relayPick"]','E');await pick('[data-set="house"]','C');await page.locator('#site-panel [data-act="reset"]').click();await page.locator('#site-panel [data-act="play"]').click();
 await page.evaluate(()=>{let n=0;while(Site.state.playing&&n++<600)Site.update(.25)});
 await check('one tower at E: the ground link to the console is below 0 dB, so frames are lost, retried and stored for another round',()=>Site.link('E','console').margin<0&&Site.state.log.some(([,x])=>/lost/.test(x))&&Site.state.log.some(([,x])=>/retry/.test(x))&&Site.state.log.some(([,x])=>/tries again in 15 s/.test(x)));
 await check('the same seed gives the same run',()=>{const a=Site.state.log.map(([t,x])=>t+x).join('|');Site.reset();Site.play();let n=0;while(Site.state.playing&&n++<600)Site.update(.25);return Site.state.log.map(([t,x])=>t+x).join('|')===a});
 await page.getByRole('button',{name:'Data flow',exact:true}).click();await page.waitForTimeout(400);
 await check('Data flow shows the hops, the packet and the log in step with the run',()=>!$('#site-flow').hidden&&$('#site-flow').querySelectorAll('.badge-st').length===Site.state.alerts[Site.state.focus].hops.length&&$('#site-flow .badge-st').classList.contains(Site.state.alerts[Site.state.focus].hops[0].state)&&$('#site-flow li').length>5&&$('#site-flow .chips button').length===Object.keys(Site.state.alerts).length);
 await snapshot('kalasag-data-flow');
-await page.locator('#site-panel [data-set="relayPick"]').selectOption('auto');await page.locator('#site-panel [data-act="reset"]').click();
+await pick('[data-set="relayPick"]','auto');await page.locator('#site-panel [data-act="reset"]').click();
 await page.getByRole('tab',{name:'Interfaces',exact:true}).click();await page.getByRole('button',{name:'Survivor UI',exact:true}).click();await page.locator('#sv-house').selectOption('A');
 await page.locator('#survivor-ui [data-btn="NEED HELP"]').focus();await page.keyboard.down(' ');await page.waitForTimeout(3300);await page.keyboard.up(' ');
 await check('a 3 s hold on the Survivor UI sends from that house and runs the rest',()=>Site.state.alerts.A?.button==='NEED HELP'&&Site.state.nodes.A.led!=='off'&&Site.state.playing);
@@ -179,7 +184,7 @@ await page.evaluate(()=>{let n=0;while(Site.state.playing&&n++<400)Site.update(.
 await check('the Survivor UI LED follows the run to green',()=>$('#sv-rgb').classList.contains('green'));
 await check('TRAPPED needs the guard lifted',()=>$('#survivor-ui [data-btn="TRAPPED"]').disabled);
 await snapshot('kalasag-survivor-ui');
-await page.goto(baseURL+'#/simulation/control');await settle();
+await page.goto(baseURL+'?map=illustrative#/simulation/control');await settle();await tab('nodes');
 await page.locator('#site-panel [data-net="network"]').click();await page.locator('#site-panel [data-act="reset"]').click();await page.locator('#site-panel [data-act="play"]').click();
 await page.evaluate(()=>{let n=0;while(Site.state.playing&&n++<800)Site.update(.25)});
 await check('Network: the alert goes tower to tower, and the ACKs and help come back along the route',()=>Site.state.result==='done'&&Site.state.alerts.B.route.length>1&&Site.state.alerts.B.hops.every(h=>h.state==='ack')&&Site.state.log.some(([,x])=>/receives the House B alert from relay/.test(x))&&Site.state.log.some(([,x])=>/has the help message for House B and passes it on/.test(x)));
@@ -187,9 +192,42 @@ await page.locator('#site-panel [data-net="one"]').click();await check('As built
 await page.locator('#site-panel [data-net="network"]').click();await page.locator('#site-panel [data-access="M"]').uncheck();
 await check('blocking a spot reroutes around it',()=>Object.values(Site.route().node).every(r=>!r.path.includes('M')));
 await page.locator('#site-panel [data-access="M"]').check();
-await page.locator('#site-panel [data-set="floor"]').selectOption('1');await page.evaluate(()=>{window.__f1=Site.links().D.margin});await page.locator('#site-panel [data-set="floor"]').selectOption('5');
+await pick('[data-set="floor"]','1');await page.evaluate(()=>{window.__f1=Site.links().D.margin});await pick('[data-set="floor"]','5');
 await check('D on Floor 5 has more margin than on Floor 1',()=>Site.links().D.margin>window.__f1);
-await page.locator('#site-panel [data-act="demo"]').click();await check('Reset demo brings back the defaults',()=>Site.state.net==='network'&&Site.state.house==='B'&&Number(Site.state.floor)===3&&!Site.state.started&&!free);
+await tab('view');await page.locator('#site-panel [data-act="demo"]').click();await check('Reset demo brings back the defaults',()=>Site.state.net==='network'&&Site.state.house==='B'&&Number(Site.state.floor)===3&&!Site.state.started&&!free);
+// The Barangay 175 map: the default, its nodes and spots, the ground, a full run, and the switch.
+await page.goto(baseURL+'?map=brgy175#/simulation/control');await settle();
+await check('Barangay 175: six nodes, five relay spots, the boundary, 11,331 outlines, 6,948 detected houses and the NHA traced again',()=>Site.map.id==='brgy175'&&Site.places().join()==='N,A,B,C,O1,O2'&&document.querySelectorAll('.site-label.spot').length===5&&Site.map.buildings.length===18314&&Site.map.buildings.filter(b=>b.found).length===6948&&Site.map.buildings.filter(b=>b.traced).length===35&&Site.map.fill.length===1228&&Site.map.boundary.length>100&&['OpenStreetMap','Overture','Meta/WRI','Google Open Buildings','Esri, Vantor'].every(x=>$('.mm-credit').textContent.includes(x)));
+await check('few enough draw calls for the whole barangay',()=>renderer.info.render.calls<600);
+await check('a 1.6 m person stands by every tower that is up, on the same roof',()=>{let n=0,ok=true;scene.traverse(o=>{const p=o.userData.person;if(!p)return;n++;const b=new T.Box3().setFromObject(p);ok=ok&&p.visible===o.visible&&Math.abs(b.max.y-b.min.y-16)<.5&&Math.abs(b.min.y-o.position.y)<.5});return n===5&&ok});
+await check('the water runs downhill along every mapped creek (culverts are not cut)',()=>Site.map.water.filter(w=>w.kind!=='culvert').every(w=>{let last=Infinity;for(let i=1;i<w.pts.length;i++){const [a,b]=w.pts[i-1],[c,d]=w.pts[i],n=Math.ceil(Math.hypot(c-a,d-b));for(let k=0;k<=n;k++){const y=Site.map.groundY(a+(c-a)*k/n,b+(d-b)*k/n);if(y>last+.02)return false;last=Math.min(last,y)}}return true}));
+await check('every house\'s foundation reaches the ground at its corners, and the beds are cut up to about 3.4 m under the banks',()=>{const G=Site.map.terrain;let deep=0;for(const w of Site.map.water)if(w.kind!=='culvert')for(const [x,z] of w.pts)deep=Math.max(deep,G.bank(x,z)-G.at(x,z));const foot=b=>{const c=Math.cos(b.rot||0),n=Math.sin(b.rot||0);return [[-.5,-.5],[.5,-.5],[-.5,.5],[.5,.5]].every(([p,q])=>b.base-(b.foot||0)<=G.at(b.x+p*b.w*c+q*b.d*n,b.z-p*b.w*n+q*b.d*c)+.02)};return Site.map.buildings.every(foot)&&deep>2&&deep<3.6});
+await check('its Go to row',()=>[...document.querySelectorAll('#site-goto button')].map(b=>b.textContent).join()==='Whole barangay,Barangay hall,Console desk,NHA,Nodes ▾,Towers ▾');
+await check('the hall stands at the south-east corner of Camia × Doña Aurora, the NHA about 1 km west and lower',()=>{const h=Site.map.hall,n=Site.map.places[0].block;return h.x>5&&h.x<30&&h.z>15&&h.z<45&&Math.hypot(n.x-h.x,n.z-h.z)>900&&Math.hypot(n.x-h.x,n.z-h.z)<1150&&n.base<h.base-10});
+await check('free cam stays above the ground',()=>{setFree(true);fly.pos.set(-9000,-5000,2000);flyStep(0);const ok=cam.position.y>=Site.floor(cam.position.x,cam.position.z)+2.9;setFree(false);return ok});
+await page.evaluate(()=>{Site.reset();Site.play();let n=0;while(Site.state.playing&&n++<800)Site.update(.25)});
+await check('the NHA alert reaches green through P1 and R, O1 through H, P1 and R',()=>['N','A','B','C','O1'].every(k=>Site.state.nodes[k].led==='green')&&Site.state.alerts.N.route.join()==='P1,R'&&Site.state.alerts.O1.route.join()==='H,P1,R');
+await check('the margins as in the README',()=>{const want={N:47.54,A:39.49,B:20.66,C:39.19,O1:6.89,O2:-3.76,P1:62.86,M:72.32,H:67.35,R:67.38},L=Site.links();return Object.entries(want).every(([k,v])=>Math.abs(L[k].margin-v)<.02)});
+await check('O2 is the weakest node: below 0 dB to P1',()=>Site.link('O2','P1').margin<0&&Site.places().every(k=>k==='O2'||Site.links()[k].margin>Site.links().O2.margin));
+await check('the canopy: over 30,000 trees, and a path through them loses more than a clear one',()=>Site.map.trees.length>30000&&Site.map.obstacles([-690,-4,400],[-690,-4,620]).fol>20);
+await snapshot('kalasag-brgy175');
+// Estimated houses: look only by default; off hides them; count puts them in the radio (they change no link).
+await check('estimated houses: shown by default, not in the radio',()=>Site.map.houses==='show'&&scene.getObjectByName('estimated-houses').visible);
+await tab('view');for(const h of ['off','count','show']){await page.evaluate(()=>{window.__l=JSON.stringify(Object.entries(Site.links()).map(([k,l])=>[k,l.margin.toFixed(6)]))});await pick('[data-set="houses"]',h);await check('estimated houses: '+h,h=>Site.map.houses===h&&scene.getObjectByName('estimated-houses').visible===(h!=='off')&&JSON.stringify(Object.entries(Site.links()).map(([k,l])=>[k,l.margin.toFixed(6)]))===window.__l,h)}
+// The signal heatmap.
+const traced=()=>page.waitForFunction(()=>Site.heat&&Site.heat.busy===0&&Site.heat.coverage?.done===Site.heat.homes,{},{timeout:240000});
+await tab('heat');await page.locator('#site-panel [data-heat-show="paint"]').click();await traced();
+await check('Painted: the legend shows, and the homes are counted (about 74, 21 and 6 %)',()=>{const c=Site.heat.coverage;return !$('.mm-heat').hidden&&c.of===11882&&Math.abs(c.counts[0]/c.of-.735)<.01&&Math.abs(c.counts[1]/c.of-.208)<.01&&Math.abs(c.counts[2]/c.of-.057)<.01});
+await check('at each node\'s antenna the heatmap gives the weaker direction of its link',()=>{const h0=Site.state.heat.h.node,ok=Site.places().every(k=>{const e=Site.endOf(k),t=Site.route().node[k].path[1];Site.state.heat.h.node=e.h;Site.setHeat({src:t});const p=Site.heat.probe(e.pt[0],e.pt[2],e.pt[1]);return Math.abs(p.margin-Math.min(Site.link(k,t).margin,Site.link(t,k).margin))<1e-6});Site.state.heat.h.node=h0;Site.setHeat({src:'towers'});return ok});
+await traced();await check('a wall-loss slider recolours it without tracing again',()=>{const e=document.querySelector('#site-panel [data-radio="wall"]'),v=e.value;e.value=20;e.dispatchEvent(new Event('input',{bubbles:true}));const ok=Site.heat.busy===0;e.value=v;e.dispatchEvent(new Event('input',{bubbles:true}));return ok&&Site.heat.busy===0});
+await page.locator('#site-panel [data-heat-show="both"]').click();await page.waitForTimeout(2500);
+await check('Raised: the surface stands above the ground at P1, and the markers stand on it',()=>{const e=Site.endOf('P1');return Site.heat.raised()&&Site.heat.riseAt(e.pt[0],e.pt[2])>20});
+await snapshot('kalasag-brgy175-heatmap');
+await page.locator('#site-panel [data-heat-show="off"]').click();await check('Off hides the heatmap and its legend',()=>$('.mm-heat').hidden&&Site.heat.uniforms.uHeatOn.value===0);
+await page.waitForTimeout(600);await check('the view is drawn sharp again when it stands still',()=>Site.pace.now===1);
+await page.setViewportSize({width:390,height:844});await page.waitForTimeout(700);await check('phone width: nothing is wider than the page, with the side panel open and folded',async()=>{const b=document.querySelector('#side-tab'),w=()=>document.documentElement.scrollWidth<=innerWidth&&innerWidth<=390,a=w();b.click();await new Promise(r=>setTimeout(r,700));const c=w();b.click();await new Promise(r=>setTimeout(r,700));return a&&c});
+await page.setViewportSize({width:1440,height:1000});
+await page.emulateMedia({colorScheme:'light'});await page.waitForTimeout(400);await check('light theme: the scene\'s background follows it',()=>scene.background.getHSL({}).l>.6);await page.emulateMedia({colorScheme:null});
 await page.goto(baseURL+'#/devices/relay/3d');await settle();
 const flyStart=await page.evaluate(()=>cam.position.toArray());await page.keyboard.down('w');await page.waitForTimeout(500);await page.keyboard.up('w');
 assert(await page.evaluate(p0=>free&&cam.position.distanceTo(new T.Vector3(...p0))>.05,flyStart),'free cam flies forward');console.log('PASS free cam flies forward with W');
