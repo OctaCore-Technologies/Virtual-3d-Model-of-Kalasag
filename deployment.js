@@ -175,10 +175,12 @@ function snapshot(src, hide, size, anchor) {
 // A label names the object at pos. "Pointing at it" sets it off the object with a leader line to a dot on pos; "Over it"
 // centres it lift metres above pos. pri: placing order when pointing (0 nodes, 1 relays, 2 hall, 3 places, 4 links);
 // short: the tag it shrinks to when it has no room; far: beyond this many metres from the camera it shows only its short
-// tag (farShort) or not at all (level of detail).
+// tag (farShort) or not at all (level of detail). icon: the kind's picture before the text; kind: node, relay or console,
+// which colours its leader line; mark: the device's badge, which no label may cover.
 function addLabel(text, pos, cls = '', o = {}) {
-  const e = el('span', 'site-label ' + cls, text); e.style.visibility = 'hidden'; e.style.opacity = '0'; labelLayer.append(e);
-  const l = { e, pos, text, short: o.short || '', lift: o.lift || 0, pri: o.pri ?? 3, far: o.far ?? Infinity, farShort: !!o.farShort, on: true, id: labels.length,
+  const e = el('span', 'site-label ' + cls), t = el('span', 't', text); if (o.icon) e.insertAdjacentHTML('beforeend', o.icon); e.append(t);
+  e.style.visibility = 'hidden'; e.style.opacity = '0'; labelLayer.append(e);
+  const l = { e, t, kind: o.kind || '', mark: o.mark || null, pos, text, short: o.short || '', lift: o.lift || 0, pri: o.pri ?? 3, far: o.far ?? Infinity, farShort: !!o.farShort, on: true, id: labels.length,
     slot: -1, compact: false, ox: 0, oy: 0, blocked: 0, roomAt: 0, dropped: false, op: 0, dims: null, dimsFor: '' };
   labels.push(l); return l;
 }
@@ -200,10 +202,10 @@ addEventListener('resize', () => settle(600));
 // Width and height of the full text and of the short tag, measured once per text (not every frame).
 function measure(l) {
   const key = l.text + '|' + l.short; if (l.dimsFor === key) return l.dims;
-  const e = l.e, was = e.textContent, wasC = e.classList.contains('compact');
-  e.classList.remove('compact'); e.textContent = l.text; const full = [e.offsetWidth, e.offsetHeight]; let short = full;
-  if (l.short) { e.classList.add('compact'); e.textContent = l.short; short = [e.offsetWidth, e.offsetHeight]; }
-  e.classList.toggle('compact', wasC); e.textContent = was;
+  const e = l.e, t = l.t, was = t.textContent, wasC = e.classList.contains('compact');
+  e.classList.remove('compact'); t.textContent = l.text; const full = [e.offsetWidth, e.offsetHeight]; let short = full;
+  if (l.short) { e.classList.add('compact'); t.textContent = l.short; short = [e.offsetWidth, e.offsetHeight]; }
+  e.classList.toggle('compact', wasC); t.textContent = was;
   if (full[0]) { l.dimsFor = key; l.dims = { full, short }; }
   return { full, short };
 }
@@ -222,8 +224,8 @@ function placeLabels(dt = .016) {
     if (!vis || tmp.z >= 1 || Math.abs(tmp.x) > 1.1 || Math.abs(tmp.y) > 1.1) { fadeLabel(l, false, vis ? 1 : fade); if (vis || !l.op) l.slot = -1; continue; }
     shown.push({ l, near, x: (tmp.x + 1) / 2 * W, y: (1 - tmp.y) / 2 * H });
   }
-  let d = '';
-  const setText = (l, compact) => { if (compact !== l.compact) { l.compact = compact; l.e.classList.toggle('compact', compact); } const t = compact ? l.short : l.text; if (l.e.textContent !== t) l.e.textContent = t; };
+  const d = { node: '', relay: '', console: '', '': '' }; // leader lines, one path per kind (its colour)
+  const setText = (l, compact) => { if (compact !== l.compact) { l.compact = compact; l.e.classList.toggle('compact', compact); } const t = compact ? l.short : l.text; if (l.t.textContent !== t) l.t.textContent = t; };
   if (mode === 'over') {
     for (const q of shown) { const l = q.l, c = !q.near && !!l.short; setText(l, c); const [w, h] = measure(l)[c ? 'short' : 'full']; q.tx = q.x - w / 2; q.ty = q.y - h / 2; l.slot = -1; fadeLabel(l, true, l.op ? fade : 1); }
   } else {
@@ -232,7 +234,9 @@ function placeLabels(dt = .016) {
       uiAt = now; const sr = stage.getBoundingClientRect();
       uiRects = UI_SEL.map(s => $(s)).filter(e => e && !e.hidden && e.offsetParent).map(e => { const b = e.getBoundingClientRect(); return [b.left - sr.left, b.top - sr.top, b.width, b.height]; });
     }
-    const taken = [...uiRects, ...shown.map(q => [q.x - 4, q.y - 4, 8, 8])];
+    // then the dots and each device's badge (a sprite of constant size on screen)
+    const bs = BADGE_SIZE * cam.projectionMatrix.elements[5] * H / 2, taken = [...uiRects];
+    for (const q of shown) { taken.push([q.x - 4, q.y - 4, 8, 8]); const m = q.l.mark; if (m?.visible) { tmp.copy(m.position).project(cam); if (tmp.z < 1) taken.push([(tmp.x + 1) / 2 * W - bs * m.center.x, (1 - tmp.y) / 2 * H - bs * (1 - m.center.y), bs, bs]); } }
     const clear = (x, y, w, h, pad) => x >= 2 && y >= 2 && x + w <= W - 2 && y + h <= H - 2 && !taken.some(t => x < t[0] + t[2] + pad && t[0] < x + w + pad && y < t[1] + t[3] + pad && t[1] < y + h + pad);
     shown.sort((a, b) => a.l.pri - b.l.pri || a.l.id - b.l.id);
     for (const q of shown) {
@@ -263,18 +267,59 @@ function placeLabels(dt = .016) {
       const [w, h] = size(compact); taken.push(box(slot, compact));
       q.tx = q.x + l.ox - w / 2; q.ty = q.y + l.oy - h / 2; fadeLabel(l, true, appear ? Math.max(fade, .25) : fade);
       const lx = clamp(q.x, q.tx + 3, q.tx + w - 3), ly = q.y < q.ty ? q.ty : q.y > q.ty + h ? q.ty + h : q.ty + h / 2;
-      d += `M${Math.round(lx)} ${Math.round(ly)}L${Math.round(q.x)} ${Math.round(q.y)}` + leaderDot(Math.round(q.x), Math.round(q.y));
+      d[l.kind] += `M${Math.round(lx)} ${Math.round(ly)}L${Math.round(q.x)} ${Math.round(q.y)}` + leaderDot(Math.round(q.x), Math.round(q.y));
       q.placed = true;
     }
   }
   for (const q of shown) if (q.placed || mode === 'over') { const t = `translate(${Math.round(q.tx)}px,${Math.round(q.ty)}px)`; if (q.l.e.style.transform !== t) q.l.e.style.transform = t; }
-  if (leaderPath.getAttribute('d') !== d) leaderPath.setAttribute('d', d);
+  for (const k in leaderPaths) if (leaderPaths[k].getAttribute('d') !== d[k]) leaderPaths[k].setAttribute('d', d[k]);
 }
 function sprite(color) {
   const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d');
   g.fillStyle = '#fff'; g.beginPath(); g.arc(32, 32, 26, 0, 7); g.fill(); g.lineWidth = 6; g.strokeStyle = 'rgba(0,0,0,.55)'; g.stroke();
   const s = new T.Sprite(new T.SpriteMaterial({ map: new T.CanvasTexture(c), color, sizeAttenuation: false, depthTest: false }));
   s.scale.setScalar(.036); s.renderOrder = 10; return s;
+}
+/* Device icons: one colour and one picture per kind, the same on the 3D markers, the labels, the map card and the Go to row.
+   Survivor's node violet (a person), relay tower orange (a mast sending), console blue (a screen; it stands in the barangay
+   hall). A link shows its signal as bars, as many as its margin allows, in the margin's colour. Pictures in a 24 x 24 box:
+   ['f', d] filled (even-odd), ['s', d] stroked. */
+const DEV = { node: { color: '#7c4dff', ink: '#fff' }, relay: { color: '#ff7a2f', ink: '#2a1405' }, console: { color: '#2a6bff', ink: '#fff' } };
+const GLYPH = {
+  node: [['f', 'M12 2.6a3.9 3.9 0 1 1 0 7.8a3.9 3.9 0 1 1 0-7.8zM4.2 21.4c0-4.7 3.5-8.5 7.8-8.5s7.8 3.8 7.8 8.5z']],
+  relay: [['f', 'M12 10.4l4.3 11H7.7zM12 4.6a2.1 2.1 0 1 1 0 4.2a2.1 2.1 0 1 1 0-4.2z'],
+    ['s', 'M9.03 3.73A4.2 4.2 0 0 0 9.03 9.67M14.97 3.73A4.2 4.2 0 0 1 14.97 9.67M6.91 1.61A7.2 7.2 0 0 0 6.91 11.79M17.09 1.61A7.2 7.2 0 0 1 17.09 11.79']],
+  console: [['f', 'M2.5 4h19v12.6h-19zM4.4 5.9v8.8h15.2V5.9zM10.6 16.6h2.8v2.5h-2.8zM7.4 19.1h9.2V21H7.4z']]
+};
+const BARS = ['M3.5 15.5h4.4V21H3.5z', 'M9.8 10.2h4.4V21H9.8z', 'M16.1 4.8h4.4V21h-4.4z'];
+const svgPaths = parts => parts.map(([t, d]) => t === 'f' ? `<path d="${d}" fill="currentColor" fill-rule="evenodd"/>` : `<path d="${d}" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>`).join('');
+const iconSvg = kind => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${svgPaths(GLYPH[kind])}</svg>`;
+const devChip = kind => `<span class="dv ${kind}" aria-hidden="true">${iconSvg(kind)}</span>`; // a round chip, for buttons and the legend
+const barsSvg = (n, color) => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true" style="color:${color}">${BARS.map((d, i) => `<path d="${d}" fill="currentColor"${i < n ? '' : ' opacity=".3"'}/>`).join('')}</svg>`;
+const marginBars = m => m >= FADE_MARGIN ? 3 : m >= 0 ? 2 : 1;
+const ICON_ONLY = ' '; // a link's short tag: its bars alone (the text is hidden while compact)
+const path2d = {}, P2 = d => path2d[d] ||= new Path2D(d);
+// A round badge on a 2D canvas: the kind's colour, its picture, a dark rim.
+function drawBadge(g, kind, x, y, r) {
+  const k = DEV[kind], z = r * 1.4 / 24;
+  g.beginPath(); g.arc(x, y, r, 0, 7); g.fillStyle = k.color; g.fill(); g.lineWidth = Math.max(1, r * .12); g.strokeStyle = 'rgba(0,0,0,.6)'; g.stroke();
+  g.save(); g.translate(x - 12 * z, y - 12 * z); g.scale(z, z); g.fillStyle = g.strokeStyle = k.ink; g.lineWidth = 1.9; g.lineCap = 'round';
+  for (const [t, d] of GLYPH[kind]) if (t === 'f') g.fill(P2(d), 'evenodd'); else g.stroke(P2(d));
+  g.restore();
+}
+// The 3D marker: the badge as a sprite of constant size on screen. A node's wears a ring in its light's colour (paintBadge).
+const BADGE_SIZE = .05; // a badge's size on screen, as a sprite's scale
+function badgeSprite(kind) {
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const map = new T.CanvasTexture(c); map.encoding = T.sRGBEncoding;
+  const s = new T.Sprite(new T.SpriteMaterial({ map, sizeAttenuation: false, depthTest: false, toneMapped: false }));
+  s.scale.setScalar(BADGE_SIZE); s.renderOrder = 10; s.userData.badge = { kind, c, ring: null }; paintBadge(s, ''); return s;
+}
+function paintBadge(s, ring) {
+  const b = s.userData.badge; if (b.ring === ring) return; b.ring = ring;
+  const g = b.c.getContext('2d'); g.clearRect(0, 0, 128, 128);
+  if (ring) { g.beginPath(); g.arc(64, 64, 59, 0, 7); g.fillStyle = ring; g.fill(); g.lineWidth = 3; g.strokeStyle = 'rgba(0,0,0,.5)'; g.stroke(); }
+  drawBadge(g, b.kind, 64, 64, 44); s.material.map.needsUpdate = true;
 }
 
 // A node's house: see-through front wall, so the inside shows; the other node spots are marked on its walls.
@@ -345,7 +390,7 @@ function build() {
     ring.rotation.x = -Math.PI / 2; ring.position.copy(V3(s.at[0], s.g + s.y + (s.y ? .45 : .03), s.at[1])); world.add(ring); spotRings[s.key] = ring;
     const heap = new T.Group(); for (let i = 0; i < 6; i++) heap.add(box((.6 + i % 3 * .3) * U, (.3 + i % 2 * .3) * U, (.5 + i % 2 * .4) * U, mat(0x3a3836), (s.at[0] + Math.cos(i) * 1.2) * U, (s.g + s.y + (s.y ? .55 : .2)) * U, (s.at[1] + Math.sin(i * 2) * 1.2) * U));
     world.add(heap); rubble[s.key] = heap;
-    s.label = addLabel(s.key, V3(s.at[0], s.g + s.y + .4, s.at[1] + 2.1), 'spot', { lift: .4, short: s.key, pri: 1 });
+    s.label = addLabel('Spot ' + s.key, V3(s.at[0], s.g + s.y + .4, s.at[1] + 2.1), 'spot', { lift: .4, short: 'Spot ' + s.key, icon: iconSvg('relay'), kind: 'relay', pri: 1 });
   }
   // barangay hall: two storeys, see-through front wall and floors; desk, laptop, console
   const hall = new T.Group(); hall.position.copy(V3(HALL.x, HALL.base || 0, HALL.z)); hall.rotation.y = HALL.rot || 0; world.add(hall);
@@ -361,32 +406,32 @@ function build() {
   const lid = new T.Group(); lid.position.set(0, .02 * U, -.12 * U); lid.rotation.x = -.26; lap.add(lid);
   lid.add(box(.34 * U, .22 * U, .012 * U, mat(0x2b3036), 0, .11 * U, -.007 * U)); laptopScreen.position.set(0, .11 * U, .0 * U); lid.add(laptopScreen);
   laptopScreen.userData.pick = 'laptop'; pickables.push(laptopScreen);
-  addLabel(MAP.hallName, hallPt(0, HALL.H, 0), 'house', { lift: 1.2, short: 'Hall', pri: 2 });
+  const hallLabel = addLabel(MAP.hallName, hallPt(0, HALL.H, 0), 'house console', { lift: 1.2, short: 'Console', icon: iconSvg('console'), kind: 'console', pri: 2 });
   // the real devices, cloned once from the assembled models at true size ("Enlarge devices" scales them up)
   const nodeModel = snapshot(root, [], .207, 'back');
   const rgbM = rgb.m, lowM = low.m;
   for (const p of ALL) {
     const n = nodeModel.clone(true), mats = {};
     n.traverse(o => { if (o.isMesh && o.material === rgbM) o.material = mats.rgb = rgbM.clone(); else if (o.isMesh && o.material === lowM) o.material = mats.low = lowM.clone(); });
-    const mark = sprite(0xc6d2d8); mark.userData.pick = 'node:' + p.key; pickables.push(mark);
+    const mark = badgeSprite('node'); mark.userData.pick = 'node:' + p.key; pickables.push(mark);
     const g = new T.Group(); g.add(n); world.add(g, mark);
-    nodeObjs[p.key] = { g, mats, mark, label: addLabel('', new T.Vector3(), 'node', { short: p.key, pri: 0, far: 300, farShort: true }) };
+    nodeObjs[p.key] = { g, mats, mark, label: addLabel('', new T.Vector3(), 'node', { short: 'Node ' + p.key, icon: iconSvg('node'), kind: 'node', mark, pri: 0, far: 300, farShort: true }) };
   }
   // one relay model per spot, shown where a tower stands
   const relayModel = snapshot(relayRoot, [], 4.1, 'bottom');
   for (const s of RELAY_SPOTS) {
     const o = relayModel.clone(true); o.position.copy(V3(s.at[0], s.g + s.y + (s.y ? .35 : 0), s.at[1])); world.add(o); relayObjs[s.key] = o;
-    o.userData.mark = sprite(0xff7a2f); o.userData.mark.userData.pick = 'relay:' + s.key; o.userData.mark.position.copy(V3(s.at[0], s.g + s.y + 5, s.at[1])); pickables.push(o.userData.mark); world.add(o.userData.mark);
+    o.userData.mark = badgeSprite('relay'); o.userData.mark.userData.pick = 'relay:' + s.key; o.userData.mark.position.copy(V3(s.at[0], s.g + s.y + 5, s.at[1])); pickables.push(o.userData.mark); world.add(o.userData.mark); s.label.mark = o.userData.mark;
     const who = o.userData.person = buildPerson(PERSON_H.man); who.position.copy(o.position).add(V3(1.1, 0, .9)); who.rotation.y = Math.atan2(-1.1, -.9); who.visible = false; // facing the tower
   }
   consoleObj = snapshot(consoleRoot, [desk, usbCable], .45, 'bottom'); consoleObj.position.copy(hallPt(.45, .775, -1.5)); consoleObj.rotation.y = HALL.rot || 0; world.add(consoleObj);
   const usb = new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3([hallPt(.3, .79, -1.5), hallPt(.1, .78, -1.3), hallPt(-.07, .79, -1.45)]), 16, .006 * U, 6), mat(0x15181c)); world.add(usb);
-  const cMark = consoleMark = sprite(0x2a6bff); cMark.position.copy(hallPt(.45, 1.6, -1.5)); cMark.userData.pick = 'laptop'; pickables.push(cMark); world.add(cMark);
+  const cMark = consoleMark = badgeSprite('console'); cMark.center.set(1.05, .5); /* beside its spot, to the left: a tower may stand on the hall's roof */ cMark.position.copy(hallPt(.45, 1.6, -1.5)); cMark.userData.pick = 'laptop'; pickables.push(cMark); world.add(cMark); hallLabel.mark = cMark;
   // links (redrawn when a spot changes)
   for (const key of [...ALL.map(p => p.key), ...RELAY_SPOTS.map(s => s.key)]) { // a node's link to its tower; a tower's link onward
     const line = new T.Line(new T.BufferGeometry().setFromPoints([new T.Vector3(), new T.Vector3()]), new T.LineBasicMaterial({ color: 0xffffff, depthTest: false, transparent: true }));
     line.renderOrder = 9; line.userData.pick = 'link:' + key; pickables.push(line); world.add(line);
-    linkObjs[key] = { line, label: addLabel('', new T.Vector3(), 'link', { pri: 4, far: 400, farShort: true }) };
+    linkObjs[key] = { line, label: addLabel('', new T.Vector3(), 'link', { short: ICON_ONLY, icon: barsSvg(3, '#2fb36b'), pri: 4, far: 400, farShort: true }) };
   }
   placeAll();
 }
@@ -420,9 +465,10 @@ function placeAll() {
   for (const s of RELAY_SPOTS) {
     const ok = reachable(s), t = on.has(s.key), o = relayObjs[s.key]; o.userData.on = o.userData.mark.visible = t;
     spotRings[s.key].material.color.setHex(t ? 0xff7a2f : ok ? 0xffffff : 0xd9534f); rubble[s.key].visible = !ok;
-    s.label.text = `${s.key}${t ? (one ? ' · relay here' : ' · tower') : ok ? '' : ' · not accessible'}`;
+    s.label.text = t ? `${one ? 'Relay' : 'Tower'} ${s.key}` : `Relay spot ${s.key} · ${ok ? 'no tower' : 'not accessible'}`;
+    s.label.short = t ? s.label.text : `Spot ${s.key}`; s.label.e.classList.toggle('up', t); s.label.e.classList.toggle('off', !ok);
   }
-  const set = (key, a, b, L) => { const o = linkObjs[key]; o.used = true; o.ends = L.ends; o.pts = o.label.ends = [a.clone(), b.clone()]; o.up = null; o.line.geometry.setFromPoints([a, b]); o.line.geometry.computeBoundingSphere(); o.line.material.color.setHex(marginColor(L.margin)); o.label.pos.copy(a).add(b).multiplyScalar(.5); o.label.text = `${sgn(L.margin)} dB · ${f0(L.d)} m · ${obShort(L.ob)}`; o.label.short = sgn(L.margin); o.label.e.style.borderColor = '#' + marginColor(L.margin).toString(16).padStart(6, '0'); };
+  const set = (key, a, b, L) => { const o = linkObjs[key]; o.used = true; o.ends = L.ends; o.pts = o.label.ends = [a.clone(), b.clone()]; o.up = null; o.line.geometry.setFromPoints([a, b]); o.line.geometry.computeBoundingSphere(); o.line.material.color.setHex(marginColor(L.margin)); o.label.pos.copy(a).add(b).multiplyScalar(.5); o.label.text = `${sgn(L.margin)} dB margin · ${f0(L.d)} m · ${obShort(L.ob)}`; const mc = '#' + marginColor(L.margin).toString(16).padStart(6, '0'), bars = marginBars(L.margin); o.label.e.style.borderColor = mc; if (o.label.bars !== bars) { o.label.bars = bars; o.label.e.querySelector('.ic').outerHTML = barsSvg(bars, mc); } };
   for (const o of Object.values(linkObjs)) o.used = false;
   // every hop in use: node → tower, tower → tower, tower → console
   for (const p of ALL) { const path = net.node[p.key].path; set(p.key, nodeTip(p.key), endTip(path[1]), link(p.key, path[1])); for (let i = 1; i < path.length - 1; i++) set(path[i], endTip(path[i]), endTip(path[i + 1]), link(path[i], path[i + 1])); }
@@ -674,13 +720,14 @@ const css = `
 #site-map-card .mm-head{display:flex;gap:4px;padding:5px 6px}#site-map-card .mm-head button{border:1px solid var(--line);background:none;color:var(--tx);border-radius:7px;padding:3px 8px;font:inherit;font-size:12px;cursor:pointer}#site-map-card .mm-head button[aria-expanded="true"]{background:var(--bg)}#site-map-card .mm-head span{flex:1}
 #site-map-card canvas{display:block;width:100%;cursor:crosshair;touch-action:none;border-top:1px solid var(--line)}#site-map-card canvas[hidden]{display:none}
 #site-map-card .mm-legend{padding:7px 9px 9px;border-top:1px solid var(--line)}#site-map-card .mm-legend[hidden]{display:none}
-#site-map-card .lg{display:grid;grid-template-columns:auto 1fr;gap:3px 8px;font-size:11.5px;align-items:center}#site-map-card .lg+.lg{margin-top:6px}#site-map-card .lg i{width:22px;height:4px;border-radius:2px;display:inline-block}#site-map-card .lg i.dot{width:9px;height:9px;border-radius:50%}#site-map-card .lg i.sq{width:9px;height:9px;border-radius:2px}
+#site-map-card .lg{display:grid;grid-template-columns:auto 1fr;gap:3px 8px;font-size:11.5px;align-items:center}#site-map-card .lg+.lg{margin-top:6px}#site-map-card .lg i{width:22px;height:4px;border-radius:2px;display:inline-block}#site-map-card .lg i.dot{width:9px;height:9px;border-radius:50%}#site-map-card .lg i.sq{width:9px;height:9px;border-radius:2px}#site-map-card .lg .dv{margin:0}#site-map-card .lg i.bars{width:16px;height:14px;display:grid;place-items:center}#site-map-card .lg i.bars svg{width:14px;height:14px}
 #app.site-mode #site-story{left:12px;transform:none;max-width:calc(100% - 260px)}
 #app.site-mode .ttl{background:rgba(16,22,29,.72);border-radius:10px;padding:8px 10px;color:#e7ecf2}#app.site-mode #node-subtitle{color:#cfd8e3}
 #site-labels{position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:1}#site-labels[hidden]{display:none}
-#site-labels svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}#site-labels path{fill:none;stroke:var(--acc);stroke-width:1.2;opacity:.85}
-.site-label{position:absolute;left:0;top:0;white-space:nowrap;font:600 11px/1.2 system-ui;color:#fff;background:rgba(16,22,29,.78);border-radius:6px;padding:2px 6px;border:1px solid transparent}.site-label.compact{padding:1px 4px}
-.site-label.area{font-weight:500;background:rgba(16,22,29,.6);color:#dfe6ee}.site-label.link{font-weight:500;font-size:10px;border-width:1px 1px 1px 4px}.site-label.spot{background:rgba(255,122,47,.92);color:#111}.site-label.house,.site-label.bldg{font-size:12px}.site-label.node,.site-label.lvl{font-weight:500;font-size:10px}
+#site-labels>svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}#site-labels>svg path{fill:none;stroke:#dfe6ee;stroke-width:1.2;opacity:.85}#site-labels>svg path.node{stroke:#a88bff}#site-labels>svg path.relay{stroke:#ff8a45}#site-labels>svg path.console{stroke:#6b9bff}
+.site-label{position:absolute;left:0;top:0;white-space:nowrap;font:600 11px/1.2 system-ui;color:#fff;background:rgba(16,22,29,.78);border-radius:6px;padding:2px 6px;border:1px solid transparent;display:flex;align-items:center;gap:4px}.site-label.compact{padding:1px 4px}.site-label .ic{width:12px;height:12px;flex:none}.site-label.link.compact .t{display:none}
+.site-label.area{font-weight:500;background:rgba(16,22,29,.6);color:#dfe6ee}.site-label.link{font-weight:500;font-size:10px;border-width:1px 1px 1px 4px}.site-label.spot{background:rgba(16,22,29,.82);color:#ffb27f;border-color:#ff7a2f}.site-label.spot.up{background:#ff7a2f;color:#2a1405;border-color:transparent}.site-label.spot.off{color:#ff9b97;border-color:#d9534f}.site-label.node{background:rgba(124,77,255,.94)}.site-label.console{background:rgba(42,107,255,.94)}.site-label.house,.site-label.bldg{font-size:12px}.site-label.node,.site-label.lvl{font-weight:500;font-size:10px}.site-label.node{font-weight:600}
+.dv{display:inline-grid;place-items:center;width:16px;height:16px;border-radius:50%;vertical-align:-4px;margin-right:6px;flex:none}.dv svg{width:11px;height:11px}.dv.node{background:#7c4dff;color:#fff}.dv.relay{background:#ff7a2f;color:#2a1405}.dv.console{background:#2a6bff;color:#fff}
 #site-panel .cover{display:flex;gap:2px;height:12px;border-radius:4px;overflow:hidden}#site-panel .cover i{display:block;min-width:0}#site-panel .cover-l{display:grid;grid-template-columns:10px 1fr auto;gap:3px 8px;align-items:center;font-size:12px;font-variant-numeric:tabular-nums}#site-panel .cover-l i{width:10px;height:10px;border-radius:3px}
 #site-map-card .mm-heat{padding:6px 9px 8px;border-top:1px solid var(--line);font-size:11px;line-height:1.35}#site-map-card .mm-heat[hidden]{display:none}#site-map-card .mm-heat b{display:block;font-weight:600}#site-map-card .mm-heat .bar{position:relative;height:10px;border:1px solid var(--line);border-radius:3px;margin:3px 0 1px}#site-map-card .mm-heat .bar u{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--tx);box-shadow:0 0 0 1px var(--panel)}#site-map-card .mm-heat .ticks{display:flex;justify-content:space-between;font-variant-numeric:tabular-nums;color:var(--mut)}#site-map-card .mm-heat .ln{display:inline-block;width:20px;height:6px;border-radius:2px;vertical-align:middle;margin-right:5px;background:linear-gradient(#fff,#fff) center/100% 2px no-repeat,#3a3a44}#site-map-card .mm-heat .ln.d{background:repeating-linear-gradient(90deg,#fff 0 5px,transparent 5px 8px) center/100% 2px no-repeat,#3a3a44}#site-map-card .mm-heat span.k{margin-right:10px;white-space:nowrap}#site-map-card .mm-heat .mk{display:block}
 #heat-read{position:absolute;left:0;top:0;z-index:5;pointer-events:none;max-width:270px;background:rgba(16,22,29,.88);color:#e7ecf2;border-radius:8px;padding:5px 9px;font:500 11px/1.35 system-ui;border-left:5px solid #888}#heat-read[hidden]{display:none}#heat-read b{display:block;font-size:13px;font-variant-numeric:tabular-nums}
@@ -708,14 +755,15 @@ const css = `
 .trapwrap{position:relative}.guardlid{position:absolute;inset:-7px;border-radius:50%;border:2px solid #e8f0f5;background:rgba(214,228,238,.88);color:#0f1720;font:700 12px/1.15 system-ui;cursor:pointer;z-index:1}.guardlid.open{inset:auto;left:50%;bottom:-30px;transform:translateX(-50%);border-radius:999px;padding:3px 10px;background:#e8f0f5;white-space:nowrap;font-size:11px}
 .sv-legend{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px 14px;font-size:12px;max-width:560px}.sv-legend span{display:flex;align-items:center;gap:7px}.sv-legend i{width:9px;height:9px;border-radius:50%;display:inline-block;flex-shrink:0}.sv-legend i.blink{animation:legend-blink 1.4s ease-in-out infinite}
 #app.present #site-panel{font-size:16px}#app.present #site-panel h3{font-size:14px}#app.present #site-panel button,#app.present #site-panel select,#app.present #site-goto button,#app.present #goto-pop button{font-size:15px}#app.present #site-panel .note,#app.present #site-panel .status,#app.present #site-panel details,#app.present #site-info{font-size:14px}
-#app.present .site-label{font-size:15px}#app.present .site-label.link,#app.present .site-label.node,#app.present .site-label.lvl{font-size:13px}#app.present #site-story{font-size:16px}#app.present .site-page{font-size:16px}#app.present .site-page .sub,#app.present .flow-cols ol{font-size:14px}#app.present #fc-hint,#app.present #nav-hint{display:none!important}#app.present .ttl{font-size:17px}
+#app.present .site-label{font-size:15px}#app.present .site-label .ic{width:15px;height:15px}#app.present .site-label.link,#app.present .site-label.node,#app.present .site-label.lvl{font-size:13px}#app.present #site-story{font-size:16px}#app.present .site-page{font-size:16px}#app.present .site-page .sub,#app.present .flow-cols ol{font-size:14px}#app.present #fc-hint,#app.present #nav-hint{display:none!important}#app.present .ttl{font-size:17px}
 @media(prefers-reduced-motion:reduce){.led.red-blink,.led.blue-blink,.sv-legend i.blink{animation:none}}
 @media(max-width:760px){#site-panel{overflow-y:auto}#site-panel .sp-body{flex:none;overflow:visible}#site-panel .sp-tabs{position:sticky;top:0;z-index:2;background:var(--panel)}#site-info{position:sticky!important;bottom:0;z-index:2}#site-map-card{width:156px;right:8px;bottom:8px}#site-map-card .mm-heat .mk{display:none!important}#app.site-mode #ar-wrap{display:none!important}#app.site-mode #site-story{max-width:calc(100% - 24px)}#app.site-mode #ctl{left:8px}#site-quake{top:auto;bottom:64px;right:auto;left:12px}#site-story{bottom:60px;padding:6px 8px;font-size:11px}#site-story li{padding:1px 6px;font-size:10px}.hops{grid-template-columns:1fr}.hops .arrow{padding:2px 0}.sv-legend{grid-template-columns:1fr}.flow-cols{grid-template-columns:1fr}.lidp{grid-template-columns:1fr}.lidp .btns{flex-direction:row;flex-wrap:wrap;justify-content:center}.sbtn{width:92px;height:92px}.sbtn svg{width:108px;height:108px}.site-page{padding:12px}}`;
 document.head.append(Object.assign(el('style'), { textContent: css }));
 const app = $('#app'), aside = $('aside');
 const labelLayer = el('div'); labelLayer.id = 'site-labels'; labelLayer.hidden = true; stage.insertBefore(labelLayer, $('#tags'));
-const SVGNS = 'http://www.w3.org/2000/svg', leaderSvg = document.createElementNS(SVGNS, 'svg'), leaderPath = document.createElementNS(SVGNS, 'path');
-leaderSvg.setAttribute('aria-hidden', 'true'); leaderSvg.append(leaderPath); labelLayer.append(leaderSvg);
+const SVGNS = 'http://www.w3.org/2000/svg', leaderSvg = document.createElementNS(SVGNS, 'svg');
+const leaderPaths = Object.fromEntries(['node', 'relay', 'console', ''].map(k => { const p = document.createElementNS(SVGNS, 'path'); if (k) p.setAttribute('class', k); leaderSvg.append(p); return [k, p]; }));
+leaderSvg.setAttribute('aria-hidden', 'true'); labelLayer.append(leaderSvg);
 const quakeTag = el('div', '', 'SHAKING'); quakeTag.id = 'site-quake'; quakeTag.hidden = true; quakeTag.setAttribute('role', 'status'); stage.append(quakeTag);
 const STEPS = ['Shaking', 'Nodes wake', 'Button held', 'Node → relay', 'Relay → relay', 'Relay → console', 'On the laptop', 'Help to the node'];
 const story = el('div'); story.id = 'site-story'; story.hidden = true; story.innerHTML = `<ol>${STEPS.map((s, i) => `<li data-i="${i}">${s}</li>`).join('')}</ol><p></p>`; stage.append(story);
@@ -1193,7 +1241,7 @@ const GOTO_MENUS = { nodes: () => ALL.map(p => [p.key, `${p.name} node`, p.area]
 const vLabel = k => VIEWS.find(v => v[0] === k)?.[1] || k;
 function buildGoto() {
   const b = (k, t, menu) => `<button type="button"${menu ? ` data-menu="${menu}" aria-haspopup="menu" aria-expanded="false"` : ` data-go="${k}"`}>${t}</button>`;
-  gotoBar.innerHTML = GOTO_TOP.map(k => b(k, vLabel(k))).join('') + b('', 'Nodes ▾', 'nodes') + b('', 'Towers ▾', 'towers');
+  gotoBar.innerHTML = GOTO_TOP.map(k => b(k, (k === 'hall' ? devChip('console') : '') + vLabel(k))).join('') + b('', devChip('node') + 'Nodes ▾', 'nodes') + b('', devChip('relay') + 'Towers ▾', 'towers');
   syncGoto();
 }
 function syncGoto() {
@@ -1203,7 +1251,7 @@ function syncGoto() {
 function openGoto(btn) {
   const same = !gotoPop.hidden && gotoPop.dataset.menu === btn.dataset.menu; closeGoto(); if (same) return;
   const cur = looseLook ? '' : currentVp();
-  gotoPop.innerHTML = GOTO_MENUS[btn.dataset.menu]().map(([k, t, sub]) => `<button type="button" role="menuitem" data-go="${k}"${k === cur ? ' class="on"' : ''}>${t}${sub ? `<small>${sub}</small>` : ''}</button>`).join('');
+  gotoPop.innerHTML = GOTO_MENUS[btn.dataset.menu]().map(([k, t, sub]) => `<button type="button" role="menuitem" data-go="${k}"${k === cur ? ' class="on"' : ''}>${devChip(btn.dataset.menu === 'nodes' ? 'node' : 'relay')}${t}${sub ? `<small>${sub}</small>` : ''}</button>`).join('');
   gotoPop.dataset.menu = btn.dataset.menu; gotoPop.hidden = false; btn.setAttribute('aria-expanded', 'true');
   const sr = stage.getBoundingClientRect(), b = btn.getBoundingClientRect();
   gotoPop.style.left = Math.max(8, Math.min(b.left - sr.left, sr.width - gotoPop.offsetWidth - 8)) + 'px'; gotoPop.style.top = (b.bottom - sr.top + 4) + 'px';
@@ -1228,9 +1276,9 @@ mapCard.innerHTML = `<div class="mm-head"><button type="button" data-mm="map" ar
  <canvas role="img" aria-label="Plan of the map: click a marker to go to it, click or drag elsewhere to move the view"></canvas>
  ${MAP.credit ? `<div class="mm-credit">${MAP.credit}</div>` : ''}
  <div class="mm-heat" hidden></div>
- <div class="mm-legend" hidden><div class="lg"><i style="background:#2fb36b"></i>Link margin ≥ ${FADE_MARGIN} dB (the fading margin wanted)<i style="background:#e0a021"></i>0–${FADE_MARGIN} dB: works, little room for fading<i style="background:#d9534f"></i>Below 0 dB: most packets lost</div>
- <div class="lg"><i class="dot" style="background:#ff2a2a"></i>Pulse: alert<i class="dot" style="background:#2a6bff"></i>Pulse: ACK<i class="dot" style="background:#2fb36b"></i>Pulse: help (one that fades halfway was lost)</div>
- <div class="lg"><i class="dot" style="background:#c6d2d8;box-shadow:inset 0 0 0 1.5px #333"></i>Map: node (LED colour when lit)<i class="sq" style="background:#ff7a2f"></i>Map: relay tower<i class="sq" style="background:#2a6bff"></i>Map: barangay hall</div></div>`;
+ <div class="mm-legend" hidden><div class="lg">${devChip('node')}Survivor's node (ringed in its light's colour when lit)${devChip('relay')}Relay tower (an orange ring: a spot with no tower)${devChip('console')}Console, in the barangay hall</div>
+ <div class="lg"><i class="bars">${barsSvg(3, '#2fb36b')}</i>Link margin ≥ ${FADE_MARGIN} dB (the fading margin wanted)<i class="bars">${barsSvg(2, '#e0a021')}</i>0–${FADE_MARGIN} dB: works, little room for fading<i class="bars">${barsSvg(1, '#d9534f')}</i>Below 0 dB: most packets lost</div>
+ <div class="lg"><i class="dot" style="background:#ff2a2a"></i>Pulse: alert<i class="dot" style="background:#2a6bff"></i>Pulse: ACK<i class="dot" style="background:#2fb36b"></i>Pulse: help (one that fades halfway was lost)</div></div>`;
 stage.append(mapCard);
 const mmCv = mapCard.querySelector('canvas'), mmBase = document.createElement('canvas');
 let mmT = null, mmAt = 0, mmHits = [], mmOpen = true, mmSaved = ''; // open on a wide stage unless the viewer folded it
@@ -1284,9 +1332,17 @@ function drawMini() {
   if (st.links) for (const [a, b] of hopsInUse()) { const [x0, y0] = P(endTip(a)), [x1, y1] = P(endTip(b)); g.strokeStyle = hex(marginColor(both(a, b))); g.lineWidth = 1.6; g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke(); }
   mmHits = [];
   const on = new Set(net.towers);
-  for (const s of RELAY_SPOTS) { const [x, y] = P(V3(s.at[0], 0, s.at[1])), t = on.has(s.key); g.fillStyle = t ? '#ff7a2f' : 'rgba(255,255,255,.85)'; g.strokeStyle = reachable(s) ? '#3b2a1e' : '#d9534f'; g.lineWidth = 1.2; g.fillRect(x - 3.5, y - 3.5, 7, 7); g.strokeRect(x - 3.5, y - 3.5, 7, 7); mmHits.push([x, y, s.key]); }
-  { const [x, y] = P(V3(HALL.x, 0, HALL.z)); g.fillStyle = '#2a6bff'; g.strokeStyle = '#fff'; g.lineWidth = 1.2; g.fillRect(x - 4, y - 4, 8, 8); g.strokeRect(x - 4, y - 4, 8, 8); mmHits.push([x, y, 'hall']); }
-  for (const p of ALL) { const n = st.nodes[p.key], [x, y] = P(nodePos(p.key)); g.fillStyle = n.led === 'off' ? (n.awake ? '#ffffff' : '#c6d2d8') : hex(LED_HEX[n.led]); g.strokeStyle = '#18202a'; g.lineWidth = 1.5; g.beginPath(); g.arc(x, y, 4, 0, 7); g.fill(); g.stroke(); mmHits.push([x, y, p.key]); }
+  // a tower as its badge, a spot with no tower as an orange ring (red: not accessible), the console, the nodes (ringed in their light's colour)
+  const [hx, hy] = P(V3(HALL.x, 0, HALL.z)), byHall = (x, y) => Math.hypot(x - hx, y - hy) < 13; // a tower on the hall's roof: the two side by side
+  const hallTower = RELAY_SPOTS.some(s => on.has(s.key) && byHall(...P(V3(s.at[0], 0, s.at[1]))));
+  for (const s of RELAY_SPOTS) {
+    let [x, y] = P(V3(s.at[0], 0, s.at[1]));
+    if (on.has(s.key)) { if (byHall(x, y)) x += 6.5; drawBadge(g, 'relay', x, y, 6.5); }
+    else { g.beginPath(); g.arc(x, y, 3.2, 0, 7); g.fillStyle = 'rgba(16,22,29,.8)'; g.fill(); g.lineWidth = 1.8; g.strokeStyle = reachable(s) ? '#ff7a2f' : '#d9534f'; g.stroke(); }
+    mmHits.push([x, y, s.key]);
+  }
+  drawBadge(g, 'console', hx - (hallTower ? 7 : 0), hy, 7); mmHits.push([hx - (hallTower ? 7 : 0), hy, 'hall']);
+  for (const p of ALL) { const n = st.nodes[p.key], [x, y] = P(nodePos(p.key)), ring = n.led === 'off' ? (n.awake ? '#ffffff' : '') : hex(LED_HEX[n.led]); if (ring) { g.beginPath(); g.arc(x, y, 8.6, 0, 7); g.fillStyle = ring; g.fill(); } drawBadge(g, 'node', x, y, 6.5); mmHits.push([x, y, p.key]); }
   // the look-at point
   const [tx, ty] = P(free ? (groundAt(...stageMid()) || cameraTarget) : cameraTarget); g.strokeStyle = 'rgba(232,89,12,1)'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(tx - 5, ty); g.lineTo(tx + 5, ty); g.moveTo(tx, ty - 5); g.lineTo(tx, ty + 5); g.stroke();
 }
@@ -1360,7 +1416,7 @@ function update(dt) {
   for (const p of ALL) {
     const n = st.nodes[p.key], o = nodeObjs[p.key], hex = LED_HEX[n.led], lit = n.led !== 'off' && (!n.led.endsWith('blink') || blinkOn);
     if (o.mats.rgb) { o.mats.rgb.color.setHex(lit ? hex : 0xc6d2d8); o.mats.rgb.emissive.setHex(lit ? hex : 0); o.mats.rgb.emissiveIntensity = lit ? 1.4 : 0; }
-    o.mark.material.color.setHex(lit ? hex : n.awake ? 0xffffff : 0x8b97ab);
+    paintBadge(o.mark, lit ? '#' + hex.toString(16).padStart(6, '0') : n.awake ? '#ffffff' : ''); // ring: the light's colour, white awake, none asleep
     o.label.text = `${p.name} node · ${n.awake ? (n.felt ? n.felt.toFixed(3) + ' g' : 'awake') : 'asleep'}`;
   }
   // packet pulses along the links
