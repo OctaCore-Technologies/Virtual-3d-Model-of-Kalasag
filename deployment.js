@@ -309,19 +309,33 @@ function buildBlock(b) {
   for (let f = 1; f <= b.floors; f++) g.add(wb(2 * hw + .3, 2 * hd + .3, 0, 0, slabM, .15, f * STOREY));
   world.add(g); return g;
 }
-// A 1.6 m person beside the survivor's node and beside each tower, for scale.
-function buildPerson() {
-  const g = new T.Group(), skin = mat(0xd9c2a3, { roughness: .9 }), cloth = mat(0x3f6c8f, { roughness: .9 });
-  const body = new T.Mesh(new T.CylinderGeometry(.17 * U, .2 * U, 1.3 * U, 14), cloth); body.position.y = .65 * U;
-  const head = new T.Mesh(new T.SphereGeometry(.12 * U, 16, 12), skin); head.position.y = 1.48 * U;
-  g.add(body, head); world.add(g); return g;
+// A person for scale: an average Filipino woman beside the survivor's node, an average Filipino man beside each tower.
+// Median heights of adults 20+ in DOST-FNRI's 2018-2019 Expanded National Nutrition Survey (Parani et al. 2024,
+// Philipp J Sci 153(5), doi 10.56899/153.05.27): women 151 cm (4 ft 11 in), men 163 cm (5 ft 4 in).
+const PERSON_H = { woman: 1.51, man: 1.63 };
+// Torso, two arms, two legs and a neck as tapered rods; head, hands and feet as balls. Drawn 1.6 m tall in metres below,
+// then scaled to h. Feet at y = 0, facing +z.
+function buildPerson(h) {
+  const g = new T.Group(), skin = mat(0xd9c2a3, { roughness: .9 }), cloth = mat(0x3f6c8f, { roughness: .9 }), shoe = mat(0x15181c, { roughness: .9 });
+  const ball = (r, m, at, sc) => { const b = new T.Mesh(new T.SphereGeometry(r * U, 16, 12), m); b.position.copy(V3(...at)); if (sc) b.scale.set(...sc); return b; };
+  // a rod from a (radius ra) to b (radius rb)
+  const rod = (a, b, ra, rb, m) => {
+    const A = V3(...a), d = V3(...b).sub(A), r = new T.Mesh(new T.CylinderGeometry(rb * U, ra * U, d.length(), 12), m);
+    r.position.copy(A).addScaledVector(d, .5); r.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), d.normalize()); return r;
+  };
+  const torso = rod([0, .8, 0], [0, 1.33, 0], .13, .17, cloth); torso.scale.z = .65;
+  g.add(torso, rod([0, 1.3, 0], [0, 1.4, 0], .045, .045, skin), ball(.11, skin, [0, 1.49, 0]));
+  for (const s of [-1, 1]) g.add(
+    ball(.055, cloth, [s * .19, 1.28, 0]), rod([s * .19, 1.28, 0], [s * .245, .84, .02], .05, .04, cloth), ball(.045, skin, [s * .25, .8, .025]), // arm, hand
+    rod([s * .085, .82, 0], [s * .09, .07, 0], .07, .05, cloth), ball(.06, shoe, [s * .09, .036, .04], [.9, .6, 1.5]));                           // leg, foot
+  g.scale.setScalar(h / 1.6); world.add(g); return g;
 }
 
 function build() {
   built = true;
   const drawn = MAP.build(world, U); // the filler buildings, trees, roads, poles: instanced
   heat = window.HeatMap?.({ map: MAP, U, world, group: drawn, calm, onChange: () => { syncHeatPanel(); mmAt = 0; } }) || null;
-  HOUSE_KEYS.forEach(k => buildHouse(place(k).house)); buildBlock(BLOCK); person = buildPerson();
+  HOUSE_KEYS.forEach(k => buildHouse(place(k).house)); buildBlock(BLOCK); person = buildPerson(PERSON_H.woman);
   for (const a of MAP.areas) addLabel(a.name, V3(...a.at), 'area', { short: a.short, lift: 1.2, pri: 3, far: a.far ?? 450 });
   // the ground spot: cones on the open lot
   for (const [dx, dz] of [[-2, -2], [2, -2], [2, 2], [-2, 2]]) { const cone = new T.Mesh(new T.ConeGeometry(.2 * U, .7 * U, 12), mat(0xff6a00)); const [ex, ez] = GROUND_SPOT.at; cone.position.copy(V3(ex + dx, gy(ex + dx, ez + dz) + .35, ez + dz)); world.add(cone); }
@@ -363,7 +377,7 @@ function build() {
   for (const s of RELAY_SPOTS) {
     const o = relayModel.clone(true); o.position.copy(V3(s.at[0], s.g + s.y + (s.y ? .35 : 0), s.at[1])); world.add(o); relayObjs[s.key] = o;
     o.userData.mark = sprite(0xff7a2f); o.userData.mark.userData.pick = 'relay:' + s.key; o.userData.mark.position.copy(V3(s.at[0], s.g + s.y + 5, s.at[1])); pickables.push(o.userData.mark); world.add(o.userData.mark);
-    const who = o.userData.person = buildPerson(); who.position.copy(o.position).add(V3(1.1, 0, .9)); who.visible = false;
+    const who = o.userData.person = buildPerson(PERSON_H.man); who.position.copy(o.position).add(V3(1.1, 0, .9)); who.rotation.y = Math.atan2(-1.1, -.9); who.visible = false; // facing the tower
   }
   consoleObj = snapshot(consoleRoot, [desk, usbCable], .45, 'bottom'); consoleObj.position.copy(hallPt(.45, .775, -1.5)); consoleObj.rotation.y = HALL.rot || 0; world.add(consoleObj);
   const usb = new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3([hallPt(.3, .79, -1.5), hallPt(.1, .78, -1.3), hallPt(-.07, .79, -1.45)]), 16, .006 * U, 6), mat(0x15181c)); world.add(usb);
@@ -401,7 +415,7 @@ function placeAll() {
   world.children.forEach(g => { if (g.userData.house) g.children.forEach(m => { if (m.userData.spot) m.visible = m.userData.spot !== st.spot[g.userData.house]; }); });
   // the person stands on the survivor's floor, in front of the node
   const k = st.house, pp = nodePlan(k), [fx, fz] = nodeFace(k), fl = floorOf(k);
-  person.position.copy(V3(pp[0] + fx * .7 + fz * .35, baseOf(k) + fl * STOREY + (fl ? .15 : 0), pp[1] + fz * .7 + fx * .35));
+  person.position.copy(V3(pp[0] + fx * .7 + fz * .35, baseOf(k) + fl * STOREY + (fl ? .15 : 0), pp[1] + fz * .7 + fx * .35)); person.rotation.y = Math.atan2(-fx, -fz); // facing the node's wall
   const on = new Set(net.towers), one = st.net === 'one';
   for (const s of RELAY_SPOTS) {
     const ok = reachable(s), t = on.has(s.key), o = relayObjs[s.key]; o.userData.on = o.userData.mark.visible = t;
