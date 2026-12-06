@@ -26,13 +26,14 @@ const NODE_SPOTS = [
   { key: 'back', name: 'Back wall', at: (hw, hd) => [hw / 2, .12 - hd], face: [0, 1] },
 ];
 const MOUNT_H = 1.4; // mounting height ⚠️ not set (reach range and BP 344); drawn at 1.4 m above each floor
-// The map's places, one node each: a house, or the NHA block (its stairwell is 3.5 m from one end; the node is on the landing
-// wall, on the floor picked in the panel).
-const ALL = MAP.places.map(p => p.block ? { ...p, get name() { return `${p.name} · Floor ${st.floor}`; } } : p);
-const HOUSE_KEYS = ALL.filter(p => p.house).map(p => p.key), BLOCK_PLACE = ALL.find(p => p.block), BLOCK = BLOCK_PLACE.block;
-const bldOf = k => place(k).house || BLOCK, stairX = b => b.w / 2 - 3.5, D_NODE = [stairX(BLOCK) + .12, 1], D_FACE = [1, 0];
-// A relay spot: at [x, z], g the ground (or base) height there, y the roof's height above it (0 on the ground).
-const RELAY_SPOTS = MAP.relays.map(s => ({ ...s })), ROOF_SPOTS = RELAY_SPOTS.filter(s => !s.ground), GROUND_SPOT = RELAY_SPOTS.find(s => s.ground);
+// The map's places, one node each: a house, or an NHA block (its stairwell is 3.5 m from one end; the node is on the landing
+// wall, on the floor picked for it in the panel). Each node can be switched off in the Nodes & towers table.
+const ALL = MAP.places.map(p => p.block ? { ...p, get name() { return `${p.name} · Floor ${st.floors[p.key]}`; } } : p);
+const HOUSE_KEYS = ALL.filter(p => p.house).map(p => p.key), BLOCK_KEYS = ALL.filter(p => p.block).map(p => p.key);
+const bldOf = k => place(k).house || place(k).block, stairX = b => b.w / 2 - 3.5, D_FACE = [1, 0];
+// A relay spot: at [x, z], g the ground (or base) height there, y the roof's height above it (0 on the ground). A spot the
+// map marks later (Barangay 175's emergency ground spot E) is held back: not drawn, listed or used.
+const RELAY_SPOTS = MAP.relays.filter(s => !s.later).map(s => ({ ...s })), ROOF_SPOTS = RELAY_SPOTS.filter(s => !s.ground), GROUND_SPOT = RELAY_SPOTS.find(s => s.ground);
 const HALL = MAP.hall, hallPt = (x, y, z) => { const [p, q] = toWorld(HALL, x, z); return V3(p, (HALL.base || 0) + y, q); };
 // PGA (g) at the reference house for each PHIVOLCS PEIS level, read as ≈ MMI bands: illustrative, not a hazard model
 const INTENSITY = { IV: .015, V: .035, VI: .07, VII: .15, VIII: .3 };
@@ -67,7 +68,7 @@ const budget = (tx, rx, ob, hT, hR, debris = 0) => RD.budget(tx, rx, ob, hT, hR,
 
 /* ---------- state ---------- */
 const DEFAULTS = {
-  spot: Object.fromEntries(HOUSE_KEYS.map(k => [k, 'rec'])), floor: 3, relayPick: 'auto', access: Object.fromEntries(ROOF_SPOTS.map(s => [s.key, true])),
+  spot: Object.fromEntries(HOUSE_KEYS.map(k => [k, 'rec'])), floors: Object.fromEntries(BLOCK_KEYS.map(k => [k, 3])), nodeOn: Object.fromEntries(ALL.map(p => [p.key, true])), relayPick: 'auto', access: Object.fromEntries(ROOF_SPOTS.map(s => [s.key, true])),
   net: 'network', towers: MAP.towers, // "As built: 1 tower" sets net: 'one'
   house: MAP.first, button: 'TRAPPED', intensity: 'VII', press: 'yes', links: true, labels: 'point', follow: false, big: false, speed: 1, radio: RADIO0,
   houses: 'show', heat: { show: 'off', src: 'towers', value: 'signal', h: { node: 1.7, relay: 4 }, k: MAP.terrain ? 2 : 1 },
@@ -86,21 +87,23 @@ const freshHops = (route = []) => [...(route.length ? [`Node → ${route[0]}`, .
   'Console → Laptop (USB)', `Help: Console → ${[...route].reverse().join(' → ') || 'Relay'} → Node`].map(name => ({ name, state: 'pending', note: '' }));
 const iUsb = a => a.hops.length - 2, iHelp = a => a.hops.length - 1;
 st.nodes = freshNodes();
-const place = k => ALL.find(p => p.key === k), floorOf = k => place(k).block ? Number(st.floor) - 1 : 0, siteOf = p => p.block ? p.site + floorOf(p.key) * .12 : p.site;
+const place = k => ALL.find(p => p.key === k), floorOf = k => place(k).block ? Number(st.floors[k]) - 1 : 0, siteOf = p => p.block ? p.site + floorOf(p.key) * .12 : p.site;
+// The nodes switched on: only they wake, send, route and draw links.
+const isOn = k => !!st.nodeOn[k], LIVE = () => ALL.filter(p => isOn(p.key));
 const nodeSpot = k => NODE_SPOTS.find(s => s.key === st.spot[k]);
 // As built: one tower, at the hand-picked spot or the first one that can be reached in the map's Auto order (the ground spot last).
-const AUTO = MAP.auto, AUTO_TEXT = AUTO.join(' → '), spotOf = k => RELAY_SPOTS.find(s => s.key === k);
+const spotOf = k => RELAY_SPOTS.find(s => s.key === k), AUTO = MAP.auto.filter(spotOf), AUTO_TEXT = AUTO.join(' → ');
 const relaySpot = () => st.relayPick === 'auto' ? AUTO.map(spotOf).find(reachable) : spotOf(st.relayPick);
 const reachable = s => s.ground || st.access[s.key];
 const towersOn = () => { const t = st.net === 'one' ? [relaySpot()] : RELAY_SPOTS.filter(s => st.towers[s.key] && reachable(s)); return t.length ? t : [relaySpot()]; };
-const nodePlan = k => { const b = bldOf(k), [x, z] = place(k).block ? D_NODE : nodeSpot(k).at(b.w / 2, b.d / 2); return toWorld(b, x, z); };
+const nodePlan = k => { const b = bldOf(k), [x, z] = place(k).block ? [stairX(b) + .12, 1] : nodeSpot(k).at(b.w / 2, b.d / 2); return toWorld(b, x, z); };
 const nodeFace = k => turned(bldOf(k).rot, ...(place(k).block ? D_FACE : nodeSpot(k).face));
 // Heights above the street (nodeY, nodeH, towerH), and where that street is (baseOf, a spot's g).
 const baseOf = k => bldOf(k).base || 0;
 const nodeY = k => floorOf(k) * STOREY + MOUNT_H;
 const nodeH = k => nodeY(k) + NODE_TIP, relayTipH = () => st.radio.mast + ANT_ON_MAST;
 
-const spatialId = k => place(k).house ? `BRGY-${k}-GF-${st.spot[k].toUpperCase()}` : `${place(k).sid}-F${st.floor}-STAIR`;
+const spatialId = k => place(k).house ? `BRGY-${k}-GF-${st.spot[k].toUpperCase()}` : `${place(k).sid}-F${st.floors[k]}-STAIR`;
 // A radio link from one end to another: a node ('A'), a tower ('P1') or 'console'. The sender's TX power counts, so the
 // two directions of a path differ.
 const towerH = s => s.y + relayTipH(), consolePt = () => { const [x, z] = toWorld(HALL, .45, -1.5); return [x, (HALL.base || 0) + CONSOLE_H, z]; };
@@ -130,11 +133,11 @@ function route() {
     walk(k, [k], Infinity); up[k] = best;
   }
   const node = {};
-  for (const p of ALL) {
+  for (const p of LIVE()) {
     const ok = T.filter(k => up[k]), pool = ok.length ? ok : T, tw = pool.reduce((x, y) => m(p.key, y) > m(p.key, x) ? y : x);
     node[p.key] = { tower: tw, margin: m(p.key, tw), path: [p.key, ...(up[tw]?.path || [tw, 'console'])] };
   }
-  net = { towers: T, up, node };
+  net = { towers: T, up, node, m }; // m: a hop's margin both ways (worked out once per route)
 }
 const marginColor = m => m >= FADE_MARGIN ? 0x2fb36b : m >= 0 ? 0xe0a021 : 0xd9534f;
 // Fading: seeded normal draws (mulberry32 + Box–Muller), so the same seed gives the same run.
@@ -152,7 +155,7 @@ const world = new T.Group(); site.add(world); // shakes in the earthquake
 const V3 = (x, y, z) => new T.Vector3(x * U, y * U, z * U);
 const glass = c => mat(c, { transparent: true, opacity: .25, depthWrite: false });
 const labels = [], pickables = [];
-let built = false, consoleMark = null, nodeObjs = {}, relayObjs = {}, consoleObj = null, laptopScreen = null, screenTex = null, linkObjs = {}, spotRings = {}, rubble = {}, person = null;
+let built = false, consoleMark = null, nodeObjs = {}, relayObjs = {}, consoleObj = null, laptopScreen = null, screenTex = null, linkObjs = {}, nodeGroups = [], spotRings = {}, rubble = {}, person = null;
 
 function snapshot(src, hide, size, anchor) {
   placeParts(0);
@@ -214,13 +217,29 @@ function fadeLabel(l, on, k) {
   const v = l.op ? 'visible' : 'hidden', o = String(Math.round(l.op * 100) / 100);
   if (l.e.style.visibility !== v) l.e.style.visibility = v; if (l.e.style.opacity !== o) l.e.style.opacity = o;
 }
+/* Level of detail by size on screen. A link's label shows only while its line is at least LINK_PX long on screen (a shorter
+   line cannot be told apart, so neither can its label). A group's node labels merge into the group's one label when two of
+   their dots come closer than GROUP_IN px and split again past GROUP_OUT px. A label in focus (hotLabel) always shows. */
+const LINK_PX = 120, GROUP_IN = 60, GROUP_OUT = 76, sA = new T.Vector3(), sB = new T.Vector3();
+const screenGap = (a, b, W, H) => { sA.copy(a).project(cam); sB.copy(b).project(cam); return sA.z >= 1 || sB.z >= 1 ? Infinity : Math.hypot((sA.x - sB.x) * W / 2, (sA.y - sB.y) * H / 2); };
+function groupNodes(W, H) {
+  for (const g of nodeGroups) {
+    const ls = g.keys.map(k => nodeObjs[k].label); let min = Infinity;
+    g.pos.set(0, 0, 0); for (const l of ls) g.pos.add(l.pos); g.pos.divideScalar(ls.length);
+    for (let i = 0; i < ls.length; i++) for (let j = i + 1; j < ls.length; j++) min = Math.min(min, screenGap(ls[i].pos, ls[j].pos, W, H));
+    g.min = min; g.grouped = min < (g.grouped ? GROUP_OUT : GROUP_IN); for (const l of ls) l.merged = g.grouped; g.label.on = g.grouped;
+    const off = g.keys.filter(k => !isOn(k)).length; g.label.text = `${g.name} · ${g.keys.length} nodes${off ? ` (${off} off)` : ''}`;
+  }
+}
 function placeLabels(dt = .016) {
   const mode = st.labels, W = stage.clientWidth, H = stage.clientHeight, now = performance.now(), shown = [];
   labelLayer.hidden = mode === 'off'; if (mode === 'off') return;
+  groupNodes(W, H);
   const glide = 1 - Math.exp(-dt / .12), fade = 1 - Math.exp(-dt / .09);
   for (const l of labels) {
-    let vis = l.on && !(l.e.classList.contains('link') && !st.links), near = true;
+    let vis = l.on && !(l.merged && l !== hotLabel) && !(l.e.classList.contains('link') && !st.links), near = true;
     if (vis) { tmp.copy(l.pos); tmp.y += l.ends ? (liftAt(l.ends[0]) + liftAt(l.ends[1])) / 2 : liftAt(l.pos); if (mode === 'over') tmp.y += l.lift * U; near = cam.position.distanceTo(tmp) <= l.far * U || l === hotLabel; if (!near && !l.farShort) vis = false; tmp.project(cam); }
+    if (vis && l.ends && l !== hotLabel && screenGap(l.ends[0], l.ends[1], W, H) < LINK_PX) vis = false; // too short on screen to tell apart
     if (!vis || tmp.z >= 1 || Math.abs(tmp.x) > 1.1 || Math.abs(tmp.y) > 1.1) { fadeLabel(l, false, vis ? 1 : fade); if (vis || !l.op) l.slot = -1; continue; }
     shown.push({ l, near, x: (tmp.x + 1) / 2 * W, y: (1 - tmp.y) / 2 * H });
   }
@@ -300,8 +319,9 @@ const marginBars = m => m >= FADE_MARGIN ? 3 : m >= 0 ? 2 : 1;
 const ICON_ONLY = ' '; // a link's short tag: its bars alone (the text is hidden while compact)
 const path2d = {}, P2 = d => path2d[d] ||= new Path2D(d);
 // A round badge on a 2D canvas: the kind's colour, its picture, a dark rim.
-function drawBadge(g, kind, x, y, r) {
-  const k = DEV[kind], z = r * 1.4 / 24;
+const DEV_OFF = { color: '#5d6672', ink: '#cfd6de' }; // a node or a tower switched off: grey
+function drawBadge(g, kind, x, y, r, off = false) {
+  const k = off ? DEV_OFF : DEV[kind], z = r * 1.4 / 24;
   g.beginPath(); g.arc(x, y, r, 0, 7); g.fillStyle = k.color; g.fill(); g.lineWidth = Math.max(1, r * .12); g.strokeStyle = 'rgba(0,0,0,.6)'; g.stroke();
   g.save(); g.translate(x - 12 * z, y - 12 * z); g.scale(z, z); g.fillStyle = g.strokeStyle = k.ink; g.lineWidth = 1.9; g.lineCap = 'round';
   for (const [t, d] of GLYPH[kind]) if (t === 'f') g.fill(P2(d), 'evenodd'); else g.stroke(P2(d));
@@ -315,11 +335,11 @@ function badgeSprite(kind) {
   const s = new T.Sprite(new T.SpriteMaterial({ map, sizeAttenuation: false, depthTest: false, toneMapped: false }));
   s.scale.setScalar(BADGE_SIZE); s.renderOrder = 10; s.userData.badge = { kind, c, ring: null }; paintBadge(s, ''); return s;
 }
-function paintBadge(s, ring) {
-  const b = s.userData.badge; if (b.ring === ring) return; b.ring = ring;
+function paintBadge(s, ring, off = false) {
+  const b = s.userData.badge, key = ring + (off ? '|off' : ''); if (b.ring === key) return; b.ring = key;
   const g = b.c.getContext('2d'); g.clearRect(0, 0, 128, 128);
   if (ring) { g.beginPath(); g.arc(64, 64, 59, 0, 7); g.fillStyle = ring; g.fill(); g.lineWidth = 3; g.strokeStyle = 'rgba(0,0,0,.5)'; g.stroke(); }
-  drawBadge(g, b.kind, 64, 64, 44); s.material.map.needsUpdate = true;
+  drawBadge(g, b.kind, 64, 64, 44, off); s.material.map.needsUpdate = true;
 }
 
 // A node's house: see-through front wall, so the inside shows; the other node spots are marked on its walls.
@@ -380,10 +400,10 @@ function build() {
   built = true;
   const drawn = MAP.build(world, U); // the filler buildings, trees, roads, poles: instanced
   heat = window.HeatMap?.({ map: MAP, U, world, group: drawn, calm, onChange: () => { syncHeatPanel(); mmAt = 0; } }) || null;
-  HOUSE_KEYS.forEach(k => buildHouse(place(k).house)); buildBlock(BLOCK); person = buildPerson(PERSON_H.woman);
+  HOUSE_KEYS.forEach(k => buildHouse(place(k).house)); BLOCK_KEYS.forEach(k => buildBlock(place(k).block)); person = buildPerson(PERSON_H.woman);
   for (const a of MAP.areas) addLabel(a.name, V3(...a.at), 'area', { short: a.short, lift: 1.2, pri: 3, far: a.far ?? 450 });
   // the ground spot: cones on the open lot
-  for (const [dx, dz] of [[-2, -2], [2, -2], [2, 2], [-2, 2]]) { const cone = new T.Mesh(new T.ConeGeometry(.2 * U, .7 * U, 12), mat(0xff6a00)); const [ex, ez] = GROUND_SPOT.at; cone.position.copy(V3(ex + dx, gy(ex + dx, ez + dz) + .35, ez + dz)); world.add(cone); }
+  if (GROUND_SPOT) for (const [dx, dz] of [[-2, -2], [2, -2], [2, 2], [-2, 2]]) { const cone = new T.Mesh(new T.ConeGeometry(.2 * U, .7 * U, 12), mat(0xff6a00)); const [ex, ez] = GROUND_SPOT.at; cone.position.copy(V3(ex + dx, gy(ex + dx, ez + dz) + .35, ez + dz)); world.add(cone); }
   // relay spots: rings, labels and rubble when a spot cannot be reached
   for (const s of RELAY_SPOTS) {
     const ring = new T.Mesh(new T.RingGeometry(1.8 * U, 2.1 * U, 48), new T.MeshBasicMaterial({ color: 0xffffff, side: T.DoubleSide }));
@@ -417,6 +437,9 @@ function build() {
     const g = new T.Group(); g.add(n); world.add(g, mark);
     nodeObjs[p.key] = { g, mats, mark, label: addLabel('', new T.Vector3(), 'node', { short: 'Node ' + p.key, icon: iconSvg('node'), kind: 'node', mark, pri: 0, far: 300, farShort: true }) };
   }
+  // A community with several nodes (place.group, e.g. the NHA) gets one more label, which stands for them all when their dots crowd.
+  nodeGroups = [...new Set(ALL.map(p => p.group).filter(Boolean))].map(name => ({ name, keys: ALL.filter(p => p.group === name).map(p => p.key), pos: new T.Vector3(), grouped: false }))
+    .filter(g => g.keys.length > 1).map(g => Object.assign(g, { label: addLabel('', g.pos, 'node group', { short: `${g.name} nodes`, icon: iconSvg('node'), kind: 'node', pri: 0 }) }));
   // one relay model per spot, shown where a tower stands
   const relayModel = snapshot(relayRoot, [], 4.1, 'bottom');
   for (const s of RELAY_SPOTS) {
@@ -462,16 +485,17 @@ function placeAll() {
   const k = st.house, pp = nodePlan(k), [fx, fz] = nodeFace(k), fl = floorOf(k);
   person.position.copy(V3(pp[0] + fx * .7 + fz * .35, baseOf(k) + fl * STOREY + (fl ? .15 : 0), pp[1] + fz * .7 + fx * .35)); person.rotation.y = Math.atan2(-fx, -fz); // facing the node's wall
   const on = new Set(net.towers), one = st.net === 'one';
+  // a spot with no tower keeps a grey badge, so it can be clicked and switched on
   for (const s of RELAY_SPOTS) {
-    const ok = reachable(s), t = on.has(s.key), o = relayObjs[s.key]; o.userData.on = o.userData.mark.visible = t;
+    const ok = reachable(s), t = on.has(s.key), o = relayObjs[s.key]; o.userData.on = t; paintBadge(o.userData.mark, '', !t);
     spotRings[s.key].material.color.setHex(t ? 0xff7a2f : ok ? 0xffffff : 0xd9534f); rubble[s.key].visible = !ok;
-    s.label.text = t ? `${one ? 'Relay' : 'Tower'} ${s.key}` : `Relay spot ${s.key} · ${ok ? 'no tower' : 'not accessible'}`;
+    s.label.text = t ? `${one ? 'Relay' : 'Tower'} ${s.key}` : !ok ? `Relay spot ${s.key} · not accessible` : one ? `Relay spot ${s.key} · no tower` : `Tower ${s.key} · switched off`;
     s.label.short = t ? s.label.text : `Spot ${s.key}`; s.label.e.classList.toggle('up', t); s.label.e.classList.toggle('off', !ok);
   }
   const set = (key, a, b, L) => { const o = linkObjs[key]; o.used = true; o.ends = L.ends; o.pts = o.label.ends = [a.clone(), b.clone()]; o.up = null; o.line.geometry.setFromPoints([a, b]); o.line.geometry.computeBoundingSphere(); o.line.material.color.setHex(marginColor(L.margin)); o.label.pos.copy(a).add(b).multiplyScalar(.5); o.label.text = `${sgn(L.margin)} dB margin · ${f0(L.d)} m · ${obShort(L.ob)}`; const mc = '#' + marginColor(L.margin).toString(16).padStart(6, '0'), bars = marginBars(L.margin); o.label.e.style.borderColor = mc; if (o.label.bars !== bars) { o.label.bars = bars; o.label.e.querySelector('.ic').outerHTML = barsSvg(bars, mc); } };
   for (const o of Object.values(linkObjs)) o.used = false;
   // every hop in use: node → tower, tower → tower, tower → console
-  for (const p of ALL) { const path = net.node[p.key].path; set(p.key, nodeTip(p.key), endTip(path[1]), link(p.key, path[1])); for (let i = 1; i < path.length - 1; i++) set(path[i], endTip(path[i]), endTip(path[i + 1]), link(path[i], path[i + 1])); }
+  for (const p of LIVE()) { const path = net.node[p.key].path; set(p.key, nodeTip(p.key), endTip(path[1]), link(p.key, path[1])); for (let i = 1; i < path.length - 1; i++) set(path[i], endTip(path[i]), endTip(path[i + 1]), link(path[i], path[i + 1])); }
   for (const o of Object.values(linkObjs)) { o.line.visible = st.links && o.used; o.label.on = o.used; }
   syncHeat(); if (Site.on) syncPanel();
 }
@@ -480,7 +504,7 @@ function placeAll() {
    From all the towers standing, all the nodes, everything (with the console), or one of them. A tower is heard by a survivor's
    node; a node or the console is heard by a relay mast. */
 let heat = null, heatWait = 0;
-const HEAT_SETS = { towers: ['All towers', () => net.towers], nodes: ['All nodes', () => ALL.map(p => p.key)], all: ['Everything', () => [...net.towers, ...ALL.map(p => p.key), 'console']] };
+const HEAT_SETS = { towers: ['All towers', () => net.towers], nodes: ['All nodes', () => LIVE().map(p => p.key)], all: ['Everything', () => [...net.towers, ...LIVE().map(p => p.key), 'console']] };
 const heatRx = () => { const k = st.heat.src; return k === 'nodes' || k === 'console' || ALL.some(p => p.key === k) ? 'relay' : 'node'; };
 const heatFrom = () => HEAT_SETS[st.heat.src]?.[0].toLowerCase() || (st.heat.src === 'console' ? 'the console' : endOf(st.heat.src).name.replace(/^relay /, 'the tower at '));
 function syncHeat() {
@@ -521,7 +545,7 @@ function start() {
   resetRun(); st.started = true; const pga = INTENSITY[st.intensity];
   log(`Run seed ${st.radio.seed}: the fading draws repeat with the same seed`);
   log(`Earthquake, intensity ${st.intensity} (PGA ≈ ${pga} g at the reference house, illustrative)`); st.quake = { t0: 0, dur: 8, pga };
-  at(.4, () => ALL.forEach(p => {
+  at(.4, () => LIVE().forEach(p => {
     const n = st.nodes[p.key]; n.felt = pga * siteOf(p);
     if (n.felt >= WAKE_G) { n.awake = true; log(`${p.name} node: the ICM-20948 wakes it on motion · felt ≈ ${n.felt.toFixed(3)} g`); at(AUTO_WAIT, () => auto(p.key), `${p.name}: AUTO if nobody has pressed`); }
     else log(`${p.name} node: ${n.felt.toFixed(3)} g is under the ${WAKE_G} g wake threshold (illustrative), it stays asleep`);
@@ -708,6 +732,17 @@ const css = `
 #site-map-card .mm-credit{font-size:10px;line-height:1.3;color:var(--mut);padding:2px 8px 4px}#site-map-card:has(canvas[hidden]) .mm-credit{border-top:1px solid var(--line)}
 #site-panel details{font-size:12px;color:var(--mut)}#site-panel details summary{cursor:pointer;color:var(--tx);font-weight:600;padding:2px 0}#site-panel details p{margin:6px 0 0}
 #site-panel .checks{display:flex;flex-wrap:wrap;gap:3px 12px}
+#site-panel table.devt{width:100%;border-collapse:collapse;font-size:12px}#site-panel .devt th,#site-panel .devt td{padding:5px 4px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle}
+#site-panel .devt thead th{font-size:11px;font-weight:600;color:var(--mut);padding-top:0}#site-panel .devt td:first-child{width:34px}#site-panel .devt tbody th{font-weight:600;white-space:nowrap}
+#site-panel .devt tbody th small{display:block;font-weight:400;font-size:11px;color:var(--mut);white-space:normal}#site-panel .devt .v{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+#site-panel .devt .v .ic{width:13px;height:13px;vertical-align:-2px;margin-right:3px}#site-panel .devt tr[data-row]{cursor:pointer}#site-panel .devt tr[data-row]:hover{background:var(--bg)}
+#site-panel .devt tr[data-row]:focus-visible{outline:2px solid var(--acc);outline-offset:-2px}#site-panel .devt tr.sel{background:rgba(194,65,12,.13)}#site-panel .devt tr.sel td:first-child{box-shadow:inset 3px 0 0 var(--acc)}
+#site-panel .devt tr.off th,#site-panel .devt tr.off .v{opacity:.55}#site-panel .devt tr.off .dv{background:#5d6672;color:#cfd6de}#site-panel .devt tr.flash{animation:devflash 1.4s ease-out}
+@keyframes devflash{0%{background:rgba(255,122,47,.5)}100%{background:rgba(194,65,12,.13)}}
+#site-panel .devt tr.ctl>td{background:var(--bg);padding:7px 6px 9px}#site-panel .devt tr.ctl[hidden]{display:none}#site-panel .devt .ctlb{display:flex;flex-direction:column;gap:6px}
+#site-panel input.sw{appearance:none;-webkit-appearance:none;width:30px;height:17px;border-radius:9px;background:#8a94a3;position:relative;cursor:pointer;margin:0;flex:none;transition:background .15s}
+#site-panel input.sw::after{content:'';position:absolute;top:2px;left:2px;width:13px;height:13px;border-radius:50%;background:#fff;transition:left .15s}#site-panel input.sw:checked{background:#2fb36b}#site-panel input.sw:checked::after{left:15px}
+#site-panel input.sw:disabled{opacity:.4;cursor:not-allowed}#site-panel input.sw:focus-visible{outline:2px solid var(--acc);outline-offset:2px}#site-panel button:disabled{opacity:.45;cursor:not-allowed}
 #site-panel label.rng{display:grid;grid-template-columns:8.4em minmax(0,1fr) 4.6em}#site-panel label.rng input{width:100%;min-width:0}#site-panel label.rng output{text-align:right;font-variant-numeric:tabular-nums}#site-panel input[type=number]{width:5em;font:inherit;background:var(--panel);color:var(--tx);border:1px solid var(--line);border-radius:6px;padding:2px 4px}
 #site-info{flex:none;position:relative;max-height:42%;overflow:auto;border-top:2px solid var(--acc);background:var(--bg);padding:10px 14px 12px;font-size:12px}#site-info[hidden]{display:none}#site-info b{display:block;margin:0 26px 4px 0}#site-info .sp-x{position:absolute;top:6px;right:8px}
 #sp-open{position:absolute;top:50%;right:0;transform:translateY(-50%);z-index:4;border:1px solid var(--line);border-right:0;border-radius:10px 0 0 10px;background:var(--panel);color:var(--tx);padding:10px 6px;font:600 12px/1.2 system-ui;cursor:pointer;writing-mode:vertical-rl}#sp-open[hidden]{display:none}
@@ -726,8 +761,8 @@ const css = `
 #site-labels{position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:1}#site-labels[hidden]{display:none}
 #site-labels>svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}#site-labels>svg path{fill:none;stroke:#dfe6ee;stroke-width:1.2;opacity:.85}#site-labels>svg path.node{stroke:#a88bff}#site-labels>svg path.relay{stroke:#ff8a45}#site-labels>svg path.console{stroke:#6b9bff}
 .site-label{position:absolute;left:0;top:0;white-space:nowrap;font:600 11px/1.2 system-ui;color:#fff;background:rgba(16,22,29,.78);border-radius:6px;padding:2px 6px;border:1px solid transparent;display:flex;align-items:center;gap:4px}.site-label.compact{padding:1px 4px}.site-label .ic{width:12px;height:12px;flex:none}.site-label.link.compact .t{display:none}
-.site-label.area{font-weight:500;background:rgba(16,22,29,.6);color:#dfe6ee}.site-label.link{font-weight:500;font-size:10px;border-width:1px 1px 1px 4px}.site-label.spot{background:rgba(16,22,29,.82);color:#ffb27f;border-color:#ff7a2f}.site-label.spot.up{background:#ff7a2f;color:#2a1405;border-color:transparent}.site-label.spot.off{color:#ff9b97;border-color:#d9534f}.site-label.node{background:rgba(124,77,255,.94)}.site-label.console{background:rgba(42,107,255,.94)}.site-label.house,.site-label.bldg{font-size:12px}.site-label.node,.site-label.lvl{font-weight:500;font-size:10px}.site-label.node{font-weight:600}
-.dv{display:inline-grid;place-items:center;width:16px;height:16px;border-radius:50%;vertical-align:-4px;margin-right:6px;flex:none}.dv svg{width:11px;height:11px}.dv.node{background:#7c4dff;color:#fff}.dv.relay{background:#ff7a2f;color:#2a1405}.dv.console{background:#2a6bff;color:#fff}
+.site-label.area{font-weight:500;background:rgba(16,22,29,.6);color:#dfe6ee}.site-label.link{font-weight:500;font-size:10px;border-width:1px 1px 1px 4px}.site-label.spot{background:rgba(16,22,29,.82);color:#ffb27f;border-color:#ff7a2f}.site-label.spot.up{background:#ff7a2f;color:#2a1405;border-color:transparent}.site-label.spot.off{color:#ff9b97;border-color:#d9534f}.site-label.node{background:rgba(124,77,255,.94)}.site-label.group{box-shadow:3px 3px 0 rgba(124,77,255,.5),6px 6px 0 rgba(124,77,255,.28)}.site-label.console{background:rgba(42,107,255,.94)}.site-label.house,.site-label.bldg{font-size:12px}.site-label.node,.site-label.lvl{font-weight:500;font-size:10px}.site-label.node{font-weight:600}
+.dv{display:inline-grid;place-items:center;width:16px;height:16px;border-radius:50%;vertical-align:-4px;margin-right:6px;flex:none}.dv svg{width:11px;height:11px}.dv.node{background:#7c4dff;color:#fff}.dv.relay{background:#ff7a2f;color:#2a1405}.dv.console{background:#2a6bff;color:#fff}.dv.off{background:#5d6672;color:#cfd6de}
 #site-panel .cover{display:flex;gap:2px;height:12px;border-radius:4px;overflow:hidden}#site-panel .cover i{display:block;min-width:0}#site-panel .cover-l{display:grid;grid-template-columns:10px 1fr auto;gap:3px 8px;align-items:center;font-size:12px;font-variant-numeric:tabular-nums}#site-panel .cover-l i{width:10px;height:10px;border-radius:3px}
 #site-map-card .mm-heat{padding:6px 9px 8px;border-top:1px solid var(--line);font-size:11px;line-height:1.35}#site-map-card .mm-heat[hidden]{display:none}#site-map-card .mm-heat b{display:block;font-weight:600}#site-map-card .mm-heat .bar{position:relative;height:10px;border:1px solid var(--line);border-radius:3px;margin:3px 0 1px}#site-map-card .mm-heat .bar u{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--tx);box-shadow:0 0 0 1px var(--panel)}#site-map-card .mm-heat .ticks{display:flex;justify-content:space-between;font-variant-numeric:tabular-nums;color:var(--mut)}#site-map-card .mm-heat .ln{display:inline-block;width:20px;height:6px;border-radius:2px;vertical-align:middle;margin-right:5px;background:linear-gradient(#fff,#fff) center/100% 2px no-repeat,#3a3a44}#site-map-card .mm-heat .ln.d{background:repeating-linear-gradient(90deg,#fff 0 5px,transparent 5px 8px) center/100% 2px no-repeat,#3a3a44}#site-map-card .mm-heat span.k{margin-right:10px;white-space:nowrap}#site-map-card .mm-heat .mk{display:block}
 #heat-read{position:absolute;left:0;top:0;z-index:5;pointer-events:none;max-width:270px;background:rgba(16,22,29,.88);color:#e7ecf2;border-radius:8px;padding:5px 9px;font:500 11px/1.35 system-ui;border-left:5px solid #888}#heat-read[hidden]{display:none}#heat-read b{display:block;font-size:13px;font-variant-numeric:tabular-nums}
@@ -771,7 +806,20 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)'); // no shaking camer
 const heatRead = el('div'); heatRead.id = 'heat-read'; heatRead.hidden = true; stage.append(heatRead); // the signal under the pointer
 const panel = el('div'); panel.id = 'site-panel'; panel.hidden = true; aside.append(panel);
 const opt = (v, t, cur) => `<option value="${v}"${v === cur ? ' selected' : ''}>${t}</option>`;
-const placeOpts = () => ALL.map(p => opt(p.key, `${p.name} (${p.area})`, st.house)).join('');
+const placeOpts = () => LIVE().map(p => opt(p.key, `${p.name} (${p.area})`, st.house)).join('');
+/* The Nodes & towers tables: a switch for each node and each tower, and under a row its own controls, opened by clicking the
+   row, or by clicking the node or tower on the map once (to find its row) and again (to open it). */
+const floorsOf = p => Array.from({ length: p.block.floors || 5 }, (_, i) => i + 1);
+const devBtns = (id, list) => `<div class="row">${list.map(([act, text]) => `<button type="button" data-dev="${act}" data-id="${id}">${text}</button>`).join('')}</div>`;
+const devRow = (id, kind, key, where, sw, ctl) => `<tr data-row="${id}" tabindex="0" aria-expanded="false"><td>${sw}</td><th scope="row">${devChip(kind)}${key}<small>${where}</small></th><td class="v" data-v="${id}"></td></tr>` +
+  `<tr class="ctl" data-ctl="${id}" hidden><td colspan="3"><div class="ctlb">${ctl}<p class="status" data-why="${id}"></p></div></td></tr>`;
+const nodeRow = p => devRow('node:' + p.key, 'node', p.key, p.area, `<input type="checkbox" class="sw" data-node-on="${p.key}" checked aria-label="Node ${p.key} on">`,
+  (p.house ? stk('Spot in the house', `<select data-house="${p.key}">${NODE_SPOTS.map(s => opt(s.key, s.name, st.spot[p.key])).join('')}</select>`)
+    : stk('Floor: on its stairwell landing', `<select data-floor="${p.key}">${floorsOf(p).map(f => opt(String(f), `Floor ${f}`, String(st.floors[p.key]))).join('')}</select>`)) +
+  devBtns('node:' + p.key, [['survivor', 'Survivor here'], ['heat', 'Its signal'], ['go', 'Go to'], ['info', 'Link details']]));
+const towerRow = s => devRow('relay:' + s.key, 'relay', s.key, s.where, `<input type="checkbox" class="sw" data-tower="${s.key}" aria-label="Tower at ${s.key} on">`,
+  devBtns('relay:' + s.key, [['one', 'The one tower (As built)'], ...(s.ground ? [] : [['access', 'Reachable after the quake']]), ['heat', 'Its signal'], ['go', 'Go to'], ['info', 'Link details']]));
+const devHead = (what, value) => `<thead><tr><th scope="col"><span class="sr">On</span></th><th scope="col">${what}</th><th scope="col" class="v">${value}</th></tr></thead>`;
 // The side panel: Run stays on top; the settings sit in tabs (only the tabs a page uses show); what was clicked in the scene
 // shows in a card pinned at the bottom. A section's data-in lists the pages it belongs to, data-pane its tab.
 const TABS = [['scenario', 'Scenario'], ['nodes', 'Nodes & towers'], ['radio', 'Radio'], ['heat', 'Heatmap'], ['view', 'View']];
@@ -793,14 +841,15 @@ panel.innerHTML = `
  <h3>Earthquake</h3>${stk('Intensity', `<select data-set="intensity">${Object.keys(INTENSITY).map(k => opt(k, `${k} · PGA ${INTENSITY[k]} g`, st.intensity)).join('')}</select>`)}
  <details><summary>About the intensity and the alert rules</summary><p>Intensity → PGA and the ${WAKE_G} g wake threshold are illustrative (PHIVOLCS PEIS read as ≈ MMI bands); the wake duration comes from a shake test.</p>
  <p><b>Proposed alert rules</b> (pending the S3-14 firmware): a press after shaking is Confirmed; a press with no shaking is Unverified and is checked first; shaking with no press for ${AUTO_WAIT} s sends AUTO; SAFE is logged and no team is sent. Order: confirmed TRAPPED, confirmed NEED HELP, AUTO, unverified.</p></details></section>
-<section data-pane="nodes" data-in="placement" role="tabpanel"><h3>Node spots, one node per setting</h3>${HOUSE_KEYS.map(k => stk(place(k).name, `<select data-house="${k}">${NODE_SPOTS.map(s => opt(s.key, s.name, st.spot[k])).join('')}</select>`)).join('')}
- ${stk(MAP.places.find(p => p.block).name, `<select data-set="floor">${[1, 2, 3, 4, 5].map(f => opt(String(f), `Floor ${f}, stairwell landing`, String(st.floor))).join('')}</select>`)}
+<section data-pane="nodes" data-in="placement control dataflow" role="tabpanel"><h3>Nodes</h3>
+ <p class="note">Switch a node off to leave it out of the run, the routes and the heatmap. Click a row, or a node on the map twice, for its controls.</p>
+ <table class="devt" id="node-table">${devHead('Node', 'First hop')}<tbody>${ALL.map(nodeRow).join('')}</tbody></table>
  <details><summary>About the node spots</summary><p>Mounting height ⚠️ not set (reach range, BP 344); drawn at ${MOUNT_H} m above the floor. ${MAP.blockNote}</p></details></section>
 <section data-pane="nodes" data-in="placement control dataflow"><h3>Relay towers</h3><div class="row"><button data-net="one">As built: 1 tower</button><button data-net="network">Network</button></div>
- ${RELAY_SPOTS.map(s => `<label><input type="checkbox" data-tower="${s.key}"${st.towers[s.key] ? ' checked' : ''}> Tower at ${s.key} · ${s.where}</label>`).join('')}
+ <table class="devt" id="tower-table">${devHead('Tower', 'Next hop')}<tbody>${RELAY_SPOTS.map(towerRow).join('')}</tbody></table>
  ${stk('As built: the one tower at', `<select data-set="relayPick">${opt('auto', `Auto (${AUTO_TEXT})`, 'auto')}${RELAY_SPOTS.map(s => opt(s.key, s.name, '')).join('')}</select>`)}
  <span class="note">Reachable after the quake</span><div class="checks">${ROOF_SPOTS.map(({ key: k }) => `<label><input type="checkbox" data-access="${k}" checked> ${k}</label>`).join('')}</div><p class="status" id="site-relay"></p>
- <details><summary>About the towers</summary><p>The V1.0 prototype has one relay tower; a real deployment would have more. The simulation can put a tower on any spot.</p></details></section>
+ <details><summary>About the towers</summary><p>The V1.0 prototype has one relay tower; a real deployment would have more. The simulation can put a tower on any spot. A switch turns a tower on or off (in As built, switching on a second tower starts a network of the two); one tower always stays on. A spot with no tower keeps a grey badge on the map, so it can be clicked and switched on.</p></details></section>
 <section data-pane="radio" data-in="placement control" role="tabpanel"><h3>Radio what-if</h3><div class="row"><button data-preset="nominal">Nominal</button><button data-preset="worst">Worst case</button></div>
  ${RADIO_UI.map(([k, label, min, max, stp]) => `<label class="rng">${label}<input type="range" data-radio="${k}" min="${min}" max="${max}" step="${stp}" value="${st.radio[k]}"><output data-out="${k}"></output></label>`).join('')}
  <label>Seed <input type="number" data-radio="seed" min="1" max="99999" step="1" value="${st.radio.seed}"><button data-act="newseed">New seed</button></label><p class="note" id="site-radio-note"></p></section>
@@ -854,19 +903,89 @@ function syncRadio() {
   $('#site-legend-note').textContent = `Illustrative budget at 915 MHz: free-space loss up to the two-ray breakpoint (4·hT·hR/λ, from the antenna heights), then n = ${R.nFar}; + what the straight line crosses on the map: for the buildings at each end ${R.wall} dB per concrete wall or partition, ${LIGHT_WALL} dB per light wall, ${R.slab} dB per slab, ${GI_ROOF} dB per tin roof (illustrative); the buildings in between count the same way through their walls, or the path goes over their roofs (knife-edge diffraction, ITU-R P.526, Deygout), whichever loses less${MAP.terrain ? '; a hilltop that stands above the line between the two ends counts as an edge too, and the path may go over the treetops instead of through the canopy' : ''}; tree canopy by Weissberger's model (≈ ${f1(weissberger(1))} dB per metre up to 14 m)${R.debris ? `; + ${R.debris} dB debris at the nodes` : ''}; − cable loss at each end (node ${CABLE.node}, relay ${CABLE.relay}, console ${CABLE.console} dB, estimates); against SX1262 SF${R.sf} BW125 ≈ ${dbm(sens())} dBm. TX: node and console ${R.tx} dBm (S3-05 radio sheet: 21 dBm, assumed), relay ${RELAY_TX} dBm (≈ 200 mW EIRP with its 8 dBi antenna); antennas ${GAIN.node} / ${GAIN.relay} / ${GAIN.console} dBi (parts register). Fading: random normal, σ = ${R.sigma} dB. ${MAP.note} Drawn at true size. Timing is not to scale: pulses are slowed down to be seen and the waits are shortened. Devices are drawn at true size unless enlarged; the people by the survivor's node and the towers are 1.6 m tall. Click a link, a node or the laptop.`;
 }
 function fillPlaces() {
+  if (!isOn(uiHouse)) uiHouse = st.house; // the Survivor UI's node, when it was switched off
   panel.querySelector('[data-set="house"]').innerHTML = placeOpts();
-  $('#sv-house').innerHTML = ALL.map(p => opt(p.key, p.name, uiHouse)).join('');
+  $('#sv-house').innerHTML = LIVE().map(p => opt(p.key, p.name, uiHouse)).join('');
   $('#site-scene-note').textContent = `${MAP.note} ${MAP.scene}`;
 }
 // Every control back to the state's values (after Reset demo).
 function syncControls() {
   MAP.setHouses?.(st.houses); if (mmT) drawBase();
-  for (const k of ['house', 'floor', 'button', 'intensity', 'press', 'relayPick', 'labels', 'houses']) { const e = panel.querySelector(`[data-set="${k}"]`); if (e) e.value = st[k]; }
+  for (const k of ['house', 'button', 'intensity', 'press', 'relayPick', 'labels', 'houses']) { const e = panel.querySelector(`[data-set="${k}"]`); if (e) e.value = st[k]; }
   for (const k of HOUSE_KEYS) panel.querySelector(`[data-house="${k}"]`).value = st.spot[k];
+  for (const k of BLOCK_KEYS) panel.querySelector(`[data-floor="${k}"]`).value = String(st.floors[k]);
   for (const { key: k } of ROOF_SPOTS) panel.querySelector(`[data-access="${k}"]`).checked = st.access[k];
-  for (const s of RELAY_SPOTS) panel.querySelector(`[data-tower="${s.key}"]`).checked = st.towers[s.key];
   for (const k of ['links', 'follow', 'big']) panel.querySelector(`[data-show="${k}"]`).checked = st[k];
-  syncRadio(); syncHeatPanel();
+  syncRadio(); syncHeatPanel(); syncDevTable();
+}
+/* ---------- the Nodes & towers tables ---------- */
+let devSel = '', devOpen = ''; // the row picked ('node:N', 'relay:P1') and the row whose controls are open
+const devOf = id => { const [kind, k] = id.split(':'); return { kind, k }; };
+// The tower switches show what stands: in As built, only the one tower.
+const towerOn = k => st.net === 'one' ? relaySpot()?.key === k : !!st.towers[k];
+// A row's value: a node's first hop, a tower's next hop, as signal bars and the margin both ways.
+function devValue(id) {
+  const { kind, k } = devOf(id), bars = (m, to) => `${barsSvg(marginBars(m), hex(marginColor(m)))}${sgn(m)} dB → ${to === 'console' ? 'Console' : to}`;
+  if (kind === 'node') { const n = net.node[k]; return !isOn(k) ? 'off' : n ? bars(n.margin, n.tower) : ''; }
+  const s = spotOf(k), up = net.up[k]?.path;
+  if (!net.towers.includes(k)) return !reachable(s) ? 'not accessible' : st.net === 'one' ? 'no tower' : 'off';
+  return up ? bars(net.m(k, up[1]), up[1]) : 'no route';
+}
+// The status line under an open row.
+function devWhy(id) {
+  const { kind, k } = devOf(id);
+  if (kind === 'node') {
+    if (!isOn(k)) return 'Switched off: it does not wake, send or route, and the heatmap leaves it out.';
+    const n = net.node[k], p = place(k);
+    return `${p.house ? nodeSpot(k).name : `Stairwell landing, Floor ${st.floors[k]}`} · route ${n.path.slice(1).join(' → ')}${st.house === k ? ' · the survivor is here' : ''}`;
+  }
+  const s = spotOf(k), up = net.up[k]?.path, served = LIVE().filter(p => net.node[p.key]?.tower === k).map(p => p.key);
+  if (!net.towers.includes(k)) return !reachable(s) ? 'Not accessible after the quake: no tower can stand here.' : st.net === 'one' ? `No tower here: As built has one tower, at ${relaySpot().key}.` : 'Switched off: no tower stands here.';
+  return `Antenna tip ≈ ${f1(towerH(s))} m above the street · route ${up ? up.join(' → ') : 'none above 0 dB'} · first tower for ${served.length ? served.join(', ') : 'no node'}`;
+}
+function syncDevTable() {
+  const rows = [...ALL.map(p => 'node:' + p.key), ...RELAY_SPOTS.map(s => 'relay:' + s.key)];
+  for (const id of rows) {
+    const { kind, k } = devOf(id), tr = panel.querySelector(`tr[data-row="${id}"]`), ctl = panel.querySelector(`tr[data-ctl="${id}"]`);
+    const on = kind === 'node' ? isOn(k) : net.towers.includes(k), sw = tr.querySelector('input.sw');
+    sw.checked = kind === 'node' ? isOn(k) : towerOn(k); if (kind === 'relay') sw.disabled = !reachable(spotOf(k));
+    tr.classList.toggle('off', !on); tr.classList.toggle('sel', devSel === id); tr.setAttribute('aria-expanded', String(devOpen === id));
+    setHTML(tr.querySelector('.v'), devValue(id));
+    ctl.hidden = devOpen !== id; if (ctl.hidden) continue;
+    const why = ctl.querySelector('[data-why]'), w = devWhy(id); if (why.textContent !== w) why.textContent = w;
+    ctl.querySelectorAll('[data-dev]').forEach(b => {
+      const act = b.dataset.dev, pressed = act === 'survivor' ? st.house === k : act === 'one' ? st.net === 'one' && relaySpot()?.key === k : act === 'access' ? !!st.access[k] : act === 'heat' ? st.heat.show !== 'off' && st.heat.src === k : null;
+      if (pressed !== null) { b.classList.toggle('on', pressed); b.setAttribute('aria-pressed', String(pressed)); }
+      b.disabled = (act === 'survivor' || act === 'heat' || act === 'info') && !on && kind === 'node' || act === 'one' && !reachable(spotOf(k));
+    });
+  }
+  panel.querySelectorAll('[data-heat="src"] option').forEach(o => { if (place(o.value)) o.disabled = !isOn(o.value); });
+}
+// A node or a tower clicked on the map or in the scene: the Nodes & towers tab at its row; clicked again, its controls open.
+function pickDevice(id) {
+  devOpen = devSel === id ? id : devOpen === id ? id : ''; devSel = id;
+  const { kind, k } = devOf(id); hotLabel = kind === 'node' ? nodeObjs[k]?.label : spotOf(k)?.label;
+  if (spClosed) setPanelClosed(false);
+  showTab('nodes'); syncDevTable();
+  const tr = panel.querySelector(`tr[data-row="${id}"]`); if (!tr) return;
+  (devOpen === id ? panel.querySelector(`tr[data-ctl="${id}"]`) : tr).scrollIntoView({ block: 'nearest' });
+  tr.classList.remove('flash'); void tr.offsetWidth; tr.classList.add('flash');
+}
+// One node must stay on: the run needs a survivor's node.
+function setNodeOn(k, on) {
+  if (!on && LIVE().length <= 1) { info('<b>One node stays on</b>The run needs at least one survivor\'s node.'); syncDevTable(); return; }
+  st.nodeOn[k] = on;
+  if (!on && st.house === k) st.house = LIVE()[0].key; // the survivor moves to the first node still on
+  if (!on && st.heat.src === k) st.heat.src = 'towers';
+  resetRun(); fillPlaces(); placeAll(); syncHeatPanel();
+}
+// A tower on or off. In As built, switching on another tower starts a network of the two; one tower always stays on.
+function setTower(k, on) {
+  const was = { net: st.net, towers: { ...st.towers } };
+  if (st.net === 'one') { const cur = relaySpot()?.key; st.towers = Object.fromEntries(RELAY_SPOTS.map(s => [s.key, s.key === cur])); }
+  st.net = 'network'; st.towers[k] = on;
+  if (!RELAY_SPOTS.some(s => st.towers[s.key] && reachable(s))) { Object.assign(st, was); info(`<b>One tower stays on</b>Tower ${k} is the last one standing; switch another on first.`); }
+  placeAll(); syncDevTable();
 }
 // The Heatmap tab and the legend on the map card.
 function syncHeatPanel() {
@@ -889,8 +1008,18 @@ function resetDemo() {
   Object.assign(st, JSON.parse(JSON.stringify(DEFAULTS))); saveLabels(); resetRun(); fillPlaces(); syncControls(); placeAll(); info(''); followAt = '';
   if (Site.on) { buildViewpoints(); setFree(false); goTo('overview', false); Site.view(view); }
 }
-// Nominal also puts the default towers back; Worst case leaves one tower, on the ground spot.
-const PRESETS = { nominal: () => ({ radio: { ...RADIO0, seed: st.radio.seed }, net: 'network', relayPick: 'auto' }), worst: () => ({ radio: { ...RADIO0, debris: 20, sigma: 6, seed: st.radio.seed }, net: 'one', relayPick: GROUND_SPOT.key }) };
+// Nominal also puts the default towers back; Worst case leaves one tower, on the ground spot (Auto when the map shows none).
+const PRESETS = { nominal: () => ({ radio: { ...RADIO0, seed: st.radio.seed }, net: 'network', relayPick: 'auto' }), worst: () => ({ radio: { ...RADIO0, debris: 20, sigma: 6, seed: st.radio.seed }, net: 'one', relayPick: GROUND_SPOT?.key ?? 'auto' }) };
+// A roof spot reachable after the quake or not. One spot stays reachable, so a tower can stand somewhere.
+function setAccess(k, on) {
+  st.access[k] = on;
+  if (!RELAY_SPOTS.some(reachable)) { st.access[k] = true; info(`<b>One spot stays reachable</b>Without spot ${k} no tower could stand anywhere.`); }
+  else if (!on && st.relayPick === k) { // a hand-picked relay spot that becomes unreachable falls back to Auto
+    st.relayPick = 'auto'; panel.querySelector('[data-set="relayPick"]').value = 'auto';
+    info(`<b>Spot ${k} is not accessible</b>The one tower goes back to Auto (${AUTO_TEXT}).`);
+  }
+  panel.querySelector(`[data-access="${k}"]`).checked = st.access[k]; placeAll();
+}
 const setNet = (mode, pick = 'auto') => { st.net = mode; st.relayPick = pick; if (mode === 'network') st.towers = { ...DEFAULTS.towers }; syncControls(); };
 function setPresent(on) {
   const b = panel.querySelector('[data-act="present"]');
@@ -900,6 +1029,7 @@ function setPresent(on) {
 }
 document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && app.classList.contains('present')) setPresent(false); });
 panel.addEventListener('click', e => {
+  if (e.target.matches('input.sw')) return; // a switch: its change event does the work
   const a = e.target.closest('[data-act]')?.dataset.act, sp = e.target.closest('[data-speed]')?.dataset.speed, pr = e.target.closest('[data-preset]')?.dataset.preset;
   if (a === 'play') play(); else if (a === 'pause') st.playing = false; else if (a === 'step') { st.playing = false; step(); } else if (a === 'reset') resetRun();
   else if (a === 'present') setPresent(!app.classList.contains('present')); else if (a === 'demo') resetDemo();
@@ -913,7 +1043,24 @@ panel.addEventListener('click', e => {
   const mk = e.target.closest('[data-map]')?.dataset.map; if (mk) { window.SiteMaps.choose(mk); return; }
   const nt = e.target.closest('[data-net]')?.dataset.net; if (nt) { setNet(nt); resetRun(); placeAll(); }
   if (sp) st.speed = Number(sp);
+  // the Nodes & towers tables: a control button under an open row, or a click on a row (not its switch) opens or closes it
+  const db = e.target.closest('[data-dev]');
+  if (db) {
+    const id = db.dataset.id, { kind, k } = devOf(id), act = db.dataset.dev;
+    if (act === 'survivor') { st.house = k; panel.querySelector('[data-set="house"]').value = k; placeAll(); }
+    else if (act === 'heat') setHeat(st.heat.show !== 'off' && st.heat.src === k ? { show: 'off' } : { src: k, show: st.heat.show === 'off' ? 'paint' : st.heat.show });
+    else if (act === 'go') travel(k);
+    else if (act === 'info') { devInfo(id); hotLabel = kind === 'node' ? nodeObjs[k]?.label : spotOf(k)?.label; }
+    else if (act === 'one') { setNet('one', k); resetRun(); placeAll(); }
+    else if (act === 'access') setAccess(k, !st.access[k]);
+  } else { const tr = e.target.closest('tr[data-row]'); if (tr && !e.target.closest('input')) { const id = tr.dataset.row; devSel = id; devOpen = devOpen === id ? '' : id; } }
+  if (e.target.closest('.devt')) syncDevTable();
   syncPanel();
+});
+// Enter or Space on a focused row opens or closes it, as a click does.
+panel.addEventListener('keydown', e => {
+  const tr = e.target.closest?.('tr[data-row]'); if (!tr || e.target !== tr || !['Enter', ' '].includes(e.key)) return;
+  e.preventDefault(); devSel = tr.dataset.row; devOpen = devOpen === devSel ? '' : devSel; syncDevTable();
 });
 panel.addEventListener('input', e => {
   const hk = e.target.dataset.heat; // the receiver height traces again: once the slider rests
@@ -927,33 +1074,31 @@ panel.addEventListener('change', e => {
   const t = e.target;
   if (t.dataset.set) st[t.dataset.set] = t.value; if (t.dataset.set === 'labels') saveLabels(); if (t.dataset.set === 'houses') { MAP.setHouses(t.value); if (mmT) drawBase(); } if (t.dataset.house) st.spot[t.dataset.house] = t.value;
   if (t.dataset.heat) { if (t.dataset.heat === 'src') setHeat({ src: t.value }); return; }
-  if (t.dataset.set === 'floor') fillPlaces(); // the block's name carries its floor
-  if (t.dataset.access) st.access[t.dataset.access] = t.checked; if (t.dataset.show) st[t.dataset.show] = t.checked;
-  if (t.dataset.tower) { st.towers[t.dataset.tower] = t.checked; st.net = 'network'; } if (t.dataset.set === 'relayPick') st.net = 'one';
+  if (t.dataset.floor) { st.floors[t.dataset.floor] = Number(t.value); fillPlaces(); } // a block's name carries its floor
+  if (t.dataset.access) { setAccess(t.dataset.access, t.checked); return; }
+  if (t.dataset.tower) { setTower(t.dataset.tower, t.checked); return; }
+  if (t.dataset.nodeOn) { setNodeOn(t.dataset.nodeOn, t.checked); return; }
+  if (t.dataset.show) st[t.dataset.show] = t.checked;
+  if (t.dataset.set === 'relayPick') st.net = 'one';
   if (t.dataset.show === 'follow') followAt = '';
-  // A hand-picked relay spot that becomes unreachable falls back to Auto.
-  if (t.dataset.access && !t.checked && st.relayPick === t.dataset.access) {
-    st.relayPick = 'auto'; panel.querySelector('[data-set="relayPick"]').value = 'auto';
-    info(`<b>Spot ${t.dataset.access} is not accessible</b>The one tower goes back to Auto (${AUTO_TEXT}).`);
-  }
   placeAll();
 });
 // Space plays or pauses the run on the simulation pages (not while a control has focus).
 addEventListener('keydown', e => {
-  if (e.key !== ' ' || e.repeat || !Site.on || !['placement', 'control', 'dataflow'].includes(view) || e.target.closest?.('button, input, select, textarea, a, summary')) return;
+  if (e.key !== ' ' || e.repeat || e.defaultPrevented || !Site.on || !['placement', 'control', 'dataflow'].includes(view) || e.target.closest?.('button, input, select, textarea, a, summary')) return;
   e.preventDefault(); if (st.playing) st.playing = false; else play(); syncPanel();
 });
 // The weakest hop in use, both ways.
-const hopsInUse = () => { const h = new Set(); for (const p of ALL) { const path = net.node[p.key].path; for (let i = 0; i < path.length - 1; i++) h.add(path[i] + '|' + path[i + 1]); } return [...h].map(x => x.split('|')); };
+const hopsInUse = () => { const h = new Set(); for (const p of LIVE()) { const path = net.node[p.key].path; for (let i = 0; i < path.length - 1; i++) h.add(path[i] + '|' + path[i + 1]); } return [...h].map(x => x.split('|')); };
 const worstLink = () => Math.min(...hopsInUse().map(([a, b]) => both(a, b)));
 let liveSaid = '';
 function syncPanel() {
   panel.querySelectorAll('[data-speed]').forEach(b => { const on = Number(b.dataset.speed) === st.speed; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
   const pb = panel.querySelector('[data-act="play"]'); pb.classList.toggle('on', st.playing); pb.setAttribute('aria-pressed', String(st.playing));
   panel.querySelectorAll('[data-set="relayPick"] option').forEach(o => { const s = spotOf(o.value); if (s) o.disabled = !reachable(s); });
-  for (const s of RELAY_SPOTS) panel.querySelector(`[data-tower="${s.key}"]`).disabled = !reachable(s);
+  syncDevTable();
   panel.querySelectorAll('[data-net]').forEach(b => { const on = b.dataset.net === st.net && (st.net === 'one' ? st.relayPick === 'auto' : RELAY_SPOTS.every(s => !!st.towers[s.key] === !!DEFAULTS.towers[s.key])); b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
-  const worst = worstLink(), routes = [...new Set(ALL.map(p => net.node[p.key].path.slice(1).join(' → ')))];
+  const worst = worstLink(), routes = [...new Set(LIVE().map(p => net.node[p.key].path.slice(1).join(' → ')))];
   $('#site-relay').textContent = `${st.net === 'one' ? `1 tower at ${relaySpot().name}${st.relayPick === 'auto' ? ' (Auto)' : ''}` : `Network: towers at ${net.towers.join(', ')}`} · routes: ${routes.join('; ')}` +
     (worst < FADE_MARGIN ? ` · ⚠️ weakest hop ${sgn(worst)} dB, under the ${FADE_MARGIN} dB fading margin` : '');
   const last = st.log[st.log.length - 1], next = !st.result && st.queue[0]?.label;
@@ -1118,18 +1263,27 @@ cv.addEventListener('pointerup', e => {
   // A node, the relay or the laptop wins over a link line passing close by.
   if (e.pointerType === 'touch') heatPtr = [e.clientX, e.clientY];
   const hits = ray.intersectObjects(pickables.filter(o => o.visible), false), hit = (hits.find(h => !h.object.isLine) || hits[0])?.object.userData.pick; if (!hit) return;
-  // With the Heatmap tab open and the heatmap on, a click on a marker also shows that antenna's signal.
-  if (st.heat.show !== 'off' && tabOf[view] === 'heat' && !hit.startsWith('link')) setHeat({ src: hit === 'laptop' ? 'console' : hit.split(':')[1] });
+  // With the Heatmap tab open and the heatmap on, a click on a marker shows that antenna's signal and its details. Otherwise
+  // a click on a node or a tower finds its row in the Nodes & towers table, and a second click opens its controls.
+  const [kind, k] = hit.split(':'), heatPick = st.heat.show !== 'off' && tabOf[view] === 'heat';
+  if (heatPick && kind !== 'link' && (kind !== 'node' || isOn(k))) setHeat({ src: hit === 'laptop' ? 'console' : k });
   if (hit === 'laptop') { info(`<b>BDRRMC laptop (simulation)</b>The screen lists this run's alerts, most urgent first. The Interfaces → Dashboard page is a separate demo with its own test data; it does not show this run.<br><button type="button" data-act="dashboard" style="margin-top:6px">Open the Dashboard demo</button>`); return; }
-  const [kind, k] = hit.split(':');
+  if (kind === 'link') { const [x, y] = linkObjs[k].ends; info(pairInfo(link(x, y), link(y, x))); hotLabel = linkObjs[k].label; }
+  if (kind === 'node' || kind === 'relay') { if (heatPick) { devInfo(hit); hotLabel = kind === 'node' ? nodeObjs[k].label : spotOf(k).label; } else pickDevice(hit); }
+});
+// A node's or a tower's details in the card at the bottom of the side panel: where it is, its route and its links both ways.
+function devInfo(id) {
+  const { kind, k } = devOf(id);
   if (kind === 'relay') {
-    const s = spotOf(k), up = net.up[k]?.path, served = ALL.filter(p => net.node[p.key].tower === k).map(p => p.name);
-    info(`<b>Relay tower at ${s.name}</b>Antenna tip ≈ ${f1(towerH(s))} m above the street${s.y ? ` (mast on a ${f1(s.y)} m roof)` : ''}${MAP.terrain ? `; the ground there is ${sgn(s.g)} m against the hall's corner` : ''}. Every link counts what its straight line crosses on the map.<br>` +
+    const s = spotOf(k), up = net.up[k]?.path, served = LIVE().filter(p => net.node[p.key]?.tower === k).map(p => p.name), where = `Antenna tip ≈ ${f1(towerH(s))} m above the street${s.y ? ` (mast on a ${f1(s.y)} m roof)` : ''}${MAP.terrain ? `; the ground there is ${sgn(s.g)} m against the hall's corner` : ''}.`;
+    if (!net.towers.includes(k)) { info(`<b>Relay spot ${s.name}</b>${devWhy(id)} ${where}`); return; }
+    info(`<b>Relay tower at ${s.name}</b>${where} Every link counts what its straight line crosses on the map.<br>` +
       `Route to the console: ${up ? up.join(' → ') : 'none above 0 dB'}${served.length ? ` · first tower for ${served.join(', ')}` : ''}${up ? `<br>${pairInfo(link(k, up[1]), link(up[1], k))}` : ''}`); return;
   }
-  if (kind === 'link') { const [x, y] = linkObjs[k].ends; info(pairInfo(link(x, y), link(y, x))); hotLabel = linkObjs[k].label; }
-  if (kind === 'node') { hotLabel = nodeObjs[k].label; const n = st.nodes[k], pl = place(k), tw = net.node[k].tower; info(`<b>${pl.name} node</b>${pl.house ? nodeSpot(k).name : 'Stairwell landing wall'} · height ⚠️ not set (drawn at ${MOUNT_H} m above the floor)<br>${n.awake ? `Awake · felt ≈ ${n.felt.toFixed(3)} g` : 'Asleep'} · LED ${ledName[n.led]}<br>First tower: relay ${tw}, route ${net.node[k].path.slice(1).join(' → ')}<br>${pairInfo(link(k, tw), link(tw, k))}`); }
-});
+  const n = st.nodes[k], pl = place(k), r = net.node[k];
+  info(`<b>${pl.name} node</b>${pl.house ? nodeSpot(k).name : 'Stairwell landing wall'} · height ⚠️ not set (drawn at ${MOUNT_H} m above the floor)<br>` +
+    (!r ? devWhy(id) : `${n.awake ? `Awake · felt ≈ ${n.felt.toFixed(3)} g` : 'Asleep'} · LED ${ledName[n.led]}<br>First tower: relay ${r.tower}, route ${r.path.slice(1).join(' → ')}<br>${pairInfo(link(k, r.tower), link(r.tower, k))}`));
+}
 
 /* ---------- moving around the map ----------
    Orbit on the site works like a web map: drag moves across the ground (the point under the pointer stays under it);
@@ -1237,7 +1391,7 @@ function lookAtPoint(x, z) {
 const gotoBar = el('div'); gotoBar.id = 'site-goto'; gotoBar.hidden = true; gotoBar.setAttribute('role', 'toolbar'); gotoBar.setAttribute('aria-label', 'Go to');
 $('#inspection-nav').insertBefore(gotoBar, $('#viewpoints'));
 const gotoPop = el('div'); gotoPop.id = 'goto-pop'; gotoPop.hidden = true; gotoPop.setAttribute('role', 'menu'); stage.append(gotoPop);
-const GOTO_MENUS = { nodes: () => ALL.map(p => [p.key, `${p.name} node`, p.area]), towers: () => RELAY_SPOTS.map(s => [s.key, `Relay spot ${s.key}`, s.where]) };
+const GOTO_MENUS = { nodes: () => ALL.map(p => [p.key, `${p.name} node`, p.area + (isOn(p.key) ? '' : ' · switched off')]), towers: () => RELAY_SPOTS.map(s => [s.key, `Relay spot ${s.key}`, s.where + (net.towers.includes(s.key) ? '' : ' · no tower')]) };
 const vLabel = k => VIEWS.find(v => v[0] === k)?.[1] || k;
 function buildGoto() {
   const b = (k, t, menu) => `<button type="button"${menu ? ` data-menu="${menu}" aria-haspopup="menu" aria-expanded="false"` : ` data-go="${k}"`}>${t}</button>`;
@@ -1276,7 +1430,7 @@ mapCard.innerHTML = `<div class="mm-head"><button type="button" data-mm="map" ar
  <canvas role="img" aria-label="Plan of the map: click a marker to go to it, click or drag elsewhere to move the view"></canvas>
  ${MAP.credit ? `<div class="mm-credit">${MAP.credit}</div>` : ''}
  <div class="mm-heat" hidden></div>
- <div class="mm-legend" hidden><div class="lg">${devChip('node')}Survivor's node (ringed in its light's colour when lit)${devChip('relay')}Relay tower (an orange ring: a spot with no tower)${devChip('console')}Console, in the barangay hall</div>
+ <div class="mm-legend" hidden><div class="lg">${devChip('node')}Survivor's node (ringed in its light's colour when lit)${devChip('relay')}Relay tower (an orange ring: a spot with no tower)${devChip('console')}Console, in the barangay hall<span class="dv off" aria-hidden="true">${iconSvg('node')}</span>Switched off (click it, then switch it on in the table)</div>
  <div class="lg"><i class="bars">${barsSvg(3, '#2fb36b')}</i>Link margin ≥ ${FADE_MARGIN} dB (the fading margin wanted)<i class="bars">${barsSvg(2, '#e0a021')}</i>0–${FADE_MARGIN} dB: works, little room for fading<i class="bars">${barsSvg(1, '#d9534f')}</i>Below 0 dB: most packets lost</div>
  <div class="lg"><i class="dot" style="background:#ff2a2a"></i>Pulse: alert<i class="dot" style="background:#2a6bff"></i>Pulse: ACK<i class="dot" style="background:#2fb36b"></i>Pulse: help (one that fades halfway was lost)</div></div>`;
 stage.append(mapCard);
@@ -1339,10 +1493,11 @@ function drawMini() {
     let [x, y] = P(V3(s.at[0], 0, s.at[1]));
     if (on.has(s.key)) { if (byHall(x, y)) x += 6.5; drawBadge(g, 'relay', x, y, 6.5); }
     else { g.beginPath(); g.arc(x, y, 3.2, 0, 7); g.fillStyle = 'rgba(16,22,29,.8)'; g.fill(); g.lineWidth = 1.8; g.strokeStyle = reachable(s) ? '#ff7a2f' : '#d9534f'; g.stroke(); }
-    mmHits.push([x, y, s.key]);
+    mmHits.push([x, y, s.key, 'relay:' + s.key]);
   }
   drawBadge(g, 'console', hx - (hallTower ? 7 : 0), hy, 7); mmHits.push([hx - (hallTower ? 7 : 0), hy, 'hall']);
-  for (const p of ALL) { const n = st.nodes[p.key], [x, y] = P(nodePos(p.key)), ring = n.led === 'off' ? (n.awake ? '#ffffff' : '') : hex(LED_HEX[n.led]); if (ring) { g.beginPath(); g.arc(x, y, 8.6, 0, 7); g.fillStyle = ring; g.fill(); } drawBadge(g, 'node', x, y, 6.5); mmHits.push([x, y, p.key]); }
+  // a node switched off: a smaller grey badge
+  for (const p of ALL) { const n = st.nodes[p.key], [x, y] = P(nodePos(p.key)), up = isOn(p.key), ring = !up ? '' : n.led === 'off' ? (n.awake ? '#ffffff' : '') : hex(LED_HEX[n.led]); if (ring) { g.beginPath(); g.arc(x, y, 8.6, 0, 7); g.fillStyle = ring; g.fill(); } drawBadge(g, 'node', x, y, up ? 6.5 : 5, !up); mmHits.push([x, y, p.key, 'node:' + p.key]); }
   // the look-at point
   const [tx, ty] = P(free ? (groundAt(...stageMid()) || cameraTarget) : cameraTarget); g.strokeStyle = 'rgba(232,89,12,1)'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(tx - 5, ty); g.lineTo(tx + 5, ty); g.moveTo(tx, ty - 5); g.lineTo(tx, ty + 5); g.stroke();
 }
@@ -1365,8 +1520,8 @@ mmCv.addEventListener('pointermove', e => {
 });
 mmCv.addEventListener('pointerup', e => {
   if (!mmDrag || !mmT) return; const click = mmDrag.moved <= 4; mmDrag = null; if (!click) return;
-  const [X, Y] = mmXY(e), hit = mmHits.map(h => [Math.hypot(h[0] - X, h[1] - Y), h[2]]).filter(h => h[0] < 9).sort((a, b) => a[0] - b[0])[0];
-  if (hit) travel(hit[1]); else lookAtPoint(mmT.mx(X), mmT.mz(Y));
+  const [X, Y] = mmXY(e), hit = mmHits.map(h => [Math.hypot(h[0] - X, h[1] - Y), h[2], h[3]]).filter(h => h[0] < 9).sort((a, b) => a[0] - b[0])[0];
+  if (hit) { travel(hit[1]); if (hit[2]) pickDevice(hit[2]); } else lookAtPoint(mmT.mx(X), mmT.mz(Y)); // a node or a tower: also its row in the table
 });
 mmCv.addEventListener('pointercancel', () => { mmDrag = null; });
 let mmW = 0; new ResizeObserver(() => { const w = mapCard.clientWidth; if (w && w !== mmW && mmOpen) { mmW = w; mmLayout(); } }).observe(mapCard);
@@ -1405,7 +1560,7 @@ function update(dt) {
   if (Math.abs(cam.near - near) > near * .1 || Math.abs(cam.far - far) > far * .1) { cam.near = near; cam.far = far; cam.updateProjectionMatrix(); }
   // A true-size device far from the camera is under a pixel: draw only its marker (a node model is about 600 meshes).
   const near3 = (o, m) => { o.visible = cam.position.distanceTo(o.position) < m * U; };
-  for (const p of ALL) near3(nodeObjs[p.key].g, st.big ? 150 : 50); for (const o of Object.values(relayObjs)) { o.visible = o.userData.on; if (o.visible) near3(o, 400); o.userData.person.visible = o.visible; } near3(consoleObj, st.big ? 80 : 40);
+  for (const p of ALL) { const g = nodeObjs[p.key].g; if (isOn(p.key)) near3(g, st.big ? 150 : 50); else g.visible = false; } for (const o of Object.values(relayObjs)) { o.visible = o.userData.on; if (o.visible) near3(o, 400); o.userData.person.visible = o.visible; } near3(consoleObj, st.big ? 80 : 40);
   // earthquake: the whole site shakes, the buildings sway a little on their own (a banner only, under reduced motion)
   quakeTag.hidden = !st.quake; if (st.quake) quakeTag.textContent = `SHAKING · intensity ${st.intensity}`;
   const q = st.playing && !calm.matches && st.quake, a = q ? Math.max(0, q.pga * 6 * Math.min(1, st.t - q.t0, (q.t0 + q.dur - st.t) / 1.5)) : 0;
@@ -1416,6 +1571,7 @@ function update(dt) {
   for (const p of ALL) {
     const n = st.nodes[p.key], o = nodeObjs[p.key], hex = LED_HEX[n.led], lit = n.led !== 'off' && (!n.led.endsWith('blink') || blinkOn);
     if (o.mats.rgb) { o.mats.rgb.color.setHex(lit ? hex : 0xc6d2d8); o.mats.rgb.emissive.setHex(lit ? hex : 0); o.mats.rgb.emissiveIntensity = lit ? 1.4 : 0; }
+    if (!isOn(p.key)) { paintBadge(o.mark, '', true); o.label.text = `${p.name} node · switched off`; continue; } // grey, no ring
     paintBadge(o.mark, lit ? '#' + hex.toString(16).padStart(6, '0') : n.awake ? '#ffffff' : ''); // ring: the light's colour, white awake, none asleep
     o.label.text = `${p.name} node · ${n.awake ? (n.felt ? n.felt.toFixed(3) + ' g' : 'awake') : 'asleep'}`;
   }
@@ -1462,7 +1618,7 @@ const Site = window.Site = {
       site.visible = true; labelLayer.hidden = st.labels === 'off'; app.classList.add('site-mode');
       sel = null; activeParts = []; activePick = []; renderPartList([]);
       $('#node-title').textContent = 'KALASAG · real-world simulation';
-      $('#node-subtitle').textContent = `${['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight'][ALL.length] || ALL.length} survivor nodes · relay spots on high ground · console at the barangay hall · true-size devices on ${MAP.title} · 1 unit = 10 cm`;
+      $('#node-subtitle').textContent = `${['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve'][ALL.length] || ALL.length} survivor nodes · relay spots on high ground · console at the barangay hall · true-size devices on ${MAP.title} · 1 unit = 10 cm`;
       $('#cap').style.display = 'none';
       // The site opens in Orbit with the map controls (drag moves, right-drag turns), the Go to row and the map card.
       gotoBar.hidden = mapCard.hidden = false; hintEl.textContent = HINT_SITE; app.classList.toggle('sp-closed', spClosed); setMini(mmSaved ? mmSaved === 'open' : stage.clientWidth > 560, false);
@@ -1481,9 +1637,9 @@ const Site = window.Site = {
     if (this.on) syncPanel();
   },
   state: st, pace, map: MAP, places: () => ALL.map(p => p.key), resetDemo, drag, wheel, travel,
-  labelState: () => labels.map(l => ({ text: l.e.textContent, slot: l.slot, compact: l.compact, op: l.op })), // for checks
+  labelGroups: () => nodeGroups.map(({ name, keys, grouped, min }) => ({ name, keys, grouped, min: Math.round(min) })), labelState: () => labels.map(l => ({ text: l.e.textContent, slot: l.slot, compact: l.compact, op: l.op })), // for checks
   // each node's link to its first tower, and each tower's link onward ('P1': P1 → the next hop)
-  links: () => ({ ...Object.fromEntries(Object.entries(net.up).filter(([, u]) => u).map(([t, u]) => [t, link(t, u.path[1])])), ...Object.fromEntries(ALL.map(p => [p.key, link(p.key, net.node[p.key].tower)])) }),
+  links: () => ({ ...Object.fromEntries(Object.entries(net.up).filter(([, u]) => u).map(([t, u]) => [t, link(t, u.path[1])])), ...Object.fromEntries(LIVE().map(p => [p.key, link(p.key, net.node[p.key].tower)])) }),
   route: () => net, link, endOf, relaySpot, play, step, reset: resetRun, setHeat, spotUnder, get heat() { return heat; },
 };
 route(); fillPlaces(); syncRadio(); syncHeatPanel();
