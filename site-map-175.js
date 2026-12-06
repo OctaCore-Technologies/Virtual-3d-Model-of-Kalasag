@@ -107,6 +107,15 @@ const RELAYS = [
 const LABEL_TEXT = { 'Camarin Elementary School (Main)': 'Camarin Elementary School', 'Caloocan City Police Station- North Extension Office': 'Police station, North Extension', 'Iglesia Ni Cristo - Lokal ng Brixtonville': 'INC Brixtonville', 'Iglesia ni Cristo - Lokal ng Palmera': 'INC Palmera', 'PHHC-Camarin Subdivision Area A': 'PHHC Camarin Area A' };
 const FAR = { neighbourhood: 900, school: 700, hospital: 700, university: 600, police: 500, townhall: 500, place_of_worship: 320 };
 const seen = new Set(['Barangay 175']), AREAS = [{ name: 'NHA Camarin Residences 3', short: 'NHA', at: [-905, gy(-905, 215) + 17, 215], far: Infinity }];
+// The NHA's outline: round its traced blocks, 12 m out (convex hull of the corners, each with eight points round it). The scene
+// draws it as a dashed line over the ground, the map card as a dashed outline.
+AREAS[0].outline = (() => {
+  const P = [], cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  for (const b of B) if (b.kind === 'nha') { const c = Math.cos(b.rot || 0), s = Math.sin(b.rot || 0); for (const [p, q] of [[-.5, -.5], [.5, -.5], [-.5, .5], [.5, .5]]) for (let k = 0; k < 8; k++) P.push([b.x + p * b.w * c + q * b.d * s + 12 * Math.cos(k * Math.PI / 4), b.z - p * b.w * s + q * b.d * c + 12 * Math.sin(k * Math.PI / 4)]); }
+  P.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const half = pts => { const h = []; for (const p of pts) { while (h.length > 1 && cross(h[h.length - 2], h[h.length - 1], p) <= 0) h.pop(); h.push(p); } h.pop(); return h; };
+  return [...half(P), ...half([...P].reverse())];
+})();
 for (const [name, kind, x, z] of D.places) if (FAR[kind] && !seen.has(name)) { seen.add(name); const t = LABEL_TEXT[name] || name; AREAS.push({ name: t, short: t.split(' ').slice(0, 2).join(' '), at: [x, gy(x, z) + 8, z], far: FAR[kind] }); }
 for (const [t, x, z] of [['Camia Street', -28, 0], ['Doña Aurora Street', 1, 80], ['Zabarte Road', -117, 150], ['Givenchy Street', -1101, 60], ['Taiwan Avenue', -900, 322], ['Nissan Street', -330, 50], ['Paraiso Street', -1400, -441]]) AREAS.push({ name: t, short: t.split(' ')[0], at: [x, gy(x, z) + .5, z], far: 260 });
 const at = (x, y, z) => [x, gy(x, z) + y, z];
