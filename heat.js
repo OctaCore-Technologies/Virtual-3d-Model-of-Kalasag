@@ -9,12 +9,25 @@
 (function () {
 'use strict';
 const RD = window.Radio, SIZE = RD.SIZE;
-// Dark violet (no signal) to pale yellow: the lightness rises all the way, with normal vision and in the three kinds of colour
-// blindness (checked), so the order reads without the hues.
-const RAMP = ['#240b4d', '#57106e', '#8a226a', '#bc3754', '#e45a31', '#f98e09', '#f9cb35', '#fcf8b0'];
+// The colour scales, weakest first, as [where on the scale 0–1, colour]. Red → green follows the link colours on the margin
+// scale (−20 to +60 dB): red below 0 dB, orange to yellow up to the +10 dB fading margin, green above it. Inferno and viridis keep
+// their order without the hues (normal vision and the three kinds of colour blindness: the lightness rises all the way); red →
+// green and turbo do not.
+const even = cols => cols.map((c, i) => [i / (cols.length - 1), c]);
+const PALETTES = {
+  links: ['Red → green, like the links', [[0, '#5a0f0f'], [.17, '#b71c1c'], [.25, '#e65100'], [.31, '#f9a825'], [.375, '#fdd835'], [.45, '#9ccc65'], [.6, '#4caf50'], [.8, '#2e8b3e'], [1, '#1b6e30']]],
+  inferno: ['Inferno: violet → yellow (colour-blind safe)', even(['#240b4d', '#57106e', '#8a226a', '#bc3754', '#e45a31', '#f98e09', '#f9cb35', '#fcf8b0'])],
+  viridis: ['Viridis: blue → yellow (colour-blind safe)', even(['#440154', '#46327e', '#365c8d', '#277f8e', '#1fa187', '#4ac16d', '#a0da39', '#fde725'])],
+  turbo: ['Turbo: blue → red', even(['#30123b', '#4669db', '#26bce1', '#2ef37b', '#b2fa39', '#fbb938', '#e9461b', '#7a0403'])],
+};
 const DOMAIN = { signal: [-140, -50], margin: [-20, 60] }; // the colours' ends: dBm, dB
-const LUT = new Uint8Array(256 * 4);
-for (let i = 0; i < 256; i++) { const t = i / 255 * (RAMP.length - 1), k = Math.min(RAMP.length - 2, Math.floor(t)), c = (h, j) => parseInt(h.slice(1 + j * 2, 3 + j * 2), 16); for (let j = 0; j < 3; j++) LUT[i * 4 + j] = Math.round(c(RAMP[k], j) + (c(RAMP[k + 1], j) - c(RAMP[k], j)) * (t - k)); LUT[i * 4 + 3] = 255; }
+const LUT = new Uint8Array(256 * 4); let PAL = '', STOPS = [];
+// The scale in 256 steps, for the graphics card and the map card's picture.
+function usePalette(key) {
+  PAL = PALETTES[key] ? key : 'links'; STOPS = PALETTES[PAL][1]; const c = (h, j) => parseInt(h.slice(1 + j * 2, 3 + j * 2), 16);
+  for (let i = 0; i < 256; i++) { const t = i / 255; let k = 0; while (k < STOPS.length - 2 && t > STOPS[k + 1][0]) k++; const [t0, a] = STOPS[k], [t1, b] = STOPS[k + 1], f = Math.min(1, Math.max(0, (t - t0) / (t1 - t0))); for (let j = 0; j < 3; j++) LUT[i * 4 + j] = Math.round(c(a, j) + (c(b, j) - c(a, j)) * f); LUT[i * 4 + 3] = 255; }
+}
+usePalette('links');
 // Numbers for the graphics card in 16 bits each (smooth between spots on every WebGL 2 device).
 const F = new Float32Array(1), I = new Int32Array(F.buffer);
 function half(v) { F[0] = v; const x = I[0], s = (x >> 16) & 0x8000, e = ((x >> 23) & 255) - 112, m = x & 0x7fffff; return e <= 0 ? s : e >= 31 ? s | 0x7bff : s | (e << 10) | (m >> 13); }
@@ -47,7 +60,7 @@ window.HeatMap = function ({ map, U, world, group, calm, onChange }) {
 
   /* ---------- tracing ---------- */
   const store = new Map(); // per antenna: { now (shown), next (being traced) }
-  let S = { show: 'off', sources: [], rx: 'node', h: 1.7, value: 'signal', k: 2, R: null, houses: 'show' }, queue = [], running = new Map(), pool = null, slices = false, seq = 0, dirty = false, lastAt = 0, cover = null, coverAt = 0, total = 0;
+  let S = { show: 'off', sources: [], rx: 'node', h: 1.7, value: 'signal', k: 2, R: null, houses: 'show', palette: 'links' }, queue = [], running = new Map(), pool = null, slices = false, seq = 0, dirty = false, lastAt = 0, cover = null, coverAt = 0, total = 0;
   const fresh = (s, sig) => ({ sig, key: s.key, pt: s.pt, p: new Float32Array(n * SIZE), have: new Uint8Array(n), hp: new Float32Array(nh * SIZE), hhave: new Uint8Array(nh), piece: new Uint8Array(PIECES.length), dbm: null, dbmFor: '' });
   const whole = e => PIECES.every(q => q.l || e.piece[q.i] === 1); // the first, coarse picture is complete
   // What is still to trace for the antennas shown, coarse spots first, nearest the antenna first.
@@ -211,6 +224,7 @@ void main() { vec4 H = texture2D(uHeat, vUv2); float on = heatHere(H, vUv2) * sm
   function grow() { if (growAt === 0) { growAt = calm.matches ? -1 : performance.now(); if (growAt < 0) uni.uHeatReach.value = 5e4; } }
   function set(o) {
     const was = S; S = { ...S, ...o }; const on = S.show !== 'off', who = S.sources.map(s => s.key).join();
+    if (S.palette !== PAL) { usePalette(S.palette); ramp.needsUpdate = true; dirty = true; } // only the colours change
     uni.uHeatUp.value = S.k; if ((was.houses === 'count') !== (S.houses === 'count')) { stop(); part = null; cover = null; } if (on) prepare(); if (!on) { stop(); wanted = ''; growAt = -1; uni.uHeatReach.value = 0; if (surface) surface.visible = false; uni.uHeatOn.value = 0; onChange?.(); return; }
     if (['raise', 'both'].includes(S.show) && !surface) makeSurface();
     if (surface) surface.visible = S.show !== 'paint'; uni.uHeatOn.value = S.show === 'raise' ? 0 : 1;
@@ -241,9 +255,12 @@ void main() { vec4 H = texture2D(uHeat, vUv2); float on = heatHere(H, vUv2) * sm
   const raised = () => S.show === 'raise' || S.show === 'both';
   const riseAt = (x, z) => { if (!raised() || x < x0 || z < z0 || x > x0 + (nx - 1) * step || z > z0 + (nz - 1) * step) return 0; const R = uni.uHeatReach.value, t = Math.min(1, Math.max(0, (read(far, x, z) - R + 160) / 160)), on = 1 - t * t * (3 - 2 * t); return Math.max(0, read(rise, x, z)) * S.k * on + (on > .01 ? 1.5 : 0); };
   return {
-    set, frame, probe, riseAt, raised, canvas, at: (x, z) => read(val, x, z), box: { x: x0 - step / 2, z: z0 - step / 2, w: nx * step, d: nz * step }, RAMP, DOMAIN, step, get homes() { return nh; }, uniforms: uni, texture: tex,
+    set, frame, probe, riseAt, raised, canvas, at: (x, z) => read(val, x, z), box: { x: x0 - step / 2, z: z0 - step / 2, w: nx * step, d: nz * step }, DOMAIN, step,
+    get gradient() { return STOPS.map(([t, c]) => `${c} ${+(t * 100).toFixed(1)}%`).join(); }, // for a CSS linear-gradient
+    colourAt: t => { const i = Math.round(Math.min(1, Math.max(0, t)) * 255) * 4; return '#' + [LUT[i], LUT[i + 1], LUT[i + 2]].map(v => v.toString(16).padStart(2, '0')).join(''); }, get homes() { return nh; }, uniforms: uni, texture: tex,
     get busy() { return queue.length + running.size + (part ? 1 : 0); }, get total() { return total; }, get coverage() { return cover; }, get slices() { return slices; },
     get stats() { return { nx, nz, n, workers: pool?.length || 0, store: [...store].map(([k, q]) => [k, q.now?.have.reduce((s, v) => s + (v === 1), 0), q.now?.hhave.reduce((s, v) => s + (v === 1), 0)]) }; }, // for checks
   };
 };
+window.HeatMap.PALETTES = PALETTES;
 })();

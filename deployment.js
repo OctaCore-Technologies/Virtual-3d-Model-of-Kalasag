@@ -67,11 +67,12 @@ const sens = () => RD.sens(st.radio), txOf = kind => RD.txOf(kind, st.radio);
 const budget = (tx, rx, ob, hT, hR, debris = 0) => RD.budget(tx, rx, ob, hT, hR, debris, st.radio);
 
 /* ---------- state ---------- */
+let savedPalette = 'links'; try { savedPalette = localStorage.getItem('kalasag-heat-colours') || 'links'; } catch { /* storage blocked */ }
 const DEFAULTS = {
   spot: Object.fromEntries(HOUSE_KEYS.map(k => [k, 'rec'])), floors: Object.fromEntries(BLOCK_KEYS.map(k => [k, 3])), nodeOn: Object.fromEntries(ALL.map(p => [p.key, true])), relayPick: 'auto', access: Object.fromEntries(ROOF_SPOTS.map(s => [s.key, true])),
   net: 'network', towers: MAP.towers, // "As built: 1 tower" sets net: 'one'
   house: MAP.first, button: 'TRAPPED', intensity: 'VII', press: 'yes', links: true, labels: 'point', follow: false, big: false, speed: 1, radio: RADIO0,
-  houses: 'show', heat: { show: 'off', src: 'towers', value: 'signal', h: { node: 1.7, relay: 4 }, k: MAP.terrain ? 2 : 1 },
+  houses: 'show', heat: { show: 'off', src: 'towers', value: 'signal', h: { node: 1.7, relay: 4 }, k: MAP.terrain ? 2 : 1, palette: HeatMap.PALETTES[savedPalette] ? savedPalette : 'links' },
 };
 // The label mode ("Pointing at it", "Over it", "Off") is remembered in this browser.
 const LABEL_MODES = ['point', 'over', 'off'];
@@ -155,7 +156,7 @@ const world = new T.Group(); site.add(world); // shakes in the earthquake
 const V3 = (x, y, z) => new T.Vector3(x * U, y * U, z * U);
 const glass = c => mat(c, { transparent: true, opacity: .25, depthWrite: false });
 const labels = [], pickables = [];
-let built = false, consoleMark = null, nodeObjs = {}, relayObjs = {}, consoleObj = null, laptopScreen = null, screenTex = null, linkObjs = {}, nodeGroups = [], spotRings = {}, rubble = {}, person = null;
+let built = false, consoleMark = null, nodeObjs = {}, relayObjs = {}, consoleObj = null, laptopScreen = null, screenTex = null, linkObjs = {}, nodeGroups = [], areaLabel = {}, spotRings = {}, rubble = {}, person = null;
 
 function snapshot(src, hide, size, anchor) {
   placeParts(0);
@@ -219,15 +220,22 @@ function fadeLabel(l, on, k) {
 }
 /* Level of detail by size on screen. A link's label shows only while its line is at least LINK_PX long on screen (a shorter
    line cannot be told apart, so neither can its label). A group's node labels merge into the group's one label when two of
-   their dots come closer than GROUP_IN px and split again past GROUP_OUT px. A label in focus (hotLabel) always shows. */
-const LINK_PX = 120, GROUP_IN = 60, GROUP_OUT = 76, sA = new T.Vector3(), sB = new T.Vector3();
+   their dots come closer than GROUP_IN px and split again past GROUP_OUT px; the place's own name (the NHA's) hides while the
+   group's label stands for it. A label in focus (hotLabel) always shows. A link's label sits on its line (no leader), at the
+   middle or, when that is taken, further along it (ALONG). */
+const LINK_PX = 120, GROUP_IN = 60, GROUP_OUT = 76, ALONG = [.5, .4, .6, .3, .7, .22, .78], sA = new T.Vector3(), sB = new T.Vector3();
+// A link's two ends on the screen (px), lifted as its line is on the raised heatmap; null when one is behind the camera.
+function linkEnds(l, W, H) {
+  const [a, b] = l.ends; sA.copy(a); sA.y += liftAt(a); sB.copy(b); sB.y += liftAt(b); sA.project(cam); sB.project(cam);
+  return sA.z >= 1 || sB.z >= 1 ? null : [(sA.x + 1) / 2 * W, (1 - sA.y) / 2 * H, (sB.x + 1) / 2 * W, (1 - sB.y) / 2 * H];
+}
 const screenGap = (a, b, W, H) => { sA.copy(a).project(cam); sB.copy(b).project(cam); return sA.z >= 1 || sB.z >= 1 ? Infinity : Math.hypot((sA.x - sB.x) * W / 2, (sA.y - sB.y) * H / 2); };
 function groupNodes(W, H) {
   for (const g of nodeGroups) {
     const ls = g.keys.map(k => nodeObjs[k].label); let min = Infinity;
     g.pos.set(0, 0, 0); for (const l of ls) g.pos.add(l.pos); g.pos.divideScalar(ls.length);
     for (let i = 0; i < ls.length; i++) for (let j = i + 1; j < ls.length; j++) min = Math.min(min, screenGap(ls[i].pos, ls[j].pos, W, H));
-    g.min = min; g.grouped = min < (g.grouped ? GROUP_OUT : GROUP_IN); for (const l of ls) l.merged = g.grouped; g.label.on = g.grouped;
+    g.min = min; g.grouped = min < (g.grouped ? GROUP_OUT : GROUP_IN); for (const l of ls) l.merged = g.grouped; g.label.on = g.grouped; if (g.area) g.area.merged = g.grouped;
     const off = g.keys.filter(k => !isOn(k)).length; g.label.text = `${g.name} · ${g.keys.length} nodes${off ? ` (${off} off)` : ''}`;
   }
 }
@@ -237,11 +245,12 @@ function placeLabels(dt = .016) {
   groupNodes(W, H);
   const glide = 1 - Math.exp(-dt / .12), fade = 1 - Math.exp(-dt / .09);
   for (const l of labels) {
-    let vis = l.on && !(l.merged && l !== hotLabel) && !(l.e.classList.contains('link') && !st.links), near = true;
+    let vis = l.on && !(l.merged && l !== hotLabel) && !(l.e.classList.contains('link') && !st.links), near = true, ends = null;
     if (vis) { tmp.copy(l.pos); tmp.y += l.ends ? (liftAt(l.ends[0]) + liftAt(l.ends[1])) / 2 : liftAt(l.pos); if (mode === 'over') tmp.y += l.lift * U; near = cam.position.distanceTo(tmp) <= l.far * U || l === hotLabel; if (!near && !l.farShort) vis = false; tmp.project(cam); }
-    if (vis && l.ends && l !== hotLabel && screenGap(l.ends[0], l.ends[1], W, H) < LINK_PX) vis = false; // too short on screen to tell apart
+    if (vis && l.ends) { ends = linkEnds(l, W, H); if (l !== hotLabel && (!ends || Math.hypot(ends[2] - ends[0], ends[3] - ends[1]) < LINK_PX)) vis = false; } // too short on screen to tell apart
     if (!vis || tmp.z >= 1 || Math.abs(tmp.x) > 1.1 || Math.abs(tmp.y) > 1.1) { fadeLabel(l, false, vis ? 1 : fade); if (vis || !l.op) l.slot = -1; continue; }
-    shown.push({ l, near, x: (tmp.x + 1) / 2 * W, y: (1 - tmp.y) / 2 * H });
+    const q = { l, near, x: (tmp.x + 1) / 2 * W, y: (1 - tmp.y) / 2 * H }; shown.push(q);
+    if (ends) q.fan = ALONG.map(t => [ends[0] + (ends[2] - ends[0]) * t - q.x, ends[1] + (ends[3] - ends[1]) * t - q.y]); // on its line
   }
   const d = { node: '', relay: '', console: '', '': '' }; // leader lines, one path per kind (its colour)
   const setText = (l, compact) => { if (compact !== l.compact) { l.compact = compact; l.e.classList.toggle('compact', compact); } const t = compact ? l.short : l.text; if (l.t.textContent !== t) l.t.textContent = t; };
@@ -255,13 +264,13 @@ function placeLabels(dt = .016) {
     }
     // then the dots and each device's badge (a sprite of constant size on screen)
     const bs = BADGE_SIZE * cam.projectionMatrix.elements[5] * H / 2, taken = [...uiRects];
-    for (const q of shown) { taken.push([q.x - 4, q.y - 4, 8, 8]); const m = q.l.mark; if (m?.visible) { tmp.copy(m.position).project(cam); if (tmp.z < 1) taken.push([(tmp.x + 1) / 2 * W - bs * m.center.x, (1 - tmp.y) / 2 * H - bs * (1 - m.center.y), bs, bs]); } }
+    for (const q of shown) { if (!q.fan) taken.push([q.x - 4, q.y - 4, 8, 8]); const m = q.l.mark; if (m?.visible) { tmp.copy(m.position).project(cam); if (tmp.z < 1) taken.push([(tmp.x + 1) / 2 * W - bs * m.center.x, (1 - tmp.y) / 2 * H - bs * (1 - m.center.y), bs, bs]); } }
     const clear = (x, y, w, h, pad) => x >= 2 && y >= 2 && x + w <= W - 2 && y + h <= H - 2 && !taken.some(t => x < t[0] + t[2] + pad && t[0] < x + w + pad && y < t[1] + t[3] + pad && t[1] < y + h + pad);
     shown.sort((a, b) => a.l.pri - b.l.pri || a.l.id - b.l.id);
     for (const q of shown) {
-      const l = q.l, dims = measure(l), size = c => dims[c ? 'short' : 'full'], farC = !q.near && !!l.short;
-      const box = (i, c) => { const [w, h] = size(c); return [q.x + FAN[i][0] - w / 2, q.y + FAN[i][1] - h / 2, w, h]; };
-      const fits = (i, c, pad) => clear(...box(i, c), pad), find = c => FAN.findIndex((_, i) => fits(i, c, 2));
+      const l = q.l, dims = measure(l), size = c => dims[c ? 'short' : 'full'], farC = !q.near && !!l.short, fan = q.fan || FAN;
+      const box = (i, c) => { const [w, h] = size(c); return [q.x + fan[i][0] - w / 2, q.y + fan[i][1] - h / 2, w, h]; };
+      const fits = (i, c, pad) => clear(...box(i, c), pad), find = c => fan.findIndex((_, i) => fits(i, c, 2));
       let slot = l.slot, compact = farC || l.compact;
       if (slot >= 0 && fits(slot, compact, -3)) l.blocked = 0;                       // still clear (a looser test to keep than to take)
       else if (slot >= 0 && l.op && !settling && now - (l.blocked ||= now) < BLOCK_MS) { /* only just covered: stay for a moment */ }
@@ -282,11 +291,11 @@ function placeLabels(dt = .016) {
       if (l.dropped) l.roomAt = 0; l.dropped = false;
       setText(l, compact);
       const appear = !l.op || l.slot < 0; l.slot = slot;
-      if (appear) { l.ox = FAN[slot][0]; l.oy = FAN[slot][1]; } else { l.ox += (FAN[slot][0] - l.ox) * glide; l.oy += (FAN[slot][1] - l.oy) * glide; }
+      if (appear || q.fan) { l.ox = fan[slot][0]; l.oy = fan[slot][1]; } else { l.ox += (fan[slot][0] - l.ox) * glide; l.oy += (fan[slot][1] - l.oy) * glide; } // a link's label stays on its line
       const [w, h] = size(compact); taken.push(box(slot, compact));
       q.tx = q.x + l.ox - w / 2; q.ty = q.y + l.oy - h / 2; fadeLabel(l, true, appear ? Math.max(fade, .25) : fade);
       const lx = clamp(q.x, q.tx + 3, q.tx + w - 3), ly = q.y < q.ty ? q.ty : q.y > q.ty + h ? q.ty + h : q.ty + h / 2;
-      d[l.kind] += `M${Math.round(lx)} ${Math.round(ly)}L${Math.round(q.x)} ${Math.round(q.y)}` + leaderDot(Math.round(q.x), Math.round(q.y));
+      if (!q.fan) d[l.kind] += `M${Math.round(lx)} ${Math.round(ly)}L${Math.round(q.x)} ${Math.round(q.y)}` + leaderDot(Math.round(q.x), Math.round(q.y));
       q.placed = true;
     }
   }
@@ -396,12 +405,26 @@ function buildPerson(h) {
   g.scale.setScalar(h / 1.6); world.add(g); return g;
 }
 
+// A place's outline (the NHA's): a line 1.5 m over the ground, drawn over the houses so it shows from afar.
+const OUTLINE = 0x9b7bff;
+function outlineLine(pts) {
+  const P = [];
+  pts.forEach(([x, z], i) => { const [x2, z2] = pts[(i + 1) % pts.length], n = Math.max(1, Math.ceil(Math.hypot(x2 - x, z2 - z) / 8)); for (let k = 0; k < n; k++) { const px = x + (x2 - x) * k / n, pz = z + (z2 - z) * k / n; P.push(V3(px, MAP.groundY(px, pz) + 1.5, pz)); } });
+  P.push(P[0].clone());
+  const line = new T.Line(new T.BufferGeometry().setFromPoints(P), new T.LineBasicMaterial({ color: OUTLINE, depthTest: false, toneMapped: false })); line.renderOrder = 8;
+  // and a band 3 m wide on the ground under it (the houses and trees in front hide it), for the closer views
+  const pos = [], idx = [], w = 1.5 * U;
+  for (let i = 0; i < P.length; i++) { const a = P[Math.max(0, i - 1)], b = P[Math.min(P.length - 1, i + 1)], dx = b.x - a.x, dz = b.z - a.z, L = Math.hypot(dx, dz) || 1, nx = -dz / L * w, nz = dx / L * w; pos.push(P[i].x + nx, P[i].y, P[i].z + nz, P[i].x - nx, P[i].y, P[i].z - nz); if (i) { const k = 2 * i; idx.push(k - 2, k - 1, k, k - 1, k + 1, k); } }
+  const geo = new T.BufferGeometry(); geo.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); geo.setIndex(idx);
+  const band = new T.Mesh(geo, new T.MeshBasicMaterial({ color: OUTLINE, transparent: true, opacity: .7, depthWrite: false, side: T.DoubleSide, toneMapped: false })); band.renderOrder = 7;
+  const g = new T.Group(); g.add(band, line); g.name = 'outline'; return g;
+}
 function build() {
   built = true;
   const drawn = MAP.build(world, U); // the filler buildings, trees, roads, poles: instanced
   heat = window.HeatMap?.({ map: MAP, U, world, group: drawn, calm, onChange: () => { syncHeatPanel(); mmAt = 0; } }) || null;
   HOUSE_KEYS.forEach(k => buildHouse(place(k).house)); BLOCK_KEYS.forEach(k => buildBlock(place(k).block)); person = buildPerson(PERSON_H.woman);
-  for (const a of MAP.areas) addLabel(a.name, V3(...a.at), 'area', { short: a.short, lift: 1.2, pri: 3, far: a.far ?? 450 });
+  for (const a of MAP.areas) { areaLabel[a.short] = addLabel(a.name, V3(...a.at), 'area', { short: a.short, lift: 1.2, pri: 3, far: a.far ?? 450 }); if (a.outline) world.add(outlineLine(a.outline)); }
   // the ground spot: cones on the open lot
   if (GROUND_SPOT) for (const [dx, dz] of [[-2, -2], [2, -2], [2, 2], [-2, 2]]) { const cone = new T.Mesh(new T.ConeGeometry(.2 * U, .7 * U, 12), mat(0xff6a00)); const [ex, ez] = GROUND_SPOT.at; cone.position.copy(V3(ex + dx, gy(ex + dx, ez + dz) + .35, ez + dz)); world.add(cone); }
   // relay spots: rings, labels and rubble when a spot cannot be reached
@@ -439,7 +462,7 @@ function build() {
   }
   // A community with several nodes (place.group, e.g. the NHA) gets one more label, which stands for them all when their dots crowd.
   nodeGroups = [...new Set(ALL.map(p => p.group).filter(Boolean))].map(name => ({ name, keys: ALL.filter(p => p.group === name).map(p => p.key), pos: new T.Vector3(), grouped: false }))
-    .filter(g => g.keys.length > 1).map(g => Object.assign(g, { label: addLabel('', g.pos, 'node group', { short: `${g.name} nodes`, icon: iconSvg('node'), kind: 'node', pri: 0 }) }));
+    .filter(g => g.keys.length > 1).map(g => Object.assign(g, { area: areaLabel[g.name], label: addLabel('', g.pos, 'node group', { short: `${g.name} nodes`, icon: iconSvg('node'), kind: 'node', pri: 0 }) }));
   // one relay model per spot, shown where a tower stands
   const relayModel = snapshot(relayRoot, [], 4.1, 'bottom');
   for (const s of RELAY_SPOTS) {
@@ -509,7 +532,7 @@ const heatRx = () => { const k = st.heat.src; return k === 'nodes' || k === 'con
 const heatFrom = () => HEAT_SETS[st.heat.src]?.[0].toLowerCase() || (st.heat.src === 'console' ? 'the console' : endOf(st.heat.src).name.replace(/^relay /, 'the tower at '));
 function syncHeat() {
   if (!heat) return; const H = st.heat, rx = heatRx(), keys = HEAT_SETS[H.src]?.[1]() || [H.src];
-  heat.set({ show: Site.on ? H.show : 'off', sources: keys.map(k => ({ key: k, ...endOf(k) })), rx, h: H.h[rx], value: H.value, k: H.k, R: { ...st.radio }, houses: st.houses });
+  heat.set({ show: Site.on ? H.show : 'off', sources: keys.map(k => ({ key: k, ...endOf(k) })), rx, h: H.h[rx], value: H.value, k: H.k, R: { ...st.radio }, houses: st.houses, palette: H.palette });
 }
 /* On the raised heat surface: the markers, the labels and the link lines stand on it, over their true spots, with a thin stem
    down to each node, tower and the console (which stay on the ground). */
@@ -732,7 +755,7 @@ const css = `
 #site-map-card .mm-credit{font-size:10px;line-height:1.3;color:var(--mut);padding:2px 8px 4px}#site-map-card:has(canvas[hidden]) .mm-credit{border-top:1px solid var(--line)}
 #site-panel details{font-size:12px;color:var(--mut)}#site-panel details summary{cursor:pointer;color:var(--tx);font-weight:600;padding:2px 0}#site-panel details p{margin:6px 0 0}
 #site-panel .checks{display:flex;flex-wrap:wrap;gap:3px 12px}
-#site-panel table.devt{width:100%;border-collapse:collapse;font-size:12px}#site-panel .devt th,#site-panel .devt td{padding:5px 4px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle}
+#site-panel table.devt{width:100%;border-collapse:collapse;font-size:12px}#site-panel fieldset.hgrp{border:1px solid var(--line);border-radius:8px;padding:4px 10px 8px;margin:8px 0;min-width:0}#site-panel fieldset.hgrp legend{padding:0 5px;font-size:12px;font-weight:600}#site-panel fieldset.hgrp .status{margin:0 0 4px}#site-panel .devt th,#site-panel .devt td{padding:5px 4px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle}
 #site-panel .devt thead th{font-size:11px;font-weight:600;color:var(--mut);padding-top:0}#site-panel .devt td:first-child{width:34px}#site-panel .devt tbody th{font-weight:600;white-space:nowrap}
 #site-panel .devt tbody th small{display:block;font-weight:400;font-size:11px;color:var(--mut);white-space:normal}#site-panel .devt .v{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
 #site-panel .devt .v .ic{width:13px;height:13px;vertical-align:-2px;margin-right:3px}#site-panel .devt tr[data-row]{cursor:pointer}#site-panel .devt tr[data-row]:hover{background:var(--bg)}
@@ -855,13 +878,17 @@ panel.innerHTML = `
  <label>Seed <input type="number" data-radio="seed" min="1" max="99999" step="1" value="${st.radio.seed}"><button data-act="newseed">New seed</button></label><p class="note" id="site-radio-note"></p></section>
 <section data-pane="heat" data-in="placement control" role="tabpanel"><h3>Signal heatmap</h3>
  <div class="row"><span class="seg-s" role="group" aria-label="Show the heatmap">${[['off', 'Off'], ['paint', 'Painted'], ['raise', 'Raised'], ['both', 'Both']].map(([k, t]) => `<button type="button" data-heat-show="${k}">${t}</button>`).join('')}</span></div>
+ <fieldset class="hgrp"><legend>What it measures</legend>
  ${stk('Signal from', `<select data-heat="src"><optgroup label="Together (the strongest at each spot)">${Object.entries(HEAT_SETS).map(([k, [t]]) => opt(k, t, st.heat.src)).join('')}</optgroup><optgroup label="One relay tower">${RELAY_SPOTS.map(s => opt(s.key, `${s.key} · ${s.where}`, '')).join('')}</optgroup><optgroup label="One node">${ALL.map(p => opt(p.key, `${MAP.places.find(q => q.key === p.key).name} · ${p.area}`, '')).join('')}</optgroup><optgroup label="Console">${opt('console', 'Console · barangay hall', '')}</optgroup></select>`)}
  <div class="row">Value <span class="seg-s" role="group" aria-label="Value"><button type="button" data-heat-value="signal">Signal (dBm)</button><button type="button" data-heat-value="margin">Margin (dB)</button></span></div>
  <label class="rng">Receiver height<input type="range" data-heat="h" min="1" max="20" step=".1"><output data-out="heat-h"></output></label>
- <label class="rng">Raised scale<input type="range" data-heat="k" min=".5" max="5" step=".5"><output data-out="heat-k"></output></label>
- <p class="status" id="heat-who"></p><p class="status" id="heat-status" role="status"></p>
+ <p class="status" id="heat-who"></p></fieldset>
+ <fieldset class="hgrp"><legend>How it looks</legend><p class="status">The picture only: these change no number.</p>
+ ${stk('Colours', `<select data-heat="palette">${Object.entries(HeatMap.PALETTES).map(([k, [t]]) => opt(k, t, st.heat.palette)).join('')}</select>`)}
+ <label class="rng">Raised scale<input type="range" data-heat="k" min=".5" max="5" step=".5"><output data-out="heat-k"></output></label><p class="status" id="heat-k-note"></p></fieldset>
+ <p class="status" id="heat-status" role="status"></p>
  <h3>Homes covered</h3><div id="heat-cover"></div>
- <details><summary>About the heatmap</summary><p>An estimate from the same link budget as the links, without fading; not a measurement. Each spot is the straight path from the antenna, with what it crosses on the map. Inside a house its walls count. Several antennas: the strongest at each spot. Margin: the weaker of the two directions, over the receiver's limit for the spreading factor. White lines: solid at +${FADE_MARGIN} dB, dashed at 0 dB. Raised: the height above the ground is the signal above the receiver's limit. The markers, labels and link lines then stand on that surface, each over its true spot (the white stem). The lines and the raised surface are smoothed over about 60 m; the colours are not. Homes covered: each home's margin on its ground floor, at its middle. With this tab open, click a tower, a node or the laptop to see its signal.</p></details></section>
+ <details><summary>About the heatmap</summary><p>An estimate from the same link budget as the links, without fading; not a measurement. Each spot is the straight path from the antenna, with what it crosses on the map. Inside a house its walls count. Several antennas: the strongest at each spot. Margin: the weaker of the two directions, over the receiver's limit for the spreading factor. White lines: solid at +${FADE_MARGIN} dB, dashed at 0 dB. Receiver height is part of the estimate: the heatmap is traced again for it. The colours and the raised scale only change the picture. Red → green follows the link colours on the Margin scale (red below 0 dB, yellow at +10 dB, green above); inferno and viridis also read with colour blindness. Raised: the height above the ground is the signal above the receiver's limit. The markers, labels and link lines then stand on that surface, each over its true spot (the white stem). The lines and the raised surface are smoothed over about 60 m; the colours are not. Homes covered: each home's margin on its ground floor, at its middle. With this tab open, click a tower, a node or the laptop to see its signal.</p></details></section>
 <section data-pane="view" data-in="control dataflow placement" role="tabpanel"><h3>Show</h3><label><input type="checkbox" data-show="links" checked> Links and their margins</label>
  ${stk('Labels', `<select data-set="labels">${opt('point', 'Pointing at it', st.labels)}${opt('over', 'Over it', st.labels)}${opt('off', 'Off', st.labels)}</select>`)}
  ${MAP.setHouses ? stk('Estimated houses (on lots without data)', `<select data-set="houses">${opt('off', 'Off', st.houses)}${opt('show', 'Show (look only)', st.houses)}${opt('count', 'Show and count in the radio', st.houses)}</select>`) : ''}
@@ -990,8 +1017,8 @@ function setTower(k, on) {
 // The Heatmap tab and the legend on the map card.
 function syncHeatPanel() {
   const H = st.heat, rx = heatRx(), on = H.show !== 'off', sig = H.value === 'signal', sel = (a, v) => panel.querySelectorAll(`[data-heat-${a}]`).forEach(b => { const y = b.dataset[a === 'show' ? 'heatShow' : 'heatValue'] === v; b.classList.toggle('on', y); b.setAttribute('aria-pressed', String(y)); });
-  sel('show', H.show); sel('value', H.value); panel.querySelector('[data-heat="src"]').value = H.src;
-  const hIn = panel.querySelector('[data-heat="h"]'), kIn = panel.querySelector('[data-heat="k"]'); if (document.activeElement !== hIn) hIn.value = H.h[rx]; kIn.value = H.k; kIn.disabled = !['raise', 'both'].includes(H.show);
+  sel('show', H.show); sel('value', H.value); panel.querySelector('[data-heat="src"]').value = H.src; panel.querySelector('[data-heat="palette"]').value = H.palette;
+  const hIn = panel.querySelector('[data-heat="h"]'), kIn = panel.querySelector('[data-heat="k"]'); if (document.activeElement !== hIn) hIn.value = H.h[rx]; kIn.value = H.k; kIn.disabled = !['raise', 'both'].includes(H.show); $('#heat-k-note').textContent = kIn.disabled ? 'Raised scale works with Show: Raised or Both.' : 'How tall the raised surface stands per dB over the limit.';
   panel.querySelector('[data-out="heat-h"]').textContent = `${f1(H.h[rx])} m`; panel.querySelector('[data-out="heat-k"]').textContent = `${H.k} m/dB`;
   const one = spotOf(H.src), none = one && !net.towers.includes(H.src);
   $('#heat-who').textContent = `From ${heatFrom()}${none ? ' (no tower stands there now)' : ''}, heard by ${rx === 'node' ? `a survivor's node (${GAIN.node} dBi)` : `a relay mast (${GAIN.relay} dBi)`} ${f1(H.h[rx])} m above the ground or floor. Estimate, not a measurement.`;
@@ -1002,7 +1029,7 @@ function syncHeatPanel() {
   setHTML($('#heat-cover'), html);
   const lg = mapCard.querySelector('.mm-heat'); lg.hidden = !on; if (!on || !heat) { uiAt = 0; return; }
   const [lo, hi] = heat.DOMAIN[H.value], at = v => clamp((v - lo) / (hi - lo) * 100, 0, 100);
-  setHTML(lg, `<b>${sig ? 'Signal, dBm' : 'Margin, dB'} (estimate)</b>from ${heatFrom()}<div class="bar" style="background:linear-gradient(90deg,${heat.RAMP.join()})"><u style="left:calc(${at(sig ? sens() : 0)}% - 1px)" title="The receiver's limit"></u></div><div class="ticks"><span>≤ ${dbm(lo)}</span><span>${dbm((lo + hi) / 2)}</span><span>≥ ${dbm(hi)}</span></div><span class="k"><i class="ln"></i>+${FADE_MARGIN} dB margin</span><span class="k"><i class="ln d"></i>0 dB</span><span class="mk">Mark on the scale: the receiver’s limit${sig ? `, ${dbm(sens())} dBm` : ''}.</span>`); uiAt = 0;
+  setHTML(lg, `<b>${sig ? 'Signal, dBm' : 'Margin, dB'} (estimate)</b>from ${heatFrom()}<div class="bar" style="background:linear-gradient(90deg,${heat.gradient})"><u style="left:calc(${at(sig ? sens() : 0)}% - 1px)" title="The receiver's limit"></u></div><div class="ticks"><span>≤ ${dbm(lo)}</span><span>${dbm((lo + hi) / 2)}</span><span>≥ ${dbm(hi)}</span></div><span class="k"><i class="ln"></i>+${FADE_MARGIN} dB margin</span><span class="k"><i class="ln d"></i>0 dB</span><span class="mk">Mark on the scale: the receiver’s limit${sig ? `, ${dbm(sens())} dBm` : ''}.</span>`); uiAt = 0;
 }
 function resetDemo() {
   Object.assign(st, JSON.parse(JSON.stringify(DEFAULTS))); saveLabels(); resetRun(); fillPlaces(); syncControls(); placeAll(); info(''); followAt = '';
@@ -1073,7 +1100,7 @@ panel.addEventListener('input', e => {
 panel.addEventListener('change', e => {
   const t = e.target;
   if (t.dataset.set) st[t.dataset.set] = t.value; if (t.dataset.set === 'labels') saveLabels(); if (t.dataset.set === 'houses') { MAP.setHouses(t.value); if (mmT) drawBase(); } if (t.dataset.house) st.spot[t.dataset.house] = t.value;
-  if (t.dataset.heat) { if (t.dataset.heat === 'src') setHeat({ src: t.value }); return; }
+  if (t.dataset.heat) { if (t.dataset.heat === 'src') setHeat({ src: t.value }); if (t.dataset.heat === 'palette') { setHeat({ palette: t.value }); try { localStorage.setItem('kalasag-heat-colours', t.value); } catch { /* storage blocked */ } } return; }
   if (t.dataset.floor) { st.floors[t.dataset.floor] = Number(t.value); fillPlaces(); } // a block's name carries its floor
   if (t.dataset.access) { setAccess(t.dataset.access, t.checked); return; }
   if (t.dataset.tower) { setTower(t.dataset.tower, t.checked); return; }
@@ -1316,7 +1343,7 @@ function readHeat(now) {
   if (now - heatAt < 110) return; heatAt = now;
   const key = [...heatPtr, cam.position.x, cam.position.y, cam.position.z].map(Math.round).join() + JSON.stringify([st.heat, st.radio]); if (key === heatFor) return; heatFor = key;
   const s = spotUnder(...heatPtr), p = s && heat.probe(...s); if (!p) { heatRead.hidden = true; return; }
-  const H = st.heat, v = H.value === 'signal' ? p.dbm : p.margin, [lo, hi] = heat.DOMAIN[H.value], c = heat.RAMP[Math.round(clamp((v - lo) / (hi - lo), 0, 1) * (heat.RAMP.length - 1))], o = p.ob;
+  const H = st.heat, v = H.value === 'signal' ? p.dbm : p.margin, [lo, hi] = heat.DOMAIN[H.value], c = heat.colourAt((v - lo) / (hi - lo)), o = p.ob;
   setHTML(heatRead, `<b>${dbm(p.dbm)} dBm · margin ${sgn(p.margin)} dB both ways</b>from ${p.name} · ${f0(p.d)} m<br>${o.ownDb || o.otherDb || o.folDb ? obShort(o) : 'nothing in the way'}`);
   heatRead.style.borderLeftColor = c; heatRead.hidden = false;
   const sr = stage.getBoundingClientRect(), x = heatPtr[0] - sr.left, y = heatPtr[1] - sr.top, w = heatRead.offsetWidth, h = heatRead.offsetHeight;
@@ -1431,6 +1458,7 @@ mapCard.innerHTML = `<div class="mm-head"><button type="button" data-mm="map" ar
  ${MAP.credit ? `<div class="mm-credit">${MAP.credit}</div>` : ''}
  <div class="mm-heat" hidden></div>
  <div class="mm-legend" hidden><div class="lg">${devChip('node')}Survivor's node (ringed in its light's colour when lit)${devChip('relay')}Relay tower (an orange ring: a spot with no tower)${devChip('console')}Console, in the barangay hall<span class="dv off" aria-hidden="true">${iconSvg('node')}</span>Switched off (click it, then switch it on in the table)</div>
+ ${MAP.areas.some(a => a.outline) ? `<div class="lg">${MAP.areas.filter(a => a.outline).map(a => `<i style="background:repeating-linear-gradient(90deg,#${OUTLINE.toString(16)} 0 6px,transparent 6px 9px)"></i>${a.name} (outline)`).join('')}</div>` : ''}
  <div class="lg"><i class="bars">${barsSvg(3, '#2fb36b')}</i>Link margin ≥ ${FADE_MARGIN} dB (the fading margin wanted)<i class="bars">${barsSvg(2, '#e0a021')}</i>0–${FADE_MARGIN} dB: works, little room for fading<i class="bars">${barsSvg(1, '#d9534f')}</i>Below 0 dB: most packets lost</div>
  <div class="lg"><i class="dot" style="background:#ff2a2a"></i>Pulse: alert<i class="dot" style="background:#2a6bff"></i>Pulse: ACK<i class="dot" style="background:#2fb36b"></i>Pulse: help (one that fades halfway was lost)</div></div>`;
 stage.append(mapCard);
@@ -1463,6 +1491,7 @@ function drawBase() {
     const w = Math.max(.7, b.w * s), d = Math.max(.7, b.d * s);
     if (b.rot) { g.save(); g.translate(px(b.x), pz(b.z)); g.rotate(-b.rot); g.fillRect(-w / 2, -d / 2, w, d); g.restore(); } else g.fillRect(px(b.x) - w / 2, pz(b.z) - d / 2, w, d);
   }
+  for (const a of MAP.areas) if (a.outline) { g.strokeStyle = hex(OUTLINE); g.setLineDash([5, 3]); g.lineWidth = 1.4; g.beginPath(); a.outline.forEach(([x, z], i) => g[i ? 'lineTo' : 'moveTo'](px(x), pz(z))); g.closePath(); g.stroke(); g.setLineDash([]); }
   if (MAP.boundary) { g.strokeStyle = C.line; g.setLineDash([4, 3]); g.lineWidth = 1.2; g.beginPath(); MAP.boundary.forEach(([x, z], i) => g[i ? 'lineTo' : 'moveTo'](px(x), pz(z))); g.closePath(); g.stroke(); g.setLineDash([]); }
 }
 const hex = c => '#' + c.toString(16).padStart(6, '0');
