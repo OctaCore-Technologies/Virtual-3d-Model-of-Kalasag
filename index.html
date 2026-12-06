@@ -178,7 +178,7 @@ aside #info,aside .setup-tools{display:none!important}
  </div>
  <div class="nav-row nav-sub" id="nav-sub">
   <div class="nav-set" data-for="devices" id="node-tabs" role="tablist" aria-label="Device"><button type="button" role="tab" aria-selected="true" data-node="distress">Distress Node</button><button type="button" role="tab" aria-selected="false" data-node="relay">Relay Tower</button><button type="button" role="tab" aria-selected="false" data-node="console">Console</button></div>
-  <div class="nav-set nav-views" data-for="devices" role="group" aria-label="View"><button type="button" data-view="3d">3D model</button><button type="button" data-view="measured" hidden>True scale</button><button type="button" data-view="schematic">Schematic</button><button type="button" data-view="layout">Layout</button></div>
+  <div class="nav-set nav-views" data-for="devices" role="group" aria-label="View"><button type="button" data-view="3d">3D model</button><button type="button" data-view="measured" hidden>True scale</button><button type="button" data-view="schematic">Schematic</button><button type="button" data-view="layout">Layout</button><button type="button" data-view="current">Current flow</button></div>
   <div class="nav-set" data-for="simulation" role="group" aria-label="Simulation"><button type="button" data-view="placement">Placement scene</button><button type="button" data-view="control">Simulation control</button><button type="button" data-view="dataflow">Data flow</button></div>
   <div class="nav-set" data-for="multisim" role="group" aria-label="Multisim sub-circuit"></div>
   <div class="nav-set" data-for="interfaces" role="group" aria-label="Interface"><button type="button" data-view="survivor">Survivor UI</button><button type="button" data-view="dashboard">Dashboard</button></div>
@@ -1260,6 +1260,7 @@ requestAnimationFrame(loop);
 <script src="site-map-175.js"></script>
 <script src="heat.js"></script>
 <script src="deployment.js"></script>
+<script src="current-flow.js"></script>
 <script src="nav.js"></script>
 </body>
 </html>
