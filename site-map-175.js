@@ -51,8 +51,13 @@ function toRoad(b) { // the direction from a building to the nearest street
 }
 function nodeHouse(key, x, z, o = {}) { const b = face(nearest(x, z), 0, 0); face(b, ...toRoad(b)); return Object.assign(b, { detail: 'house', node: key, inner: [['x', 0, -b.d / 2, b.d / 2 - 2, 1]] }, o); }
 const hall = Object.assign(face(nearest(18.5, 27), 0, -1), { kind: 'hall', detail: 'hall', floors: 2, storey: STOREY, roof: 'slab', upper: 'chb' }); // its front is on Camia Street
-const block = face(nearest(-980, 287), 0, 1);
-Object.assign(block, { detail: 'block', inner: [['x', block.w / 2 - 3.5, -block.d / 2, block.d / 2]] });
+// An NHA block with a node: its front to the south, its stairwell 3.5 m from the east end (the node is on the landing wall).
+const nhaBlock = (x, z) => { const b = face(nearest(x, z), 0, 1); return Object.assign(b, { detail: 'block', inner: [['x', b.w / 2 - 3.5, -b.d / 2, b.d / 2]] }); };
+const block = nhaBlock(-980, 287);
+// The NHA is the main community, so it has five nodes: N in the south row's west and one more at each other corner of the
+// estate and one in the middle, each on a block that runs east–west (not P1's block).
+const NHA_NODES = [['N2', 'north row, west', -944.1, 134.4], ['N3', 'north row, east', -782.2, 134.6], ['N4', 'middle, east of the open lot', -865.8, 212.5], ['N5', 'south row, east', -782.2, 280.8]]
+  .map(([key, area, x, z]) => ({ key, name: `NHA ${key}`, area: `NHA, ${area}`, group: 'NHA', block: nhaBlock(x, z), site: 1, sid: `NHA-CR3-${key}` }));
 const houseA = nodeHouse('A', -686.2, -62, { rc: 0x3d5f8a }), houseB = nodeHouse('B', -873, 409.5, { rc: 0x8a3b2a }), houseC = nodeHouse('C', -1092.9, 148.4), houseO1 = nodeHouse('O1', -1766.8, -796.2), houseO2 = nodeHouse('O2', -523.7, 1154.5);
 // Each building stands on its ground (before the creeks' cut): the middle of its corners (the highest for those drawn in detail,
 // so no slope comes through the floor), with a foundation down to the lowest, or to the bed beside or under it.
@@ -93,7 +98,8 @@ const RELAYS = [
   { key: 'M', name: `M · roof on Nissan Street, ${f0(rM.H)} m, midway to the hall`, where: 'midway roof, Nissan St', ...roof(rM) },
   { key: 'H', name: `H · school roof on Paraiso Street, ${f0(rH.H)} m`, where: 'school roof, Paraiso St', ...roof(rH) },
   { key: 'R', name: `R · barangay hall roof, ${f0(hall.H)} m`, where: 'barangay hall roof', ...roof(hall, hall.w / 2 - 4, -hall.d / 2 + 4) },
-  { key: 'E', name: 'E · open lot in the NHA, on the ground (emergency, temporary; a building site in April 2025 ⚠️)', where: 'NHA open lot, ground ⚠️ building site in 2025', at: E_AT, y: 0, g: gy(...E_AT), b: null, ground: true },
+  // later: the emergency ground spot is held back; the simulation does not show it yet.
+  { key: 'E', name: 'E · open lot in the NHA, on the ground (emergency, temporary; a building site in April 2025 ⚠️)', where: 'NHA open lot, ground ⚠️ building site in 2025', at: E_AT, y: 0, g: gy(...E_AT), b: null, ground: true, later: true },
 ];
 
 /* ---------- labels and views ---------- */
@@ -155,11 +161,12 @@ return {
   note: 'Barangay 175, Camarin, North Caloocan, from open map data; not a survey.', title: 'a true-size map of Barangay 175',
   credit: '© OpenStreetMap contributors · Overture Maps · Meta/WRI · Google Open Buildings · Esri, Vantor',
   scene: `Drawn at true size, about ${f0((BOUNDS.x1 - BOUNDS.x0) / 100) / 10} × ${f0((BOUNDS.z1 - BOUNDS.z0) / 100) / 10} km. Real: the boundary (red dashes), roads, creeks and ${N(b => !b.traced && !b.found)} building outlines, each drawn as a turned rectangle of the same area (OpenStreetMap; Overture Maps with Google and Microsoft outlines, moved to fit the streets: Microsoft's 4 m east, Google's 1 m east and 2 m north; the NHA's ${B.filter(b => b.kind === 'nha').length} blocks are traced by hand from Esri World Imagery, Vantor WorldView-2, 25 April 2025, good to about 8 m in place and 1 m in shape). Detected: ${N(b => b.found)} more houses, where Google's building presence of June 2023 shows one and no outline stands (a rectangle turned with the street). Storeys: ${N(b => !b.est)} from the sources, ${N(b => b.high)} from Google's height of 2023 (good to about 1.5 m, about 4 m of detail), the rest estimated. Estimated: wall and roof materials, the ${FILL.length.toLocaleString('en')} houses on lots left along the streets, most of them under trees (for the look; the switch in the View tab hides them or counts them in the radio), and the NHA blocks' five storeys ⚠️ until the team confirms (Google's 2023 heights fit five in the two northern rows, 12–15 m, and read 9–12 m in the southern one). Ground heights: Copernicus GLO-30 (30 m cells, a surface model smoothed to estimate the ground, good to a few metres; contains modified Copernicus data, © DLR e.V. and Airbus Defence and Space, provided by the EU and ESA), ${D.ground.dtm ? `with ${D.ground.dtm[0]} over ${f0(D.ground.dtm[1] * 100)} % of the map, ` : ''}from ${f0(Math.min(...G.h))} to +${f0(Math.max(...G.h))} m against the hall's corner (≈ ${f0(D.elev0)} m above sea level). Creeks: where that ground climbed along a mapped creek, it is lowered within 40 m until the water can run downhill (estimated), and the beds are cut about 1.5 m deep at a creek's head to 3 m after 3 km of mapped creek (depth estimated, not measured; culverts are not cut). Trees, the radio and the heatmap use this cut ground; houses and streets stand on the ground before the cut, and a street over a bed is drawn as a bridge (its thickness and the water's depth are estimated). Trees: ${TREES.length.toLocaleString('en')} crowns that cover the real canopy of 3 m or more (Meta / WRI canopy height map, CC BY 4.0, imagery mostly from 2018–2020; heights good to about 3 m; crown width and base estimated). Where a tree stands over a roof its crown starts above it. The node and tower spots are proposals on real buildings; no owner has been asked.`,
-  blockNote: 'NHA Camarin Residences 3: the blocks are traced from the imagery of 25 April 2025; the five storeys, the stairwell and the block chosen are assumed until the pilot building is confirmed (SDP). In that image every block has a flat stair head at two opposite corners, and the open lot of spot E is a building site.',
+  blockNote: 'NHA Camarin Residences 3: the blocks are traced from the imagery of 25 April 2025; the five storeys, the stairwell and the block chosen are assumed until the pilot building is confirmed (SDP). In that image every block has a flat stair head at two opposite corners, and the open lot in the middle is a building site.',
   bounds: BOUNDS, storey: STOREY, buildings: B, trees: TREES, canopy: true, areas: AREAS, views: VIEWS, ground: [], roads: ROADS, water: WATER, boundary: BOUNDARY, groundY: gy, terrain: G,
-  // Six nodes: the NHA, three settings near it and two outliers at the far edges. site: how strongly it shakes (illustrative).
+  // Ten nodes: five in the NHA, three settings near it and two outliers at the far edges. site: how strongly it shakes (illustrative).
   places: [
-    { key: 'N', name: 'NHA N', area: 'NHA Camarin Residences 3', block, site: 1, sid: 'NHA-CR3' },
+    { key: 'N', name: 'NHA N', area: 'NHA, south row, west', group: 'NHA', block, site: 1, sid: 'NHA-CR3' },
+    ...NHA_NODES,
     { key: 'A', name: 'House A', area: 'dense rows, Doña Ana', house: houseA, site: 1.1 },
     { key: 'B', name: 'House B', area: 'subdivision, Norway St', house: houseB, site: 1 },
     { key: 'C', name: 'Shophouse C', area: 'Givenchy St', house: houseC, site: .95 },
