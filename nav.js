@@ -1,15 +1,16 @@
 /* Grouped navigation and the router. Top row: Devices · Real-world simulation · Multisim · Interfaces; the second row
    depends on the section. Routes are hash paths, pushed to the history so Back / Forward work and links can be shared:
-     #/devices/<distress|relay|console>/<3d|measured|schematic|layout>[/<page>]
+     #/devices/<distress|relay|console>/<3d|measured|schematic|layout|current>[/<page>]
      #/simulation/<placement|control|dataflow>     #/multisim/<1–7>     #/interfaces/<survivor|dashboard>
    Old links (#distress, #relay, #console) still open that device's 3D model.
-   Uses the viewer's globals from index.html (switchNode, viewKind, activeNode) and the hooks in measured.js and deployment.js. */
+   Uses the viewer's globals from index.html (switchNode, viewKind, activeNode) and the hooks in measured.js, deployment.js
+   and current-flow.js. */
 (function () {
 'use strict';
 const q = s => document.querySelector(s), qa = s => [...document.querySelectorAll(s)];
 const DEVICES = ['distress', 'relay', 'console'];
 const VIEWS = {
-  devices: ['3d', 'measured', 'schematic', 'layout'],
+  devices: ['3d', 'measured', 'schematic', 'layout', 'current'],
   simulation: ['placement', 'control', 'dataflow'],
   interfaces: ['survivor', 'dashboard'],
 };
@@ -23,6 +24,7 @@ circuits.forEach(c => {
   b.title = `${c.n}. ${c.title}`; b.setAttribute('aria-label', `Sub-circuit ${c.n}: ${c.title}`); msSet.append(b);
 });
 if (window.Measured) q('.nav-views [data-view="measured"]').hidden = false;
+if (!window.CurrentFlow) q('.nav-views [data-view="current"]').hidden = true;
 
 function parse(hash) {
   const h = decodeURIComponent((hash || '').replace(/^#/, ''));
@@ -34,7 +36,7 @@ function parse(hash) {
   if (p[0] === 'interfaces') return { group: 'interfaces', view: VIEWS.interfaces.includes(p[1]) ? p[1] : 'survivor' };
   const device = DEVICES.includes(p[1]) ? p[1] : 'distress';
   let view = VIEWS.devices.includes(p[2]) ? p[2] : '3d';
-  if (view === 'measured' && !window.Measured) view = '3d';
+  if (view === 'measured' && !window.Measured || view === 'current' && !window.CurrentFlow) view = '3d';
   return { group: 'devices', device, view, page: page(p[3]) };
 }
 function format(r) {
@@ -71,10 +73,12 @@ function apply(r) {
     shown = want;
   }
   window.Site?.view(r.group === 'simulation' ? r.view : r.group === 'interfaces' && r.view === 'survivor' ? 'survivor' : null);
-  app.classList.toggle('page-full', r.group === 'multisim' || (r.group === 'interfaces' && r.view === 'survivor'));
+  const current = r.group === 'devices' && r.view === 'current';
+  app.classList.toggle('page-full', r.group === 'multisim' || (r.group === 'interfaces' && r.view === 'survivor') || current);
   if (r.group === 'devices' && (r.view === 'schematic' || r.view === 'layout')) page?.(r.view, r.page - 1, i => go({ ...r, page: i + 1 }));
   else if (r.group === 'multisim') page?.('simulation', r.page - 1);
   else page?.(null);
+  if (current) window.CurrentFlow?.show(r.device); else window.CurrentFlow?.hide();
   sync();
   dispatchEvent(new Event('resize'));
 }
@@ -96,7 +100,7 @@ q('#nav-groups').addEventListener('click', e => { const b = e.target.closest('[d
 q('#nav-sub').addEventListener('click', e => {
   const r = cur || parse(location.hash);
   const node = e.target.closest('[data-node]'), view = e.target.closest('[data-view]');
-  // The device stays picked across its four views, and the view stays picked across devices.
+  // The device stays picked across its five views, and the view stays picked across devices.
   if (node) go({ group: 'devices', device: node.dataset.node, view: r.group === 'devices' ? r.view : '3d', page: 1 });
   else if (view && r.group === 'devices') go({ ...r, view: view.dataset.view, page: 1 });
   else if (view && r.group === 'multisim') go({ group: 'multisim', page: Number(view.dataset.view) });

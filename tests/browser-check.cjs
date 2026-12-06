@@ -136,10 +136,30 @@ await page.locator('#drawing-view .dv-pages button').nth(1).click();await check(
 await page.getByRole('tab',{name:'Relay Tower',exact:true}).click();await check('the view stays picked across devices',()=>activeNode==='relay'&&location.hash==='#/devices/relay/layout'&&!$('#drawing-view').hidden);
 await page.goBack();await check('Back returns to the previous route',()=>location.hash==='#/devices/distress/layout/2'&&activeNode==='distress');await page.goForward();await check('Forward works',()=>location.hash==='#/devices/relay/layout');
 await snapshot('kalasag-layout-page');
+// Current flow: each device as a 2D wiring drawing with dots, the currents simulated from the datasheets and the power budget.
+const drawnAll=k=>new Set([...document.querySelectorAll('#cf-view g.wire')].map(g=>g.dataset.w.replace('−',''))).size===wireModel(k).wires.length;
+await page.getByRole('button',{name:'Current flow',exact:true}).click();
+await check('Current flow opens as a page with every relay wire drawn',k=>CurrentFlow.shown&&location.hash==='#/devices/relay/current'&&$('#app').classList.contains('page-full')&&drawnAll(k),'relay');
+await check('the page says the currents are simulated, not measured',()=>$('#cf-view .cf-sim').textContent==='Simulation from datasheets'&&$('#cf-view .cf-sim').title.includes('not from measurements'));
+await check('Kirchhoff, power balance and the expected values hold in all 112 states of the three devices',()=>{const c=CurrentFlow.checks();return c.ok&&c.runs===112&&c.expected.length===30&&c.expected.every(x=>x.ok)});
+await check('key values: node transmit 167.694 mA, relay divider 100 µA, console buzzer 29 mA',()=>Math.abs(CurrentFlow.solve('node',{power:'cut',act:'tx',v:3.2,button:'SW2',led:'R'}).load*1e3-167.694)<1e-3
+  &&Math.abs(CurrentFlow.solve('relay',{act:'listen',v:12}).items.find(i=>i.part==='R1').I*1e6-100)<.1&&Math.abs(CurrentFlow.solve('console',{act:'buzz',v:5}).items.find(i=>i.src==='buz').I*1e3-29.09)<.01);
+await page.locator('#cf-view .cf-seg button',{hasText:'Transmitting'}).click();
+await check('a state switch updates the totals and the dots',()=>$('#cf-view .cf-big').textContent.includes('104.267 mA')&&document.querySelectorAll('#cf-view path[stroke="#ffd21f"]').length>20);
+await page.getByRole('tab',{name:'Console',exact:true}).click();
+await check('the view stays picked across devices: console current flow',k=>location.hash==='#/devices/console/current'&&CurrentFlow.state().key==='console'&&drawnAll(k),'console');
+await page.locator('#cf-view .cf-seg button',{hasText:'Listening'}).click();
+const wp=await page.evaluate(()=>{const p=document.querySelector('#cf-view g.wire[data-w="w15"] path.wire-hit'),q=p.getPointAtLength(p.getTotalLength()*.2),m=p.getScreenCTM();return[m.a*q.x+m.c*q.y+m.e,m.b*q.x+m.d*q.y+m.f]});
+await page.mouse.click(wp[0],wp[1]);
+await check('clicking a wire shows its current, voltage and source',()=>{const t=$('#cf-view .cf-side').innerText;return t.includes('U1 3V3 — U2 VCC')&&t.includes('10.00 mA · 3.300 V')&&t.includes('Kirchhoff')});
+await page.getByRole('tab',{name:'Distress Node',exact:true}).click();
+await check('the node drawing has every wire, the adapter lead as two cores',k=>drawnAll(k)&&document.querySelectorAll('#cf-view g.wire').length===wireModel(k).wires.length+1,'node');
+await snapshot('kalasag-current-flow');
+await page.getByRole('button',{name:'3D model',exact:true}).click();await check('leaving Current flow hides it',()=>!CurrentFlow.shown&&location.hash==='#/devices/distress/3d');
 await page.getByRole('tab',{name:'Multisim',exact:true}).click();await check('Multisim opens sub-circuit 1 as a page',()=>location.hash==='#/multisim/1'&&!$('#drawing-view .dv-doc').hidden&&$('#drawing-view .dv-doc h3').textContent.startsWith('Sub-circuit 1')&&$('#app').classList.contains('page-full'));
 await page.locator('.nav-set[data-for="multisim"] button').nth(2).click();await check('the second row picks the sub-circuit',()=>location.hash==='#/multisim/3'&&$('#drawing-view .dv-doc h3').textContent.startsWith('Sub-circuit 3'));
-for(const route of ['#/devices/console/schematic/2','#/multisim/5','#/interfaces/dashboard','#/simulation/control','#relay']){await page.goto(baseURL+route);await settle();
- await check('route opens directly: '+route,r=>{const want=r==='#relay'?'#/devices/relay/3d':r;return location.hash===want&&(r.includes('dashboard')?stage.classList.contains('console-mode'):r.includes('simulation')?Site.on:true)},route)}
+for(const route of ['#/devices/console/schematic/2','#/devices/relay/current','#/multisim/5','#/interfaces/dashboard','#/simulation/control','#relay']){await page.goto(baseURL+route);await settle();
+ await check('route opens directly: '+route,r=>{const want=r==='#relay'?'#/devices/relay/3d':r;return location.hash===want&&(r.includes('dashboard')?stage.classList.contains('console-mode'):r.includes('simulation')?Site.on:r.includes('current')?CurrentFlow.shown:!CurrentFlow.shown)},route)}
 // Real-world simulation on the illustrative map: the map, pointing labels, the Auto relay rule, a full run, a lost packet and retry, the relay
 // network, Data flow and the Survivor UI.
 const tab=k=>page.locator(`#site-panel .sp-tabs [data-tab="${k}"]`).click();
