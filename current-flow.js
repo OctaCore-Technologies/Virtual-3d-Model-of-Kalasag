@@ -240,7 +240,7 @@ const DEV = {
       P('J1', 'jack', 240, 50, 70, 90, { IN: 'l30', 'IN−': 'l60', '+': 'r30', '−': 'r60' }, { name: 'J1 DC jack' }),
       P('F1', 'ptc', 380, 60, 60, 40, { A: 'l20', B: 'r20' }, { name: 'F1 PTC', sub: '1.5 A hold ⚠️' }),
       P('TP5000', 'module', 500, 40, 170, 120, { 'IN+': 'l40', 'IN−': 'l70', 'BAT−': 'r50', 'BAT+': 'r70' }, { name: 'TP5000 charger', sub: '3.6 V · 1 A', ty: [30, 48, 94] }),
-      P('BMS', 'module', 810, 40, 150, 120, { 'P−': 'l40', 'P+': 'l70', 'B−': 'r40', 'B+': 'r70' }, { name: 'BMS', sub: '1S LiFePO4', ty: [26, 60, 100], plUp: true }),
+      P('BMS', 'module', 810, 40, 150, 120, { 'P−': 'l40', 'P+': 'l70', 'B−': 'r40', 'B+': 'r70' }, { name: 'BMS', sub: '1S LiFePO4', ty: [26, 60, 100], plUp: true, inner: [['B+', 'P+'], ['B−', 'P−']] }),
       P('BT1-A', 'cell', 1030, 20, 76, 150, { '+': 't20', '−': 'b20' }, { name: 'Cell A' }),
       P('BT1-B', 'cell', 1140, 20, 76, 150, { '+': 't20', '−': 'b20' }, { name: 'Cell B' }),
       P('BT1-C', 'cell', 1250, 20, 76, 150, { '+': 't20', '−': 'b20' }, { name: 'Cell C' }),
@@ -279,18 +279,67 @@ const DEV = {
       ['cells', 'BT1-B', 't', 'Does each parallel cell need its own fuse (about 2 A)? Not in Rev C (budget, Protection Plan). Until then the three cells are assumed to share the current equally.'],
       ['devkit', 'U1', 'b', 'The DevKit\'s sleep current is the largest unknown: 2.0 mA is a planning value (0.1–10 mA possible). Measure it (budget, Runtime and Charging).']],
   },
-  relay: { wm: 'relay', route: 'relay', title: 'Mobile relay tower', source: 'battery', model: relayModel, todo: true,
+  relay: { wm: 'relay', route: 'relay', title: 'Mobile relay tower', source: 'battery', model: relayModel,
     controls: { states: RELAY_ROWS, slider: { label: 'Battery', min: 11.0, max: 12.6, step: .05, def: 12.0, marks: [[11.5, 'stop (proposed)'], [12.0, 'budget, nominal'], [12.6, 'full, at rest']] } },
     def: { act: 'listen', v: 12.0 }, split: { 'J1.out': { '12V': 'J1.out+', GND: 'J1.out−' } },
     joins: [['F1.A', 'F1.B', 'F1', 'blade fuse', true], ['J1.out+', 'J1.in+', 'J1', 'the lead through the gland', true], ['J1.out−', 'J1.in−', 'J1', 'the lead through the gland', true],
       ['U4.IN−', 'U4.OUT−', 'U4', 'one ground plane on the module', true]],
-    switches: { S1: ['S1.1', 'S1.2'] }, parts: [] },
-  console: { wm: 'console', route: 'console', title: 'Console transceiver', source: 'usb', model: consoleModel, todo: true,
+    switches: { S1: ['S1.1', 'S1.2'] },
+    parts: [
+      // 12 V path along the top: + on the upper line, GND on the lower
+      P('BT1', 'cell', 40, 40, 100, 160, { '+': 't20', '−': 'b20' }, { name: 'BT1 12 V 7 Ah' }),
+      P('F1', 'fuse', 200, 40, 60, 40, { A: 'l20', B: 'r20' }, { name: 'F1 blade fuse', sub: '2 A' }),
+      P('J1', 'jack', 330, 40, 80, 160, { 'out+': 'l20', 'out−': 'l140', 'in+': 'r20', 'in−': 'r140' }, { name: 'J1 gland', pairs: [['out+', 'in+', '+'], ['out−', 'in−', '−']] }),
+      P('S1', 'toggle', 470, 40, 70, 40, { 1: 'l20', 2: 'r20' }, { name: 'S1', sub: 'power switch' }),
+      P('U4', 'module', 600, 30, 180, 190, { 'IN+': 'l30', 'IN−': 'l150', 'OUT−': 'b40', 'OUT+': 'b80' },
+        { name: 'U4 LM2596', sub: 'buck, 12 V → 5 V', ty: [40, 58, 104], plUp: true, inner: [['IN−', 'OUT−']], fill: '#3a5a78' }),
+      P('U1', 'devkit', 600, 360, 480, 400, { '5V': 't80', '3V3': 't250', GPIO38: 't350', LED: 't400', GND: 'b200', GPIO1: 'l320',
+        GPIO10: 'r40', GPIO11: 'r70', GPIO12: 'r100', GPIO13: 'r130', GPIO14: 'r160', GPIO15: 'r190', GPIO16: 'r220', GPIO17: 'r250', GPIO8: 'r360', GPIO9: 'r390' },
+        { name: 'U1 ESP32-S3 DevKit', sub: '5 V pin from the LM2596' }),
+      // radio and clock on the right
+      P('U2', 'module', 1210, 360, 190, 280, { NSS: 'l40', MOSI: 'l70', SCK: 'l100', MISO: 'l130', BUSY: 'l160', DIO1: 'l190', NRST: 'l220', RXEN: 'l250', ANT: 't30', VCC: 't90', GND: 'r30', TXEN: 'b60', DIO2: 'b120' },
+        { name: 'U2 SX1262', sub: 'LoRa radio' }),
+      P('C2', 'Ce', 1350, 290, 60, 20, { a: 'l10', b: 'r10' }),
+      P('J2', 'sma', 1230, 260, 20, 50, { IPEX: 'b10', SMA: 't10' }, { name: 'J2' }),
+      P('ANT', 'ant', 1210, 150, 60, 80, { N: 'b30' }, { name: 'Antenna', lab: 'l' }),
+      P('U3', 'module', 1210, 670, 190, 110, { SDA: 'l50', SCL: 'l80', VCC: 'r20', GND: 'r60' }, { name: 'U3 DS3231', sub: 'clock', fill: '#2a5ea8' }),
+      // battery sense on the left: the board's 12 V terminal, the divider and its filter
+      P('R/C', 'board', 240, 560, 140, 80, { '12V': 'r20', GND: 'r60' }, { name: 'R/C', sub: '12 V terminal',
+        note: 'The board\'s 12 V terminal: the switched 12 V arrives here and feeds the battery-sense divider (R1, R2). Its GND terminal carries no current; the divider returns through R2 to U1 GND.' }),
+      P('R1', 'R', 460, 600, 20, 60, { a: 'b10', b: 't10' }, { lab: 'rot' }),
+      P('R2', 'R', 460, 700, 20, 60, { a: 't10', b: 'b10' }, { lab: 'rot' }),
+      P('C1', 'C', 540, 700, 20, 60, { a: 't10', b: 'b10' }, { lab: 'rot' }),
+    ],
+    // The GND return from the LM2596 goes round the left and back under U1: the loop closes visibly. The 3V3 wires pass
+    // over the antenna rather than across its coax.
+    vias: { 22: [[20, 260], [20, 820]], 18: [[1300, 130]], 19: [[1450, 120]] },
+    badges: [['rp', 'BT1', 'r', 'Reverse polarity: the battery is swapped by hand in the field. Keyed connector plus a P-channel MOSFET or Schottky diode? Missing in Rev C (budget, Protection Plan).']] },
+  console: { wm: 'console', route: 'console', title: 'Console transceiver', source: 'usb', model: consoleModel,
     controls: { states: CONSOLE_ROWS },
     def: { act: 'listen', v: 5 }, cables: { 13: ['LAPTOP.USB−', 'USB.outer−'], 14: ['USB.inner−', 'U1.USB−'] },
     joins: [['USB.outer', 'USB.inner', 'USB', 'the cable through the cut-out', true], ['USB.outer−', 'USB.inner−', 'USB', 'the cable through the cut-out', true],
       ['U1.USB−', 'U1.GND', 'U1', 'USB ground is the board ground', true]],
-    switches: {}, parts: [] },
+    switches: {},
+    parts: [
+      // the laptop's USB port and the cable through the case cut-out, into U1 on the left
+      P('LAPTOP', 'adapter', 40, 250, 130, 110, { USB: 'r30', 'USB−': 'r80' }, { name: 'Laptop', sub: 'USB port', pl: { USB: '5V', 'USB−': 'GND' } }),
+      P('USB', 'jack', 250, 250, 80, 110, { outer: 'l30', 'outer−': 'l80', inner: 'r30', 'inner−': 'r80' }, { name: 'USB cut-out', pairs: [['outer', 'inner', '+'], ['outer−', 'inner−', '−']] }),
+      P('U1', 'devkit', 420, 240, 480, 460, { USB: 'l40', 'USB−': 'l90', '3V3': 't250', GPIO38: 't350', LED: 't400', GPIO18: 'b60', GND: 'b140',
+        GPIO10: 'r40', GPIO11: 'r70', GPIO12: 'r100', GPIO13: 'r130', GPIO14: 'r160', GPIO15: 'r190', GPIO16: 'r220', GPIO17: 'r250', GPIO8: 'r330', GPIO9: 'r360' },
+        { name: 'U1 ESP32-S3 DevKit', sub: 'on the laptop\'s USB', plUp: true, inner: [['USB−', 'GND']] }),
+      // the buzzer under U1
+      P('U4', 'module', 440, 780, 200, 90, { 'I/O': 't40', GND: 't120', VCC: 'r40' }, { name: 'U4 buzzer', sub: 'sounds while IO18 is LOW', fill: '#7a4a2a' }),
+      // radio and clock on the right
+      P('U2', 'module', 1020, 260, 190, 260, { NSS: 'l20', MOSI: 'l50', SCK: 'l80', MISO: 'l110', BUSY: 'l140', DIO1: 'l170', NRST: 'l200', RXEN: 'l230', ANT: 't30', VCC: 't90', GND: 'r30', TXEN: 'b60', DIO2: 'b120' },
+        { name: 'U2 SX1262', sub: 'LoRa radio' }),
+      P('C1', 'Ce', 1160, 190, 60, 20, { a: 'l10', b: 'r10' }),
+      P('C2', 'C', 1160, 140, 60, 20, { a: 'l10', b: 'r10' }),
+      P('J2', 'sma', 1040, 160, 20, 50, { IPEX: 'b10', SMA: 't10' }, { name: 'J2' }),
+      P('ANT', 'ant', 1020, 50, 60, 80, { base: 'b30' }, { name: 'Antenna', lab: 'l' }),
+      P('U3', 'module', 1020, 550, 190, 110, { SDA: 'l20', SCL: 'l50', VCC: 'r20', GND: 'r60' }, { name: 'U3 DS3231', sub: 'clock', fill: '#2a5ea8' }),
+    ],
+    // 3V3 goes over the antenna (not across its coax) and down the right side, the buzzer's under U1.
+    vias: { 15: [[680, 30], [1100, 30]], 16: [[670, 20], [1260, 20]], 17: [[660, 10], [1280, 10], [1280, 840]] } },
 };
 const KEY_OF = { distress: 'node', relay: 'relay', console: 'console' };
 
@@ -583,7 +632,6 @@ const CSS = `
 #cf-view .cf-open li{margin:0 0 4px;font-size:12px}#cf-view .cf-open{margin:0;padding-left:18px}
 #cf-view details summary{cursor:pointer;font-size:12px;color:var(--mut)}
 #cf-view .cf-fails{font-size:11px;color:#dd524a;white-space:pre-wrap}
-#cf-view .cf-todo{display:flex;align-items:center;justify-content:center;height:100%;padding:24px;text-align:center;color:#5b697a}
 #cf-view .wire-hit{fill:none;stroke:transparent;stroke-width:12;pointer-events:stroke;cursor:pointer}
 #cf-view .part-hit{fill:transparent;cursor:pointer}
 #cf-view svg.no-sig .sig{display:none}
@@ -618,7 +666,8 @@ function build() {
   const D = DEV[ui.key], c = D.controls;
   view.replaceChildren(); svg = null; ui.inner = []; ui.wireEls = new Map();
   const head = el('div', 'cf-head'), title = el('div', 'cf-title');
-  title.append(el('b', '', `${D.title} · current flow`), el('span', 'cf-sim', 'Simulated from datasheets and the power budget, not measured'));
+  const sim = el('span', 'cf-sim', 'Simulation from datasheets'); sim.title = 'Currents come from datasheets and the Rev C power budget, not from measurements.';
+  title.append(el('b', '', `${D.title} · current flow`), sim);
   title.append(el('span', 'cf-src', 'Conventional current: + → part → GND.'));
   head.append(title);
   const row = el('div', 'cf-row');
@@ -644,8 +693,7 @@ function build() {
   const main = el('div', 'cf-main'), stage = el('div', 'cf-stage'), side = el('div', 'cf-side');
   const left = el('div', 'cf-left'); left.append(stage); main.append(left, side); view.append(head, main);
   const leg = el('div', 'cf-legend'); leg.innerHTML = '<b>Dots</b> move + → part → GND (conventional current). <b>Speed ∝ log<sub>10</sub> of the current</b>: each ×10 adds the same speed, so 1 µA crawls and 1 A runs; no dots under 0.1 µA. Wires: <b style="color:#d7261e">red</b> supply (tag: its voltage), <b>black</b> GND, thin = signal (no DC current), faded = no current now. Marks: ✅ datasheet · 🧮 calculated · ⚠️ assumed · 📏 to measure.'; left.append(leg);
-  if (D.todo) { stage.append(el('div', 'cf-todo', `The ${D.title.toLowerCase()} drawing comes next, after the node is reviewed. Its currents are already modelled and checked (see the panel).`)); }
-  else drawSvg(stage);
+  drawSvg(stage);
   ui.side = side; update();
 }
 
@@ -695,20 +743,23 @@ function drawPart(L, p, g) {
   const joinI = (a, b) => s => { const j = graph(ui.key).joins.find(j => j.a === `${p.ref}.${a}` && j.b === `${p.ref}.${b}`); return j ? s.flow.get(j.id) || 0 : 0; };
   const swI = (a, b) => s => s.flow.get('sw:' + p.ref) || 0;
   const sym = p.sym;
-  if (sym === 'module' || sym === 'devkit' || sym === 'adapter') {
-    const f = sym === 'adapter' ? '#e3e7eb' : FILL[p.ref] || '#3a5a78', tc = dark(f) ? '#fff' : ink;
+  if (sym === 'module' || sym === 'devkit' || sym === 'adapter' || sym === 'board') {
+    const f = sym === 'adapter' || sym === 'board' ? '#e3e7eb' : p.fill || FILL[p.ref] || '#3a5a78', tc = dark(f) ? '#fff' : ink;
     svgEl('rect', { x: p.x, y: p.y, width: p.w, height: p.h, rx: 6, fill: f, stroke: dark(f) ? '#11161b' : '#7d8894', 'stroke-width': 1.3 }, grp);
+    // copper inside the part (a join): a dashed path from one terminal to the other, with dots
+    for (const [ta, tb] of p.inner || []) { const A = pin(ta), B = pin(tb), sa = p.pin[ta][0], sb = p.pin[tb][0], H = s => s === 'l' || s === 'r';
+      const inw = (q, s) => s === 'l' ? [q[0] + 12, q[1]] : s === 'r' ? [q[0] - 12, q[1]] : s === 't' ? [q[0], q[1] + 12] : [q[0], q[1] - 12];
+      const pts = H(sa) && H(sb) ? [A, inw(A, sa), [inw(A, sa)[0], B[1]], B] : !H(sa) && !H(sb) ? [A, inw(A, sa), [B[0], inw(A, sa)[1]], B] : H(sa) ? [A, [B[0], A[1]], B] : [A, [A[0], B[1]], B];
+      svgEl('path', { d: pathD(pts), fill: 'none', stroke: dark(f) ? '#8fb3d1' : '#5b6b7b', 'stroke-width': 1.4, 'stroke-dasharray': '3 3' }, grp);
+      const js = graph(ui.key).joins, j = js.find(j => j.a === `${p.ref}.${ta}` && j.b === `${p.ref}.${tb}`), jr = js.find(j => j.b === `${p.ref}.${ta}` && j.a === `${p.ref}.${tb}`);
+      inner(pts, s => j ? s.flow.get(j.id) || 0 : jr ? -(s.flow.get(jr.id) || 0) : 0); }
     const ny = p.ty ? p.y + p.ty[0] : p.sym === 'devkit' ? cy - 6 : cy - (p.sub ? 6 : 0);
     txt(grp, cx, ny, p.name || p.ref, { size: p.sym === 'devkit' ? 16 : 13, fill: tc }); if (p.sub) txt(grp, cx, p.ty ? p.y + p.ty[1] : ny + 16, p.sub, { size: 11, weight: 500, fill: tc });
-    val(cx, p.ty ? p.y + p.ty[2] : ny + (p.sub ? 33 : 18), 'middle', dark(f) ? '#ffd76a' : '#7a4f00', f).dataset.two = '1';
-    // pin names inside the edge
+    if (sym !== 'board') val(cx, p.ty ? p.y + p.ty[2] : ny + (p.sub ? 33 : 18), 'middle', dark(f) ? '#ffd76a' : '#7a4f00', f).dataset.two = '1';
+    // pin names inside the edge (a halo in the part's colour hides an inner path behind them)
     for (const [t, [side]] of Object.entries(p.pin)) { const q = pin(t); if (!q) continue; const lab = p.pl?.[t] ?? io(t);
       const [x, y, a] = side === 'l' ? [q[0] + 6, q[1] + (p.plUp ? -5 : 4), 'start'] : side === 'r' ? [q[0] - 6, q[1] + (p.plUp ? -5 : 4), 'end'] : side === 't' ? [q[0], q[1] + 14, 'middle'] : [q[0], q[1] - 6, 'middle'];
-      txt(grp, x, y, lab, { size: 10, weight: 600, anchor: a, fill: tc }); }
-    if (p.ref === 'BMS') { const [bp, pp, bm, pm] = ['B+', 'P+', 'B−', 'P−'].map(pin);
-      const a = [bp, [bp[0] - 12, bp[1]], [bp[0] - 12, pp[1]], pp], b = [pm, [pm[0] + 12, pm[1]], [pm[0] + 12, bm[1]], bm];
-      for (const q of [a, b]) svgEl('path', { d: pathD(q), fill: 'none', stroke: '#8fb3d1', 'stroke-width': 1.4, 'stroke-dasharray': '3 3' }, grp);
-      inner(a, s => s.flow.get(graph(ui.key).joins.find(j => j.a === 'BMS.B+').id) || 0); inner(b, s => -(s.flow.get(graph(ui.key).joins.find(j => j.a === 'BMS.B−').id) || 0)); }
+      txt(grp, x, y, lab, { size: 10, weight: 600, anchor: a, fill: tc, halo: f }); }
   } else if (sym === 'R' || sym === 'C' || sym === 'Ce') {
     const a = pin('a'), b = pin('b'), H = a[1] === b[1], len = H ? Math.abs(b[0] - a[0]) : Math.abs(b[1] - a[1]), o = H ? Math.min(a[0], b[0]) : Math.min(a[1], b[1]);
     const Q = (u, v) => (H ? [o + u, cy + v] : [cx - v, o + u]).join(' ');
@@ -746,8 +797,11 @@ function drawPart(L, p, g) {
     inner([b, a], swI());
   } else if (sym === 'toggle') {
     svgEl('rect', { x: p.x, y: p.y, width: p.w, height: p.h, rx: 4, fill: '#fff', stroke: '#c9d2dc' }, grp);
-    const a = pin('1'), b = pin('2'); svgEl('path', { d: `M${a[0]} ${a[1]}L${a[0]} ${a[1] + 18}M${b[0]} ${b[1]}L${b[0]} ${b[1] - 18}M${a[0]} ${a[1] + 18}L${b[0]} ${b[1] - 18}`, stroke: ink, 'stroke-width': 1.8, fill: 'none' }, grp);
-    txt(grp, p.x + p.w + 4, cy - 2, `${p.name || p.ref}`, { size: 11, anchor: 'start' }); if (p.sub) txt(grp, p.x + p.w + 4, cy + 11, p.sub, { size: 10, weight: 500, anchor: 'start' }); val(p.x + p.w + 4, cy + 24, 'start');
+    const a = pin('1'), b = pin('2'), H = p.pin['1'][0] === 'l', u = H ? [18, 0] : [0, 18];
+    svgEl('path', { d: `M${a[0]} ${a[1]}L${a[0] + u[0]} ${a[1] + u[1]}M${b[0]} ${b[1]}L${b[0] - u[0]} ${b[1] - u[1]}M${a[0] + u[0]} ${a[1] + u[1]}L${b[0] - u[0]} ${b[1] - u[1]}`, stroke: ink, 'stroke-width': 1.8, fill: 'none' }, grp);
+    if (H) for (const q of [[a[0] + u[0], a[1] + u[1]], [b[0] - u[0], b[1] - u[1]]]) svgEl('circle', { cx: q[0], cy: q[1], r: 2.2, fill: ink }, grp);
+    if (H) { txt(grp, cx, p.y - (p.sub ? 17 : 5), p.name || p.ref, { size: 11 }); if (p.sub) txt(grp, cx, p.y - 5, p.sub, { size: 10, weight: 500 }); val(cx, p.y + p.h + 12); }
+    else { txt(grp, p.x + p.w + 4, cy - 2, `${p.name || p.ref}`, { size: 11, anchor: 'start' }); if (p.sub) txt(grp, p.x + p.w + 4, cy + 11, p.sub, { size: 10, weight: 500, anchor: 'start' }); val(p.x + p.w + 4, cy + 24, 'start'); }
     inner([a, b], swI());
   } else if (sym === 'ptc' || sym === 'fuse') {
     const a = pin('A'), b = pin('B'); svgEl('rect', { x: a[0] + 12, y: a[1] - 7, width: b[0] - a[0] - 24, height: 14, fill: '#fff', stroke: ink, 'stroke-width': 1.5 }, grp);
@@ -757,7 +811,7 @@ function drawPart(L, p, g) {
     inner([a, b], joinI('A', 'B'));
   } else if (sym === 'jack') {
     svgEl('rect', { x: p.x, y: p.y, width: p.w, height: p.h, rx: 5, fill: '#c4ccd4', stroke: '#7d8894' }, grp);
-    for (const [i, o] of [['IN', '+'], ['IN−', '−']]) { const a = pin(i), b = pin(o); svgEl('path', { d: pathD([a, b]), stroke: o === '+' ? '#d7261e' : '#202226', 'stroke-width': 2.4 }, grp); inner([a, b], joinI(i, o)); }
+    for (const [i, o, pol] of p.pairs || [['IN', '+', '+'], ['IN−', '−', '−']]) { const a = pin(i), b = pin(o); svgEl('path', { d: pathD([a, b]), stroke: pol === '+' ? '#d7261e' : '#202226', 'stroke-width': 2.4 }, grp); inner([a, b], joinI(i, o)); }
     txt(grp, cx, p.y - 6, p.name || p.ref, { size: 11 }); val(cx, p.y + p.h + 13);
   } else if (sym === 'cell') {
     svgEl('rect', { x: p.x, y: p.y, width: p.w, height: p.h, rx: 6, fill: '#f3f6f9', stroke: '#9aa6b2' }, grp);
@@ -769,7 +823,7 @@ function drawPart(L, p, g) {
     svgEl('rect', { x: p.x, y: p.y, width: p.w, height: p.h, rx: 3, fill: '#c4ccd4', stroke: '#7d8894' }, grp);
     const a = pin('IPEX'), b = pin('SMA'); svgEl('path', { d: pathD([a, b]), stroke: '#4a4038', 'stroke-width': 3 }, grp); txt(grp, p.x + p.w + 4, cy + 4, p.name || p.ref, { size: 10.5, anchor: 'start' });
   } else if (sym === 'ant') {
-    const a = pin('base'); svgEl('path', { d: `M${a[0]} ${a[1]}L${a[0]} ${p.y + 18}M${a[0] - 16} ${p.y + 2}L${a[0]} ${p.y + 18}L${a[0] + 16} ${p.y + 2}`, stroke: ink, 'stroke-width': 2, fill: 'none' }, grp);
+    const a = pin(Object.keys(p.pin)[0]); svgEl('path', { d: `M${a[0]} ${a[1]}L${a[0]} ${p.y + 18}M${a[0] - 16} ${p.y + 2}L${a[0]} ${p.y + 18}L${a[0] + 16} ${p.y + 2}`, stroke: ink, 'stroke-width': 2, fill: 'none' }, grp);
     if (p.lab === 'l') txt(grp, a[0] - 20, p.y + 30, p.name || p.ref, { size: 10.5, anchor: 'end' }); else txt(grp, a[0] + 20, p.y + 30, p.name || p.ref, { size: 10.5, anchor: 'start' });
   }
   hit();
@@ -889,7 +943,7 @@ function partInfo(ref) {
   if (its.length) out.push(itemRows(its)); else { const j = graph(ui.key).joins.filter(j => j.part === ref), sw = DEV[ui.key].switches[ref];
     if (j.length) for (const x of j) out.push(el('p', '', `${x.label}: ${fmtI(Math.abs(sol.flow.get(x.id) || 0))} ${SRC.wire[0]}`));
     if (sw) out.push(el('p', '', `${sol.flow.has('sw:' + ref) ? 'Closed' : 'Open'}: ${fmtI(Math.abs(sol.flow.get('sw:' + ref) || 0))} ${SRC.wire[0]} (ideal, 0 Ω)`));
-    if (!j.length && !sw) out.push(el('p', 'cf-src', ref === 'J2' || ref === 'ANT' ? srcLine('rf') : 'No DC current.')); }
+    if (!j.length && !sw) out.push(el('p', 'cf-src', p?.note ? p.note : ref === 'J2' || ref === 'ANT' ? srcLine('rf') : 'No DC current.')); }
   return out;
 }
 function wireInfo(id) {
