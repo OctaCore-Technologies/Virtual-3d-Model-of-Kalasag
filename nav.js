@@ -3,6 +3,8 @@
      #/devices/<distress|relay|console>/<3d|measured|schematic|layout|current>[/<page>]
      #/simulation/<placement|control|dataflow>     #/multisim/<1–7>     #/interfaces/<survivor|dashboard>
    Old links (#distress, #relay, #console) still open that device's 3D model.
+   Hidden sections: a section tab with the hidden attribute in index.html (Multisim and Interfaces, for now) is not shown,
+   and its addresses open Devices instead. Its views and code stay; delete the attribute to show the section again.
    Uses the viewer's globals from index.html (switchNode, viewKind, activeNode) and the hooks in measured.js, deployment.js
    and current-flow.js. */
 (function () {
@@ -16,6 +18,7 @@ const VIEWS = {
 };
 const circuits = window.KALASAG_SIMULATION?.circuits || [];
 const app = q('#app');
+const hidden = g => !!q(`#nav-groups [data-group="${g}"]`)?.hidden;
 
 // Multisim: one button per sub-circuit.
 const msSet = q('.nav-set[data-for="multisim"]');
@@ -26,7 +29,9 @@ circuits.forEach(c => {
 if (window.Measured) q('.nav-views [data-view="measured"]').hidden = false;
 if (!window.CurrentFlow) q('.nav-views [data-view="current"]').hidden = true;
 
-function parse(hash) {
+// A hidden section's address opens Devices, where it was last.
+function parse(hash) { const r = route(hash); return hidden(r.group) ? { ...last.devices } : r; }
+function route(hash) {
   const h = decodeURIComponent((hash || '').replace(/^#/, ''));
   if (DEVICES.includes(h)) return { group: 'devices', device: h, view: '3d', page: 1 };
   const p = h.replace(/^\/+/, '').split('/');
@@ -106,10 +111,11 @@ q('#nav-sub').addEventListener('click', e => {
   else if (view && r.group === 'multisim') go({ group: 'multisim', page: Number(view.dataset.view) });
   else if (view) go({ group: r.group, view: view.dataset.view });
 });
-addEventListener('popstate', () => apply(parse(location.hash)));
-addEventListener('hashchange', () => { const r = parse(location.hash); if (format(r) !== (cur && format(cur))) apply(r); });
+// The address bar then shows the route that opened (a hidden section's address becomes the Devices one).
+addEventListener('popstate', () => go(parse(location.hash), false));
+addEventListener('hashchange', () => { const r = parse(location.hash), hash = '#' + format(r); if (format(r) !== (cur && format(cur))) go(r, false); else if (location.hash !== hash) history.replaceState(null, '', hash); });
 
-window.Nav = { go: (hash, push = true) => go(parse(hash), push), sync, current: () => cur, parse, format };
+window.Nav = { go: (hash, push = true) => go(parse(hash), push), sync, current: () => cur, parse, format, shown: g => !hidden(g) };
 // First load: replace the address with the full route (old #relay links become #/devices/relay/3d).
 go(parse(location.hash), false);
 })();

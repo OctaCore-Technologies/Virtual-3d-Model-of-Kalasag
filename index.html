@@ -174,14 +174,15 @@ aside #info,aside .setup-tools{display:none!important}
 <body>
 <nav id="site-nav" aria-label="KALASAG site">
  <div class="nav-row" id="nav-groups" role="tablist" aria-label="Sections">
-  <button type="button" role="tab" aria-selected="true" data-group="devices">Devices</button><button type="button" role="tab" aria-selected="false" data-group="simulation">Real-world simulation</button><button type="button" role="tab" aria-selected="false" data-group="multisim">Multisim</button><button type="button" role="tab" aria-selected="false" data-group="interfaces">Interfaces</button>
+  <!-- Multisim and Interfaces are hidden from visitors for now: delete "hidden" on their two tabs to show them again (nav.js follows it). -->
+  <button type="button" role="tab" aria-selected="true" data-group="devices">Devices</button><button type="button" role="tab" aria-selected="false" data-group="simulation">Real-world simulation</button><button type="button" role="tab" aria-selected="false" data-group="multisim" hidden>Multisim</button><button type="button" role="tab" aria-selected="false" data-group="interfaces" hidden>Interfaces</button>
  </div>
  <div class="nav-row nav-sub" id="nav-sub">
   <div class="nav-set" data-for="devices" id="node-tabs" role="tablist" aria-label="Device"><button type="button" role="tab" aria-selected="true" data-node="distress">Distress Node</button><button type="button" role="tab" aria-selected="false" data-node="relay">Relay Tower</button><button type="button" role="tab" aria-selected="false" data-node="console">Console</button></div>
   <div class="nav-set nav-views" data-for="devices" role="group" aria-label="View"><button type="button" data-view="3d">3D model</button><button type="button" data-view="measured" hidden>True scale</button><button type="button" data-view="schematic">Schematic</button><button type="button" data-view="layout">Layout</button><button type="button" data-view="current">Current flow</button></div>
   <div class="nav-set" data-for="simulation" role="group" aria-label="Simulation"><button type="button" data-view="placement">Placement scene</button><button type="button" data-view="control">Simulation control</button><button type="button" data-view="dataflow">Data flow</button></div>
-  <div class="nav-set" data-for="multisim" role="group" aria-label="Multisim sub-circuit"></div>
-  <div class="nav-set" data-for="interfaces" role="group" aria-label="Interface"><button type="button" data-view="survivor">Survivor UI</button><button type="button" data-view="dashboard">Dashboard</button></div>
+  <div class="nav-set" data-for="multisim" role="group" hidden aria-label="Multisim sub-circuit"></div>
+  <div class="nav-set" data-for="interfaces" role="group" hidden aria-label="Interface"><button type="button" data-view="survivor">Survivor UI</button><button type="button" data-view="dashboard">Dashboard</button></div>
  </div>
 </nav>
 <div id="app">
