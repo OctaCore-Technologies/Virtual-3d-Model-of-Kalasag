@@ -46,19 +46,21 @@ Inside switches a closed case to X-ray. The **Orbit** toggle in the control bar 
 
 Houses and streets stand on the ground before the beds are cut: a house at a bank gets a foundation down to the bed, and a street over a bed is drawn as a bridge (its thickness and the 0.3 m of water are estimates). Trees, the radio and the heatmap use the cut ground.
 
+**Why here** (Placement scene; View tab, on by default). At a node, a relay spot or the hall, a card gives the reasons for the spot, from the team's S3-13 placement findings: the height (BP 344, average Filipino heights), the way out and not the doorway (ShakeOut, PHIVOLCS), the concrete column or wall, the relay's height over the houses (Fresnel zone) and the console with the BDRRMC. Close up, a yellow mark shows each node's height, with labels on the node houses' main door and front column. Not yet checked on site.
+
 **Estimated houses** (View tab): *Off*; *Show (look only)*, the default; *Show and count in the radio*. The outlines and the detected houses always count. Counting the estimated ones changes none of the links below and leaves 28 fewer of the 11,882 homes at 10 dB or more.
 
 Ten nodes on real buildings (proposals, no owner has been asked): five in NHA Camarin Residences 3, the main community (**N** south row, west; **N2** and **N3** north row, west and east; **N4** the middle, east of the open lot; **N5** south row, east; each on a stairwell landing, Floor 3 by default), three settings near it (**A** dense rows at Doña Ana, **B** the subdivision on Norway Street, **C** a shophouse on Givenchy Street) and two outliers at the far edges (**O1** north-west, 3rd Street; **O2** south, Villa Ceseni). Relay spots: **P1** an NHA block roof, **M** a roof on Nissan Street midway to the hall, **H** a school roof on Paraiso Street, **R** the hall roof; Network uses all four, and the Auto order is P1 → M → R. A fifth spot, **E** on the open lot in the NHA (ground, emergency), is held back: it stays in the map data (`later: true` in `site-map-175.js`) but the simulation does not show it yet. With the defaults:
 
 | Link | Margin | Then |
 | --- | --- | --- |
-| N, A, B, C → P1 | +47.5, +39.5, +20.7, +39.2 dB | P1 → R → console |
-| N2, N3, N4, N5 → P1 | +53.2, +50.0, +51.5, +34.3 dB | P1 → R → console |
-| O1 → H | +6.9 dB, under the 10 dB fading margin | H → P1 → R → console |
-| O2 → P1 | −3.8 dB (and −10 dB back) | P1 → R → console |
+| N, A, B, C → P1 | +47.5, +42.1, +20.2, +39.0 dB | P1 → R → console |
+| N2, N3, N4, N5 → P1 | +53.2, +50.0, +43.1, +33.9 dB | P1 → R → console |
+| O1 → H | +5.1 dB, under the 10 dB fading margin | H → P1 → R → console |
+| O2 → P1 | −5.5 dB (and −11.5 dB back) | P1 → R → console |
 | H → P1, P1 → R, R → console | +67.4, +62.9, +67.4 dB | M stands too (+72.3 dB onward) but is on no route |
 
-In 40 runs (seeds 1–40, all ten nodes sending) the five NHA nodes, A, B and C reached green every time and O1 in 38. O2 is the weakest on purpose: after its retries the alert reached the console in 30 runs, but an answer reached the node in only 1. O1's house stands 14.5 m from the Bagong Silang River, where the ground was lowered by 2.4 m; before that its margin was 11 dB. Whether the ground itself blocks O2 is too close to call: on this map it rises 1.3 m above the line to P1, with SRTM's heights the line clears it by 0.3 m.
+Every node is mounted with its middle button **1.10 m** above its floor (S3-13: inside BP 344's 0.90–1.20 m band for controls); until 2026-12-09 they were drawn at 1.4 m, and the margins above are for 1.10 m. In 40 runs (seeds 1–40, all ten nodes sending) the five NHA nodes, A, B and C reached green every time and O1 in 38. O2 is the weakest on purpose: after its retries the alert reached the console in 19 runs (30 at 1.4 m), and an answer never reached the node (once at 1.4 m). O1's house stands 14.5 m from the Bagong Silang River, where the ground was lowered by 2.4 m; before that its margin was 11 dB. Whether the ground itself blocks O2 is too close to call: on this map it rises 1.3 m above the line to P1, with SRTM's heights the line clears it by 0.3 m.
 
 **To confirm with the NHA or the barangay** (these beat any satellite source):
 

@@ -25,7 +25,7 @@ const NODE_SPOTS = [
   { key: 'col', name: 'Column by the front corner', at: (hw, hd) => [hw - .3, hd - .3], face: [-1, 0] },
   { key: 'back', name: 'Back wall', at: (hw, hd) => [hw / 2, .12 - hd], face: [0, 1] },
 ];
-const MOUNT_H = 1.4; // mounting height ⚠️ not set (reach range and BP 344); drawn at 1.4 m above each floor
+const MOUNT_H = 1.10; // mounting height to the middle button: S3-13 IR-01, inside BP 344's 0.90–1.20 m band for controls
 // The map's places, one node each: a house, or an NHA block (its stairwell is 3.5 m from one end; the node is on the landing
 // wall, on the floor picked for it in the panel). Each node can be switched off in the Nodes & towers table.
 const ALL = MAP.places.map(p => p.block ? { ...p, get name() { return `${p.name} · Floor ${st.floors[p.key]}`; } } : p);
@@ -71,7 +71,7 @@ let savedPalette = 'links'; try { savedPalette = localStorage.getItem('kalasag-h
 const DEFAULTS = {
   spot: Object.fromEntries(HOUSE_KEYS.map(k => [k, 'rec'])), floors: Object.fromEntries(BLOCK_KEYS.map(k => [k, 3])), nodeOn: Object.fromEntries(ALL.map(p => [p.key, true])), relayPick: 'auto', access: Object.fromEntries(ROOF_SPOTS.map(s => [s.key, true])),
   net: 'network', towers: MAP.towers, // "As built: 1 tower" sets net: 'one'
-  house: MAP.first, button: 'TRAPPED', intensity: 'VII', press: 'yes', links: true, labels: 'point', follow: false, big: false, speed: 1, radio: RADIO0,
+  house: MAP.first, button: 'TRAPPED', intensity: 'VII', press: 'yes', links: true, labels: 'point', follow: false, big: false, guide: true, speed: 1, radio: RADIO0,
   houses: 'show', heat: { show: 'off', src: 'towers', value: 'signal', h: { node: 1.7, relay: 4 }, k: MAP.terrain ? 2 : 1, palette: HeatMap.PALETTES[savedPalette] ? savedPalette : 'links' },
 };
 // The label mode ("Pointing at it", "Over it", "Off") is remembered in this browser.
@@ -197,8 +197,8 @@ function addLabel(text, pos, cls = '', o = {}) {
 const FAN = [[0, -36], [-64, -36], [64, -36], [0, -64], [-96, -64], [96, -64], [0, -92], [-128, -36], [128, -36], [0, -120], [0, 36], [-64, 36], [64, 36]];
 const BLOCK_MS = 250, ROOM_MS = 400;
 const leaderDot = (x, y) => `M${x - 2.2} ${y}a2.2 2.2 0 1 0 4.4 0a2.2 2.2 0 1 0 -4.4 0`;
-// The overlays no label may cover (title, Go to row, control bar, story strip, map card, open menu), read a few times a second.
-const UI_SEL = ['.ttl', '#inspection-nav', '#ctl', '#site-story', '#site-map-card', '#goto-pop', '#sp-open'];
+// The overlays no label may cover (title, Go to row, control bar, story strip, map card, open menu, Why here card), read a few times a second.
+const UI_SEL = ['.ttl', '#inspection-nav', '#ctl', '#site-story', '#site-map-card', '#goto-pop', '#sp-open', '#site-why'];
 let uiRects = [], uiAt = 0, hotLabel = null, settleUntil = 0;
 // For a moment after the page opens or the window changes size, the overlays may still move: labels re-place at once then.
 const settle = (ms = 1000) => { settleUntil = performance.now() + ms; uiAt = 0; };
@@ -405,6 +405,54 @@ function buildPerson(h) {
   g.scale.setScalar(h / 1.6); world.add(g); return g;
 }
 
+/* ---------- placement guide (S3-13) ----------
+   Why each device stands where it does, from the team's S3-13 placement findings (heights, earthquake safety, radio). A card
+   over the scene when the view is at a node, a relay spot or the hall; in the close views, a height mark beside each node
+   and labels on each node house's main door and front column. "Why here" in the View tab turns them off. */
+const WHY_HEIGHT = `<b>${MOUNT_H.toFixed(2)} m to the middle button:</b> inside BP 344's 0.90–1.20 m band for controls, in reach of the average Filipino woman (1.51 m). At 5 ft 4 in (1.63 m, the average man) it would be above her head (DOST-FNRI 2018–2019).`;
+const WHY = {
+  rec: ['Inner concrete wall beside the main door', [
+    '<b>On the way out:</b> after the shaking, people leave by the main door and pass it, as they pass a fire-alarm call point by an exit (IBC 907.4.2.1).',
+    '<b>Not in the doorway:</b> it is no safer in an earthquake (ShakeOut, PHIVOLCS). Drop, cover and hold on; press when the shaking stops.',
+    "<b>Latch side,</b> outside the door's swing, at least 0.2 m from the frame (BP 344).",
+    '<b>Structural concrete:</b> the sensor moves with the house, and voids form beside walls left standing.',
+    WHY_HEIGHT]],
+  col: ['Concrete column at the front corner (second choice)', [
+    '<b>The strongest part of the house:</b> the screws hold, and the sensor moves with the frame.',
+    '<b>Near the main door,</b> so still on the way out. For a house with no inner concrete wall by the door.',
+    '<b>For the device, not for sheltering:</b> PHIVOLCS rejects the "triangle of life".',
+    '<b>An outer corner:</b> keep the antenna 0.33 m from the window grille, the box out of the sun and rain.',
+    WHY_HEIGHT]],
+  back: ['Back wall (last choice)', [
+    '<b>Concrete, but off the way out:</b> people do not pass it when they leave.',
+    '<b>Only</b> when the front has no free concrete wall or column.',
+    WHY_HEIGHT]],
+  block: ['Stair landing, on the wall beside the stairs', [
+    '<b>Every floor with people gets a node:</b> one on the ground floor does not help someone trapped on the 4th.',
+    "<b>Each floor's way out,</b> like a call point at each floor's exit to the stairs (IBC 907.4.2.1).",
+    "<b>A common area:</b> anyone on the floor can reach it. It needs the NHA's or the HOA's permission.",
+    WHY_HEIGHT]],
+  roof: ['Relay on top of a building', [
+    '<b>Height makes the link:</b> at 915 MHz, keep 60 % of the Fresnel zone clear, about 5.4 m over the houses mid-way on a 1 km link.',
+    '<b>A ground mast is too low:</b> its antenna, at about 4.2 m, is under two-storey houses (about 6 m).',
+    '<b>Only on a checked building,</b> set up by responders after the quake: 3 guy ropes, 8.4 m from power lines, the 4.2 m fall circle kept clear.']],
+  ground: ['Relay on open ground (the fallback)', [
+    '<b>When no roof can be reached safely:</b> open ground, clear of buildings that could fall.',
+    '<b>Lower than a roof,</b> so the houses block more of its signal: the links show the cost.',
+    '<b>Safety:</b> 8.4 m from power lines, the 4.2 m fall circle kept clear.']],
+  hall: ['Console on the BDRRMC desk in the barangay hall', [
+    "<b>With the BDRRMC:</b> it runs the barangay's operations centre (JMC 2014-1). The console sits on its desk, by USB to the laptop that shows the alerts.",
+    '<b>Antenna</b> at a window facing the NHA, or on the roof (relay spot R).',
+    '<b>Higher ground:</b> about 17 m above the NHA, above the floods and better for the radio.',
+    '<b>Backup power</b> for the laptop during an outage.']],
+};
+// The guide's entry for a viewpoint: a house node's spot, 'block', a relay spot's kind or 'hall'; '' for the others.
+function whyKey(vp) {
+  if (place(vp)) return place(vp).house ? st.spot[vp] : 'block';
+  const s = spotOf(vp); if (s) return s.ground ? 'ground' : 'roof';
+  return vp === 'hall' || vp === 'hallout' ? 'hall' : '';
+}
+const guideObjs = {}, guideLabels = [];
 // A place's outline (the NHA's): a line 1.5 m over the ground, drawn over the houses so it shows from afar.
 const OUTLINE = 0x9b7bff;
 function outlineLine(pts) {
@@ -463,6 +511,16 @@ function build() {
   // A community with several nodes (place.group, e.g. the NHA) gets one more label, which stands for them all when their dots crowd.
   nodeGroups = [...new Set(ALL.map(p => p.group).filter(Boolean))].map(name => ({ name, keys: ALL.filter(p => p.group === name).map(p => p.key), pos: new T.Vector3(), grouped: false }))
     .filter(g => g.keys.length > 1).map(g => Object.assign(g, { area: areaLabel[g.name], label: addLabel('', g.pos, 'node group', { short: `${g.name} nodes`, icon: iconSvg('node'), kind: 'node', pri: 0 }) }));
+  // placement guide: a height mark beside each node, labels on each node house's main door and front column
+  const guideM = new T.LineBasicMaterial({ color: 0xffd54f, depthTest: false, transparent: true, toneMapped: false });
+  for (const p of ALL) {
+    const line = new T.LineSegments(new T.BufferGeometry(), guideM); line.renderOrder = 9; line.visible = false; world.add(line);
+    guideObjs[p.key] = { line, label: addLabel(`${MOUNT_H.toFixed(2)} m to the middle button`, new T.Vector3(), 'guide', { pri: 4, far: 25 }) };
+  }
+  for (const k of HOUSE_KEYS) {
+    const h = place(k).house, hw = h.w / 2, hd = h.d / 2, at = (x, y, z) => { const [a, b] = toWorld(h, x, z); return V3(a, (h.base || 0) + y, b); };
+    guideLabels.push(addLabel('Main door: the way out', at(hw - 1.5, 2.3, hd + .1), 'guide', { pri: 4, far: 25 }), addLabel('Concrete column', at(hw - .125, 2.6, hd - .125), 'guide', { pri: 4, far: 25 }));
+  }
   // one relay model per spot, shown where a tower stands
   const relayModel = snapshot(relayRoot, [], 4.1, 'bottom');
   for (const s of RELAY_SPOTS) {
@@ -504,6 +562,13 @@ function placeAll() {
   }
   consoleObj.scale.setScalar(st.big ? 2 : 1);
   world.children.forEach(g => { if (g.userData.house) g.children.forEach(m => { if (m.userData.spot) m.visible = m.userData.spot !== st.spot[g.userData.house]; }); });
+  // the height marks: from the floor up to the middle button, a little to the side of each node, with a tick at each end
+  for (const p of ALL) {
+    const g = guideObjs[p.key], [fx, fz] = nodeFace(p.key), along = V3(fz, 0, -fx), top = nodePos(p.key).add(along.clone().multiplyScalar(.16)).add(V3(fx, 0, fz).multiplyScalar(.03));
+    const bot = top.clone(); bot.y -= MOUNT_H * U; const tick = along.multiplyScalar(.05);
+    g.line.geometry.setFromPoints([bot, top, bot.clone().sub(tick), bot.clone().add(tick), top.clone().sub(tick), top.clone().add(tick)]); g.line.geometry.computeBoundingSphere();
+    g.label.pos.copy(bot).lerp(top, .5);
+  }
   // the person stands on the survivor's floor, in front of the node
   const k = st.house, pp = nodePlan(k), [fx, fz] = nodeFace(k), fl = floorOf(k);
   person.position.copy(V3(pp[0] + fx * .7 + fz * .35, baseOf(k) + fl * STOREY + (fl ? .15 : 0), pp[1] + fz * .7 + fx * .35)); person.rotation.y = Math.atan2(-fx, -fz); // facing the node's wall
@@ -789,6 +854,7 @@ const css = `
 #site-panel .cover{display:flex;gap:2px;height:12px;border-radius:4px;overflow:hidden}#site-panel .cover i{display:block;min-width:0}#site-panel .cover-l{display:grid;grid-template-columns:10px 1fr auto;gap:3px 8px;align-items:center;font-size:12px;font-variant-numeric:tabular-nums}#site-panel .cover-l i{width:10px;height:10px;border-radius:3px}
 #site-map-card .mm-heat{padding:6px 9px 8px;border-top:1px solid var(--line);font-size:11px;line-height:1.35}#site-map-card .mm-heat[hidden]{display:none}#site-map-card .mm-heat b{display:block;font-weight:600}#site-map-card .mm-heat .bar{position:relative;height:10px;border:1px solid var(--line);border-radius:3px;margin:3px 0 1px}#site-map-card .mm-heat .bar u{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--tx);box-shadow:0 0 0 1px var(--panel)}#site-map-card .mm-heat .ticks{display:flex;justify-content:space-between;font-variant-numeric:tabular-nums;color:var(--mut)}#site-map-card .mm-heat .ln{display:inline-block;width:20px;height:6px;border-radius:2px;vertical-align:middle;margin-right:5px;background:linear-gradient(#fff,#fff) center/100% 2px no-repeat,#3a3a44}#site-map-card .mm-heat .ln.d{background:repeating-linear-gradient(90deg,#fff 0 5px,transparent 5px 8px) center/100% 2px no-repeat,#3a3a44}#site-map-card .mm-heat span.k{margin-right:10px;white-space:nowrap}#site-map-card .mm-heat .mk{display:block}
 #heat-read{position:absolute;left:0;top:0;z-index:5;pointer-events:none;max-width:270px;background:rgba(16,22,29,.88);color:#e7ecf2;border-radius:8px;padding:5px 9px;font:500 11px/1.35 system-ui;border-left:5px solid #888}#heat-read[hidden]{display:none}#heat-read b{display:block;font-size:13px;font-variant-numeric:tabular-nums}
+#site-why{position:absolute;left:12px;bottom:64px;z-index:3;width:320px;max-width:calc(100% - 24px);max-height:calc(100% - 230px);overflow:auto;box-sizing:border-box;background:rgba(16,22,29,.9);color:#e7ecf2;border-radius:12px;border-left:4px solid #ffd54f;padding:8px 12px 10px;font:12px/1.4 system-ui}#site-why[hidden]{display:none}#site-why button{all:unset;cursor:pointer;display:block;font-weight:700;color:#ffd54f;margin-bottom:4px}#site-why button:focus-visible{outline:2px solid #ffd54f;outline-offset:2px}#site-why>b{display:block;font-size:13px;margin-bottom:4px}#site-why li b{color:#fff}#site-why ul{margin:0;padding-left:16px}#site-why li{margin:3px 0}#site-why p{margin:6px 0 0;color:#9fb0c2;font-size:11px}.site-label.guide{background:rgba(255,213,79,.92);color:#1d1600;border-color:#b38f00}
 #site-quake{position:absolute;top:12px;right:12px;z-index:3;background:#b52b27;color:#fff;font:700 13px/1 system-ui;letter-spacing:.06em;padding:7px 12px;border-radius:999px;pointer-events:none}#site-quake[hidden]{display:none}
 #site-story{position:absolute;left:50%;transform:translateX(-50%);bottom:64px;z-index:3;width:max-content;max-width:calc(100% - 24px);box-sizing:border-box;background:rgba(16,22,29,.88);color:#e7ecf2;border-radius:12px;padding:8px 10px;font-size:12px;pointer-events:none}#site-story[hidden]{display:none}
 #site-story ol{display:flex;flex-wrap:wrap;gap:4px;list-style:none;margin:0 0 6px;padding:0}#site-story li{border:1px solid #3b4a5a;border-radius:999px;padding:2px 8px;color:#aab6c4}
@@ -826,6 +892,17 @@ const quakeTag = el('div', '', 'SHAKING'); quakeTag.id = 'site-quake'; quakeTag.
 const STEPS = ['Shaking', 'Nodes wake', 'Button held', 'Node → relay', 'Relay → relay', 'Relay → console', 'On the laptop', 'Help to the node'];
 const story = el('div'); story.id = 'site-story'; story.hidden = true; story.innerHTML = `<ol>${STEPS.map((s, i) => `<li data-i="${i}">${s}</li>`).join('')}</ol><p></p>`; stage.append(story);
 const calm = matchMedia('(prefers-reduced-motion: reduce)'); // no shaking camera and no blinking for people who asked for less motion
+// The Why here card: what the guide says about the place the view is at (Placement scene only).
+const whyCard = el('div'); whyCard.id = 'site-why'; whyCard.hidden = true; whyCard.setAttribute('role', 'note'); whyCard.setAttribute('aria-label', 'Why here'); stage.append(whyCard);
+let whyAt = '', whyFold = false;
+whyCard.addEventListener('click', e => { if (e.target.closest('[data-act="whyfold"]')) { whyFold = !whyFold; syncWhy(); } });
+function syncWhy() {
+  const vp = looseLook ? '' : currentVp(), key = Site.on && view === 'placement' && st.guide ? whyKey(vp) : '', id = key && `${key}|${vp}|${whyFold}`;
+  if (id === whyAt) return; whyAt = id; whyCard.hidden = !key; uiAt = 0; if (!key) return;
+  const [title, items] = WHY[key], who = place(vp) ? `${place(vp).name} node` : spotOf(vp) ? `Relay spot ${vp}` : MAP.hallName;
+  whyCard.innerHTML = `<button type="button" data-act="whyfold" aria-expanded="${!whyFold}">${whyFold ? '▸' : '▾'} Why here · ${who}</button>` +
+    (whyFold ? '' : `<b>${title}</b><ul>${items.map(x => `<li>${x}</li>`).join('')}</ul><p>From the team's S3-13 placement findings. Not yet checked on site.</p>`);
+}
 const heatRead = el('div'); heatRead.id = 'heat-read'; heatRead.hidden = true; stage.append(heatRead); // the signal under the pointer
 const panel = el('div'); panel.id = 'site-panel'; panel.hidden = true; aside.append(panel);
 const opt = (v, t, cur) => `<option value="${v}"${v === cur ? ' selected' : ''}>${t}</option>`;
@@ -892,7 +969,7 @@ panel.innerHTML = `
 <section data-pane="view" data-in="control dataflow placement" role="tabpanel"><h3>Show</h3><label><input type="checkbox" data-show="links" checked> Links and their margins</label>
  ${stk('Labels', `<select data-set="labels">${opt('point', 'Pointing at it', st.labels)}${opt('over', 'Over it', st.labels)}${opt('off', 'Off', st.labels)}</select>`)}
  ${MAP.setHouses ? stk('Estimated houses (on lots without data)', `<select data-set="houses">${opt('off', 'Off', st.houses)}${opt('show', 'Show (look only)', st.houses)}${opt('count', 'Show and count in the radio', st.houses)}</select>`) : ''}
- <label><input type="checkbox" data-show="follow"> Follow the alert (camera)</label><label><input type="checkbox" data-show="big"> Enlarge devices (nodes 3×, console 2×)</label>
+ <label><input type="checkbox" data-show="follow"> Follow the alert (camera)</label><label><input type="checkbox" data-show="big"> Enlarge devices (nodes 3×, console 2×)</label><label><input type="checkbox" data-show="guide" checked> Why here: the placement card and the height, door and column labels</label>
  <h3>Settings</h3><div class="row"><button data-act="demo" title="Every setting back to its default">Reset demo</button></div>
  <details><summary>About this model</summary><p id="site-scene-note"></p><p id="site-legend-note"></p></details></section>
 </div>
@@ -942,7 +1019,7 @@ function syncControls() {
   for (const k of HOUSE_KEYS) panel.querySelector(`[data-house="${k}"]`).value = st.spot[k];
   for (const k of BLOCK_KEYS) panel.querySelector(`[data-floor="${k}"]`).value = String(st.floors[k]);
   for (const { key: k } of ROOF_SPOTS) panel.querySelector(`[data-access="${k}"]`).checked = st.access[k];
-  for (const k of ['links', 'follow', 'big']) panel.querySelector(`[data-show="${k}"]`).checked = st[k];
+  for (const k of ['links', 'follow', 'big', 'guide']) panel.querySelector(`[data-show="${k}"]`).checked = st[k];
   syncRadio(); syncHeatPanel(); syncDevTable();
 }
 /* ---------- the Nodes & towers tables ---------- */
@@ -1590,6 +1667,9 @@ function update(dt) {
   // A true-size device far from the camera is under a pixel: draw only its marker (a node model is about 600 meshes).
   const near3 = (o, m) => { o.visible = cam.position.distanceTo(o.position) < m * U; };
   for (const p of ALL) { const g = nodeObjs[p.key].g; if (isOn(p.key)) near3(g, st.big ? 150 : 50); else g.visible = false; } for (const o of Object.values(relayObjs)) { o.visible = o.userData.on; if (o.visible) near3(o, 400); o.userData.person.visible = o.visible; } near3(consoleObj, st.big ? 80 : 40);
+  const guideOn = st.guide && view === 'placement'; // the placement guide's marks, close up only
+  for (const p of ALL) { const g = guideObjs[p.key], show = guideOn && isOn(p.key) && cam.position.distanceTo(g.label.pos) < 25 * U; g.line.visible = show; g.label.on = show; }
+  for (const l of guideLabels) l.on = guideOn;
   // earthquake: the whole site shakes, the buildings sway a little on their own (a banner only, under reduced motion)
   quakeTag.hidden = !st.quake; if (st.quake) quakeTag.textContent = `SHAKING · intensity ${st.intensity}`;
   const q = st.playing && !calm.matches && st.quake, a = q ? Math.max(0, q.pga * 6 * Math.min(1, st.t - q.t0, (q.t0 + q.dur - st.t) / 1.5)) : 0;
@@ -1617,7 +1697,7 @@ function update(dt) {
   if (st.follow && view === 'control') { const tgt = followTarget(); if (tgt && tgt !== followAt) { followAt = tgt; travel(tgt); } }
   if (now - screenAt > 500) { screenAt = now; drawScreen(); }
   // Until the viewer folds or opens it by hand, the map card is open on a wide stage.
-  if (now - flowAt > 200) { flowAt = now; syncPanel(); syncGoto(); if (!mmSaved && mmOpen !== stage.clientWidth > 560) setMini(!mmOpen, false); story.hidden = !(view === 'control' && st.started); if (!story.hidden) renderStory(); if (!flow.hidden) renderFlow(); }
+  if (now - flowAt > 200) { flowAt = now; syncPanel(); syncGoto(); syncWhy(); if (!mmSaved && mmOpen !== stage.clientWidth > 560) setMini(!mmOpen, false); story.hidden = !(view === 'control' && st.started); if (!story.hidden) renderStory(); if (!flow.hidden) renderFlow(); }
 }
 
 /* ---------- viewpoints ---------- */
@@ -1653,7 +1733,7 @@ const Site = window.Site = {
       gotoBar.hidden = mapCard.hidden = false; hintEl.textContent = HINT_SITE; app.classList.toggle('sp-closed', spClosed); setMini(mmSaved ? mmSaved === 'open' : stage.clientWidth > 560, false);
       placeAll(); buildViewpoints(); buildGoto(); setFree(false); goTo(currentVp(), true); looseLook = false; settle();
     } else if (this.on) {
-      this.on = false; drawAt(1); syncHeat(); heatRead.hidden = true; site.visible = false; labelLayer.hidden = quakeTag.hidden = story.hidden = true; app.classList.remove('site-mode', 'sp-closed');
+      this.on = false; drawAt(1); syncHeat(); heatRead.hidden = true; site.visible = false; labelLayer.hidden = quakeTag.hidden = story.hidden = whyCard.hidden = true; whyAt = ''; app.classList.remove('site-mode', 'sp-closed');
       gotoBar.hidden = mapCard.hidden = spOpen.hidden = true; closeGoto(); hintEl.textContent = HINT_DEVICE; navKeys.clear(); trip = null;
     }
   },

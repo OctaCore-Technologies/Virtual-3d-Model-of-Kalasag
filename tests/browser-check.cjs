@@ -229,8 +229,12 @@ await check('the whole barangay shows one label for the five NHA nodes',()=>Site
 await check('free cam stays above the ground',()=>{setFree(true);fly.pos.set(-9000,-5000,2000);flyStep(0);const ok=cam.position.y>=Site.floor(cam.position.x,cam.position.z)+2.9;setFree(false);return ok});
 await page.evaluate(()=>{Site.reset();Site.play();let n=0;while(Site.state.playing&&n++<800)Site.update(.25)});
 await check('the NHA alert reaches green through P1 and R, O1 through H, P1 and R',()=>['N','N2','N3','N4','N5','A','B','C','O1'].every(k=>Site.state.nodes[k].led==='green')&&Site.state.alerts.N.route.join()==='P1,R'&&Site.state.alerts.O1.route.join()==='H,P1,R');
-await check('the margins as in the README',()=>{const want={N:47.54,N2:53.22,N3:49.99,N4:51.46,N5:34.26,A:39.49,B:20.66,C:39.19,O1:6.89,O2:-3.76,P1:62.86,M:72.32,H:67.35,R:67.38},L=Site.links();return Object.entries(want).every(([k,v])=>Math.abs(L[k].margin-v)<.02)});
+await check('the margins as in the README',()=>{const want={N:47.54,N2:53.22,N3:49.99,N4:43.13,N5:33.91,A:42.11,B:20.17,C:39.00,O1:5.09,O2:-5.48,P1:62.86,M:72.32,H:67.35,R:67.38},L=Site.links();return Object.entries(want).every(([k,v])=>Math.abs(L[k].margin-v)<.02)});
 await check('O2 is the weakest node: below 0 dB to P1',()=>Site.link('O2','P1').margin<0&&Site.places().every(k=>k==='O2'||Site.links()[k].margin>Site.links().O2.margin));
+await page.evaluate(()=>goTo('A',true));await page.waitForTimeout(600);
+await check('Why here: a house node shows its spot and the reasons, and its height mark',()=>!$('#site-why').hidden&&/main door/.test($('#site-why').textContent)&&/1\.10 m/.test($('#site-why').textContent)&&[...document.querySelectorAll('.site-label.guide')].some(e=>e.textContent==='1.10 m to the middle button'));
+await page.evaluate(()=>goTo('P1',true));await page.waitForTimeout(600);await check('Why here: a relay spot shows the relay reasons',()=>/Relay on top of a building/.test($('#site-why').textContent));
+await page.evaluate(()=>goTo('overview',true));await page.waitForTimeout(600);await check('Why here: no card over the whole barangay',()=>$('#site-why').hidden);
 await check('the canopy: over 30,000 trees, and a path through them loses more than a clear one',()=>Site.map.trees.length>30000&&Site.map.obstacles([-690,-4,400],[-690,-4,620]).fol>20);
 await snapshot('kalasag-brgy175');
 // Estimated houses: look only by default; off hides them; count puts them in the radio (they change no link).
