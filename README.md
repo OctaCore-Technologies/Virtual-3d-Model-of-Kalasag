@@ -10,8 +10,10 @@ A self-contained interactive model of the KALASAG LoRa distress system: the surv
 | --- | --- | --- |
 | **Devices** | Distress Node · Relay Tower · Console, then 3D model · True scale · Schematic · Layout · Current flow (the device stays picked across the five views) | `#/devices/relay/schematic/2`, `#/devices/console/current` |
 | **Real-world simulation** | Placement scene · Simulation control (opens first) · Data flow | `#/simulation/control` |
-| **Multisim** | the seven sub-circuits, 1–7 | `#/multisim/3` |
-| **Interfaces** | Survivor UI · Dashboard | `#/interfaces/dashboard` |
+| **Multisim** (hidden for now) | the seven sub-circuits, 1–7 | `#/multisim/3` |
+| **Interfaces** (hidden for now) | Survivor UI · Dashboard | `#/interfaces/dashboard` |
+
+**Multisim** and **Interfaces** are hidden from visitors for now: their tabs carry the `hidden` attribute in `index.html`, and their addresses open Devices instead. Their pages and code stay; delete the attribute on the two tabs to show them again (`nav.js` and the simulation's links to them follow it).
 
 Each device has two 3D views:
 
@@ -93,7 +95,7 @@ To rebuild: `python tools/brgy175/build_map.py fetch RAW_DIR`, then `… build R
 
 **Proposed alert rules** (shown in the simulation only, pending the S3-14 firmware and the team's agreement): a press after shaking the node felt is *Confirmed*; a press with no shaking is *Unverified* and the operator checks it first; a node that woke on shaking with no press for 30 s sends *AUTO* (choose "Survivor: cannot press" to see only AUTO); *SAFE* is logged and no team is sent. The operator takes confirmed TRAPPED, then confirmed NEED HELP, then AUTO, then unverified alerts.
 
-**Data flow** shows the alert in focus (chips pick another): each hop's state (… pending, → sent, ✓ ACK, ✕ lost), its rule, the packet fields from an emulated node (sequence, type, spatial ID, relay, hop and route, an illustrative CRC-16, time on air), what the first relay heard, and the event log, updated in place. The laptop screen in the scene lists this run's alerts, most urgent first; clicking it explains that the Dashboard page is a separate demo with its own test data. **Survivor UI** is the node's front panel: the three buttons in a column as on the lid, each with "Press and hold 3 s" and a countdown, a flip guard over TRAPPED, a large status card read out to screen readers, and a "released too early" message for a short press; it sends from that node and shares the run with the simulation. The Dashboard itself is unchanged.
+**Data flow** shows the alert in focus (chips pick another): each hop's state (… pending, → sent, ✓ ACK, ✕ lost), its rule, the packet fields from an emulated node (sequence, type, spatial ID, relay, hop and route, an illustrative CRC-16, time on air), what the first relay heard, and the event log, updated in place. The laptop screen in the scene lists this run's alerts, most urgent first; clicking it explains that the Dashboard page is a separate demo with its own test data (while Interfaces is shown). **Survivor UI** is the node's front panel: the three buttons in a column as on the lid, each with "Press and hold 3 s" and a countdown, a flip guard over TRAPPED, a large status card read out to screen readers, and a "released too early" message for a short press; it sends from that node and shares the run with the simulation. The Dashboard itself is unchanged.
 
 **Exploded view.** Parts move apart in height layers (floor, under the board, board, modules), each layer toward the lid by its own step, about twice the earlier separation. Inside a layer the parts are packed side by side in rows with gaps, from their bounding boxes, so none hides another. Wall parts move out through their wall, outside parts (antennas, adapter, laptop cable) follow the wall part they plug into, and the lid moves well clear to the right. Wires stay attached. The Measured view uses the same packing.
 

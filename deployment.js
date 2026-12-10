@@ -1195,7 +1195,7 @@ function renderFlow() {
     `${arrow(route.length, 'LoRa 915 MHz')}<div class="dev">Console<small>barangay hall</small></div>${arrow(route.length + 1, 'USB serial')}<div class="dev">Laptop<small>operator</small></div>`);
   setHTML(fpart.help, `${badge(h[h.length - 1].state)} ${h[h.length - 1].name}${h[h.length - 1].note ? ' · ' + h[h.length - 1].note : ''}`);
   setHTML(fpart.kind, a ? `<span class="kind">${KIND_TEXT[a.kind]} · proposed rule, pending the S3-14 firmware</span>` : '');
-  setHTML(fpart.packet, a ? dl(a.packet) : '<p class="sub">No alert sent yet. Press Play (Simulation control) or hold a button in Interfaces → Survivor UI.</p>');
+  setHTML(fpart.packet, a ? dl(a.packet) : `<p class="sub">No alert sent yet. Press Play (Simulation control)${window.Nav?.shown('interfaces') ? ' or hold a button in Interfaces → Survivor UI' : ''}.</p>`);
   setHTML(fpart.rx, a?.rx ? dl(a.rx) : '<p class="sub">Not heard by the first relay yet.</p>');
   const ol = fpart.log;
   if (logRef !== st.log) { logRef = st.log; logShown = 0; ol.replaceChildren(); }
@@ -1294,7 +1294,7 @@ cv.addEventListener('pointerup', e => {
   // a click on a node or a tower finds its row in the Nodes & towers table, and a second click opens its controls.
   const [kind, k] = hit.split(':'), heatPick = st.heat.show !== 'off' && tabOf[view] === 'heat';
   if (heatPick && kind !== 'link' && (kind !== 'node' || isOn(k))) setHeat({ src: hit === 'laptop' ? 'console' : k });
-  if (hit === 'laptop') { info(`<b>BDRRMC laptop (simulation)</b>The screen lists this run's alerts, most urgent first. The Interfaces → Dashboard page is a separate demo with its own test data; it does not show this run.<br><button type="button" data-act="dashboard" style="margin-top:6px">Open the Dashboard demo</button>`); return; }
+  if (hit === 'laptop') { info(`<b>BDRRMC laptop (simulation)</b>The screen lists this run's alerts, most urgent first.` + (window.Nav?.shown('interfaces') ? ` The Interfaces → Dashboard page is a separate demo with its own test data; it does not show this run.<br><button type="button" data-act="dashboard" style="margin-top:6px">Open the Dashboard demo</button>` : '')); return; }
   if (kind === 'link') { const [x, y] = linkObjs[k].ends; info(pairInfo(link(x, y), link(y, x))); hotLabel = linkObjs[k].label; }
   if (kind === 'node' || kind === 'relay') { if (heatPick) { devInfo(hit); hotLabel = kind === 'node' ? nodeObjs[k].label : spotOf(k).label; } else pickDevice(hit); }
 });
