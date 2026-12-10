@@ -24,7 +24,7 @@ const fmtmA = a => (a * 1e3).toFixed(3) + ' mA';
 const fmtV = v => v == null ? '—' : (Math.abs(v) < 10 ? v.toFixed(3) : v.toFixed(2)) + ' V';
 const fmtP = w => { const x = Math.abs(w); if (x < 5e-10) return '0 W'; if (x >= 1) return w.toFixed(3) + ' W'; if (x >= 1e-3) return (w * 1e3).toFixed(1) + ' mW'; if (x >= 1e-6) return (w * 1e6).toFixed(1) + ' µW'; return (w * 1e9).toFixed(0) + ' nW'; };
 
-/* ---------- where each number comes from: [mark, text]. ✅ datasheet · 🧮 calculated · ⚠️ assumed · 📏 to measure ---------- */
+/* ---------- where each number comes from: [mark, text]. ✅ datasheet · 🧮 calculated · ⚠️ assumed · 📏 to be measured ---------- */
 const SRC = {
   esp_sleep: ['✅', 'ESP32-S3 datasheet v2.2, Table 5-10: deep sleep with RTC memory and RTC peripherals on, 8 µA. Budget, Power Model C2–C3.'],
   esp_80: ['✅', 'ESP32-S3 datasheet v2.2, Table 5-9: 80 MHz, both cores busy, all peripheral clocks on, 47.3 mA. Budget, Power Model C4–C7.'],
@@ -38,30 +38,30 @@ const SRC = {
   icm_board: ['⚠️', 'ICM-20948 board: its own regulator and power LED, 0.1 mA assumed (budget, Runtime and Charging B3: "remove the power LED").'],
   rtc_sb: ['✅', 'DS3231: 110 µA standby, the maximum at 3.63 V (budget, Power Model F2–F3). Assumes the module\'s power LED is removed (parts notes §2.4).'],
   rtc_act: ['✅', 'DS3231: 200 µA active with I²C running, the maximum (budget, Power Model F4–F8).'],
-  devkit: ['📏', 'DevKit board (power LED, USB chip, RGB LED, back-fed regulator): 2.0 mA planning value, not published (budget, Runtime and Charging B2). It could be 0.1–10 mA: measure it.'],
+  devkit: ['📏', 'DevKit board (power LED, USB chip, RGB LED, back-fed regulator): 2.0 mA planning value, not published (budget, Runtime and Charging B2). It could be 0.1–10 mA; to be measured.'],
   bms: ['✅', 'HY2112 protection chip, own draw 3 µA typical (parts notes §2.7; budget, Runtime and Charging B4).'],
   tp_drain: ['⚠️', 'TP5000 drain from the battery with no input, 4–6 µA (parts notes §5); the budget uses the upper figure (Runtime and Charging B5).'],
   tp_out: ['✅', 'TP5000 constant-current charge, I = 0.1 V / Rs (datasheet); modules ship with Rs = 0.1 Ω ⚠️, so 1.0 A (parts notes §2.6; budget, Runtime and Charging B26).'],
   tp_in: ['🧮', 'Charger input = 1.0 A × cell voltage / (5 V × 85 %), with 85 % assumed ⚠️ (budget, Runtime and Charging B30: 0.847 A at 3.6 V).'],
   div: ['🧮', 'Ohm\'s law on the divider, with the ADC input as about 10 MΩ ⚠️ (netlists 01 and 05).'],
   adc: ['⚠️', 'ADC input as about 10 MΩ to ground (netlists 01 and 05, assumed).'],
-  led: ['🧮', 'DC solve: cell voltage = LED drop + current × (resistor + 30 Ω). LED models of netlist 02 ⚠️ (generic red ≈ 2.0 V, green and blue ≈ 3.1 V at 20 mA, until the LEDs are bought); a GPIO driven LOW as 30 Ω ⚠️ (netlist 02).'],
+  led: ['🧮', 'DC solve: cell voltage = LED drop + current × (resistor + 30 Ω). LED models of netlist 02 ⚠️ (generic red ≈ 2.0 V, green and blue ≈ 3.1 V at 20 mA); a GPIO driven LOW as 30 Ω ⚠️ (netlist 02).'],
   gpio_sink: ['🧮', 'The LED current flows into the pin (LOW = on) and out on GND inside the DevKit.'],
   pullup: ['🧮', 'Pull-up: cell voltage / 10 kΩ while the pressed button holds the pin at 0 V. Not in the budget.'],
   cap: ['🧮', 'A capacitor carries no current in steady DC.'],
   cap_rf: ['🧮', 'A capacitor carries no current in steady DC. At the start of a transmit burst it supplies the step: netlist 06 expects a 30–40 mV dip with it, about 80 mV without.'],
   nss: ['🧮', 'NSS idles HIGH, so both ends of R10 sit at the rail: 0 A. (About 0.3 mA flows only during each SPI transfer, for microseconds.)'],
-  cells: ['🧮', 'The cells supply whatever the rest draws (Kirchhoff). Three matched cells share it equally ⚠️: the real split depends on each cell (open question: a fuse per cell).'],
+  cells: ['🧮', 'The cells supply whatever the rest draws (Kirchhoff). Three matched cells share it equally ⚠️: the real split depends on each cell (no fuse per cell in Rev C).'],
   adapter: ['🧮', 'The adapter supplies what the charger input draws (Kirchhoff).'],
   lm_in: ['🧮', 'LM2596 input: 5 V × output current / 85 % + battery voltage × 5 mA. 85 % is assumed ⚠️, 5 mA is TI\'s typical quiescent current (budget, Power Model B47–B48).'],
   lm_out: ['🧮', 'The LM2596 delivers what the DevKit\'s 5V pin draws (Kirchhoff).'],
   board20: ['⚠️', 'DevKit board overhead 20 mA assumed (power LED, USB bridge, regulator): the budget\'s relay and console built-up rows. Unmeasured.'],
-  ldo: ['🧮', 'DevKit regulator: input current ≈ output current (linear); its own quiescent current is inside the 20 mA board figure ⚠️ (model TBC). The voltage it drops becomes heat.'],
+  ldo: ['🧮', 'DevKit regulator: input current ≈ output current (linear); its own quiescent current is inside the 20 mA board figure ⚠️ (regulator model not specified). The voltage it drops becomes heat.'],
   battery: ['🧮', 'The 12 V battery supplies whatever the rest draws (Kirchhoff).'],
   usb: ['🧮', 'The laptop\'s USB port supplies whatever the console draws (Kirchhoff). USB 2.0 allows 0.5 A.'],
   buz: ['🧮', 'Netlist 07: GPIO18 LOW turns the module\'s PNP on; buzzer current = (3.3 V − 0.1 V saturation ⚠️) / 110 Ω ⚠️ ≈ 29 mA (expected ≈ 29 mA).'],
   buz_b: ['🧮', 'Netlist 07: base current = (3.3 V − 0.7 V ⚠️) / 1 kΩ ≈ 2.6 mA, out through the I/O pin into GPIO18 (expected ≈ 2.6 mA).'],
-  led_tbc: ['⚠️', 'The DevKit\'s own RGB LED: no current figure in the budget or the datasheets (TBC). Not counted.'],
+  led_tbc: ['⚠️', 'The DevKit\'s own RGB LED has no current figure in the budget or the datasheets and is not counted.'],
   rf: ['🧮', 'Radio frequency, not a DC current.'],
   signal: ['🧮', 'Logic signal: CMOS inputs draw no DC current (µA leakage at most).'],
   wire: ['🧮', 'Kirchhoff\'s current law on the wire tree: the sum of the currents of the parts beyond this wire.'],
@@ -275,22 +275,23 @@ const DEV = {
     ],
     // The GND return from the BMS goes round the left and back under U1: the loop closes visibly.
     vias: { 35: [[20, 20], [20, 1150]] },
-    badges: [['tp', 'TP5000', 'r', 'Near full charge the TP5000 holds the rail at 3.6 V ± 1 %, up to 3.636 V: over the ESP32-S3\'s 3.6 V absolute maximum (datasheet v2.2 §5.1). Add a regulator, or lower the charge voltage? (budget, Protection Plan)'],
-      ['cells', 'BT1-B', 't', 'Does each parallel cell need its own fuse (about 2 A)? Not in Rev C (budget, Protection Plan). Until then the three cells are assumed to share the current equally.'],
-      ['devkit', 'U1', 'b', 'The DevKit\'s sleep current is the largest unknown: 2.0 mA is a planning value (0.1–10 mA possible). Measure it (budget, Runtime and Charging).']],
+    badges: [['tp', 'TP5000', 'r', 'Near full charge the TP5000 holds the rail at 3.6 V ± 1 %, up to 3.636 V: above the ESP32-S3\'s 3.6 V absolute maximum (datasheet v2.2 §5.1; budget, Protection Plan).'],
+      ['cells', 'BT1-B', 't', 'The parallel cells have no individual fuses in Rev C (budget, Protection Plan); the three cells are assumed to share the current equally.'],
+      ['devkit', 'U1', 'b', 'The DevKit\'s sleep current is the largest unknown: 2.0 mA is a planning value (0.1–10 mA possible), to be measured (budget, Runtime and Charging).']],
   },
   relay: { wm: 'relay', route: 'relay', title: 'Mobile relay tower', source: 'battery', model: relayModel,
     controls: { states: RELAY_ROWS, slider: { label: 'Battery', min: 11.0, max: 12.6, step: .05, def: 12.0, marks: [[11.5, 'stop (proposed)'], [12.0, 'budget, nominal'], [12.6, 'full, at rest']] } },
     def: { act: 'listen', v: 12.0 }, split: { 'J1.out': { '12V': 'J1.out+', GND: 'J1.out−' } },
-    joins: [['F1.A', 'F1.B', 'F1', 'blade fuse', true], ['J1.out+', 'J1.in+', 'J1', 'the lead through the gland', true], ['J1.out−', 'J1.in−', 'J1', 'the lead through the gland', true],
+    joins: [['F1.A', 'F1.B', 'F1', 'blade fuse', true], ['J3.b+', 'J3.+', 'J3', 'DC jack, centre pin', true], ['J3.b−', 'J3.−', 'J3', 'DC jack, sleeve', true], ['J1.out+', 'J1.in+', 'J1', 'the lead through the gland', true], ['J1.out−', 'J1.in−', 'J1', 'the lead through the gland', true],
       ['U4.IN−', 'U4.OUT−', 'U4', 'one ground plane on the module', true]],
     switches: { S1: ['S1.1', 'S1.2'] },
     parts: [
       // 12 V path along the top: + on the upper line, GND on the lower
       P('BT1', 'cell', 40, 40, 100, 160, { '+': 't20', '−': 'b20' }, { name: 'BT1 12 V 7 Ah' }),
-      P('F1', 'fuse', 200, 40, 60, 40, { A: 'l20', B: 'r20' }, { name: 'F1 blade fuse', sub: '2 A' }),
-      P('J1', 'jack', 330, 40, 80, 160, { 'out+': 'l20', 'out−': 'l140', 'in+': 'r20', 'in−': 'r140' }, { name: 'J1 gland', pairs: [['out+', 'in+', '+'], ['out−', 'in−', '−']] }),
-      P('S1', 'toggle', 470, 40, 70, 40, { 1: 'l20', 2: 'r20' }, { name: 'S1', sub: 'power switch' }),
+      P('F1', 'fuse', 170, 40, 60, 40, { A: 'l20', B: 'r20' }, { name: 'F1 blade fuse', sub: '3 A' }),
+      P('J3', 'jack', 262, 40, 56, 160, { 'b+': 'l20', 'b−': 'l140', '+': 'r20', '−': 'r140' }, { name: 'J3 DC jack', pairs: [['b+', '+', '+'], ['b−', '−', '−']] }),
+      P('J1', 'jack', 350, 40, 80, 160, { 'out+': 'l20', 'out−': 'l140', 'in+': 'r20', 'in−': 'r140' }, { name: 'J1 gland', pairs: [['out+', 'in+', '+'], ['out−', 'in−', '−']] }),
+      P('S1', 'toggle', 490, 40, 70, 40, { 1: 'l20', 2: 'r20' }, { name: 'S1', sub: 'power switch' }),
       P('U4', 'module', 600, 30, 180, 190, { 'IN+': 'l30', 'IN−': 'l150', 'OUT−': 'b40', 'OUT+': 'b80' },
         { name: 'U4 LM2596', sub: 'buck, 12 V → 5 V', ty: [40, 58, 104], plUp: true, inner: [['IN−', 'OUT−']], fill: '#3a5a78' }),
       P('U1', 'devkit', 600, 360, 480, 400, { '5V': 't80', '3V3': 't250', GPIO38: 't350', LED: 't400', GND: 'b200', GPIO1: 'l320',
@@ -312,8 +313,8 @@ const DEV = {
     ],
     // The GND return from the LM2596 goes round the left and back under U1: the loop closes visibly. The 3V3 wires pass
     // over the antenna rather than across its coax.
-    vias: { 22: [[20, 260], [20, 820]], 18: [[1300, 130]], 19: [[1450, 120]] },
-    badges: [['rp', 'BT1', 'r', 'Reverse polarity: the battery is swapped by hand in the field. Keyed connector plus a P-channel MOSFET or Schottky diode? Missing in Rev C (budget, Protection Plan).']] },
+    vias: { 24: [[20, 260], [20, 820]], 19: [[1300, 130]], 20: [[1450, 120]] },
+    badges: [['rp', 'BT1', 'r', 'Reverse polarity: the battery connects through the keyed DC jack J3 (centre +). Rev C has no reverse-polarity diode or MOSFET (budget, Protection Plan).']] },
   console: { wm: 'console', route: 'console', title: 'Console transceiver', source: 'usb', model: consoleModel,
     controls: { states: CONSOLE_ROWS },
     def: { act: 'listen', v: 5 }, cables: { 13: ['LAPTOP.USB−', 'USB.outer−'], 14: ['USB.inner−', 'U1.USB−'] },
@@ -692,7 +693,7 @@ function build() {
   head.append(row2);
   const main = el('div', 'cf-main'), stage = el('div', 'cf-stage'), side = el('div', 'cf-side');
   const left = el('div', 'cf-left'); left.append(stage); main.append(left, side); view.append(head, main);
-  const leg = el('div', 'cf-legend'); leg.innerHTML = '<b>Dots</b> move + → part → GND (conventional current). <b>Speed ∝ log<sub>10</sub> of the current</b>: each ×10 adds the same speed, so 1 µA crawls and 1 A runs; no dots under 0.1 µA. Wires: <b style="color:#d7261e">red</b> supply (tag: its voltage), <b>black</b> GND, thin = signal (no DC current), faded = no current now. Marks: ✅ datasheet · 🧮 calculated · ⚠️ assumed · 📏 to measure.'; left.append(leg);
+  const leg = el('div', 'cf-legend'); leg.innerHTML = '<b>Dots</b> move + → part → GND (conventional current). <b>Speed ∝ log<sub>10</sub> of the current</b>: each ×10 adds the same speed, so 1 µA crawls and 1 A runs; no dots under 0.1 µA. Wires: <b style="color:#d7261e">red</b> supply (tag: its voltage), <b>black</b> GND, thin = signal (no DC current), faded = no current now. Marks: ✅ datasheet · 🧮 calculated · ⚠️ assumed · 📏 to be measured.'; left.append(leg);
   drawSvg(stage);
   ui.side = side; update();
 }
@@ -723,11 +724,11 @@ function drawSvg(stage) {
   for (const pad of g.pads.values()) { const used = pad.slots.filter(s => s.used); if (!used.length) continue;
     if (used.length > 1) { const a = used[0], b = used[used.length - 1]; svgEl('line', { x1: a.x, y1: a.y, x2: b.x, y2: b.y, stroke: '#c8a24a', 'stroke-width': 4, 'stroke-linecap': 'round' }, Lpins); }
     for (const s of used) svgEl('circle', { cx: s.x, cy: s.y, r: 2.6, fill: '#d9b24a', stroke: '#7a5f2c', 'stroke-width': .8 }, Lpins); }
-  // badges for the open questions
+  // badges for the design notes
   for (const [id, ref, side, text] of DEV[ui.key].badges || []) { const p = g.parts[ref]; if (!p) continue;
     const [x, y] = side === 'r' ? [p.x + p.w + 4, p.y + 4] : side === 'b' ? [p.x + p.w - 14, p.y + p.h + 14] : [p.x + p.w + 6, p.y - 6];
     const b = svgEl('g', { class: 'badge', 'data-open': id, cursor: 'pointer' }, Ltags); svgEl('circle', { cx: x, cy: y, r: 9, fill: '#f2c230', stroke: '#7a5a00' }, b);
-    svgEl('text', { x, y: y + 4, 'text-anchor': 'middle', 'font-size': 12, 'font-weight': 700, fill: '#3b2a00' }, b).textContent = '!'; svgEl('title', {}, b).textContent = 'Open question: ' + text; }
+    svgEl('text', { x, y: y + 4, 'text-anchor': 'middle', 'font-size': 12, 'font-weight': 700, fill: '#3b2a00' }, b).textContent = '!'; svgEl('title', {}, b).textContent = 'Note: ' + text; }
   stage.append(svg);
   const tools = el('div', 'cf-tools'); for (const [t, f] of [['−', () => zoom(1.25)], ['Fit', fit], ['+', () => zoom(.8)]]) { const b = el('button', '', t); b.type = 'button'; b.onclick = f; tools.append(b); } stage.append(tools);
   const tip = el('div', 'cf-tip'); tip.hidden = true; stage.append(tip); ui.tip = tip;
@@ -916,8 +917,8 @@ function panel() {
   if (ui.sel?.w) selSec.append(...wireInfo(ui.sel.w)); else if (ui.sel?.ref) selSec.append(...partInfo(ui.sel.ref)); else if (ui.sel?.open) selSec.append(el('p', '', DEV[ui.key].badges.find(b => b[0] === ui.sel.open)[3]));
   else selSec.append(el('p', 'cf-src', 'Each wire shows its current, voltage and where the number comes from; each part shows what it draws and its power.'));
   side.append(selSec);
-  // Open questions
-  const op = el('section'); op.append(el('h3', '', 'Open, for the engineer')); const ul = el('ul', 'cf-open');
+  // Assumptions and limits
+  const op = el('section'); op.append(el('h3', '', 'Assumptions and limits')); const ul = el('ul', 'cf-open');
   for (const tq of OPEN[ui.key]) ul.append(el('li', '', tq)); op.append(ul); side.append(op);
   // Parts table
   const all = el('details'); all.append(el('summary', '', 'Every part: current, power, source')); const tb = el('table');
@@ -927,13 +928,13 @@ function panel() {
   all.append(tb); side.append(all);
 }
 const OPEN = {
-  node: ['TP5000 up to 3.636 V against the ESP32-S3\'s 3.6 V absolute maximum: add a regulator, or lower the charge voltage?',
-    'DevKit sleep current: 2.0 mA is a planning value (0.1–10 mA possible); measure it.',
-    'A fuse per cell (about 2 A each)? Not in Rev C; the cells are assumed to share equally.',
-    'The LED, ADC and GPIO models are generic until the parts are bought (netlists 01, 02).'],
-  relay: ['Reverse polarity: the battery is swapped by hand in the field; keyed connector plus a P-channel MOSFET or Schottky diode? Missing in Rev C.',
-    'The on-board RGB status LED (IO38): no current figure, not counted.', 'LM2596 efficiency (85 %) and quiescent current: assumed; the module is not bought.', 'DevKit board overhead 20 mA: assumed; measure it.'],
-  console: ['The on-board RGB status LED (IO38): no current figure, not counted.', 'Buzzer module: 110 Ω and the transistor drops are assumed (netlist 07); the module is not chosen.', 'DevKit board overhead 20 mA: assumed; measure it.'],
+  node: ['Near full charge the TP5000 holds the rail at up to 3.636 V, above the ESP32-S3\'s 3.6 V absolute maximum (datasheet v2.2 §5.1).',
+    'DevKit sleep current: 2.0 mA planning value (0.1–10 mA possible), to be measured.',
+    'The three parallel cells have no individual fuses (Rev C); they are assumed to share the current equally.',
+    'The LED, ADC and GPIO models are generic values (netlists 01, 02).'],
+  relay: ['Reverse polarity: the battery connects through the keyed DC jack J3 (centre +); Rev C has no reverse-polarity diode or MOSFET.',
+    'The on-board RGB status LED (IO38) has no published current figure and is not counted.', 'LM2596 efficiency (85 %) and quiescent current are assumed values.', 'DevKit board overhead: 20 mA assumed, to be measured.'],
+  console: ['The on-board RGB status LED (IO38) has no published current figure and is not counted.', 'Buzzer module: 110 Ω and the transistor drops are assumed values (netlist 07).', 'DevKit board overhead: 20 mA assumed, to be measured.'],
 };
 function itemRows(its) { const t = el('table'); for (const i of its) { const tr = t.insertRow(); const a = tr.insertCell(); a.innerHTML = `${i.label}<div class="cf-src">${srcLine(i.src)}</div>`;
   const b = tr.insertCell(); b.className = 'n'; b.textContent = `${fmtI(i.I)}\n${fmtP(Math.abs(i.P || 0))}`; b.style.whiteSpace = 'pre'; } return t; }
