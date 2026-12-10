@@ -863,11 +863,11 @@ panel.innerHTML = `
  ${stk('Button', `<select data-set="button">${BUTTONS.map(b => opt(b, b, st.button)).join('')}</select>`)}
  <h3>Earthquake</h3>${stk('Intensity', `<select data-set="intensity">${Object.keys(INTENSITY).map(k => opt(k, `${k} · PGA ${INTENSITY[k]} g`, st.intensity)).join('')}</select>`)}
  <details><summary>About the intensity and the alert rules</summary><p>Intensity → PGA and the ${WAKE_G} g wake threshold are illustrative (PHIVOLCS PEIS read as ≈ MMI bands); the wake duration comes from a shake test.</p>
- <p><b>Proposed alert rules</b> (pending the S3-14 firmware): a press after shaking is Confirmed; a press with no shaking is Unverified and is checked first; shaking with no press for ${AUTO_WAIT} s sends AUTO; SAFE is logged and no team is sent. Order: confirmed TRAPPED, confirmed NEED HELP, AUTO, unverified.</p></details></section>
+ <p><b>Proposed alert rules</b> (to be implemented in the S3-14 firmware): a press after shaking is Confirmed; a press with no shaking is Unverified and is checked first; shaking with no press for ${AUTO_WAIT} s sends AUTO; SAFE is logged and no team is sent. Order: confirmed TRAPPED, confirmed NEED HELP, AUTO, unverified.</p></details></section>
 <section data-pane="nodes" data-in="placement control dataflow" role="tabpanel"><h3>Nodes</h3>
  <p class="note">Switch a node off to leave it out of the run, the routes and the heatmap. Click a row, or a node on the map twice, for its controls.</p>
  <table class="devt" id="node-table">${devHead('Node', 'First hop')}<tbody>${ALL.map(nodeRow).join('')}</tbody></table>
- <details><summary>About the node spots</summary><p>Mounting height ⚠️ not set (reach range, BP 344); drawn at ${MOUNT_H} m above the floor. ${MAP.blockNote}</p></details></section>
+ <details><summary>About the node spots</summary><p>Mounting height: drawn at ${MOUNT_H} m above the floor. ${MAP.blockNote}</p></details></section>
 <section data-pane="nodes" data-in="placement control dataflow"><h3>Relay towers</h3><div class="row"><button data-net="one">As built: 1 tower</button><button data-net="network">Network</button></div>
  <table class="devt" id="tower-table">${devHead('Tower', 'Next hop')}<tbody>${RELAY_SPOTS.map(towerRow).join('')}</tbody></table>
  ${stk('As built: the one tower at', `<select data-set="relayPick">${opt('auto', `Auto (${AUTO_TEXT})`, 'auto')}${RELAY_SPOTS.map(s => opt(s.key, s.name, '')).join('')}</select>`)}
@@ -1308,7 +1308,7 @@ function devInfo(id) {
       `Route to the console: ${up ? up.join(' → ') : 'none above 0 dB'}${served.length ? ` · first tower for ${served.join(', ')}` : ''}${up ? `<br>${pairInfo(link(k, up[1]), link(up[1], k))}` : ''}`); return;
   }
   const n = st.nodes[k], pl = place(k), r = net.node[k];
-  info(`<b>${pl.name} node</b>${pl.house ? nodeSpot(k).name : 'Stairwell landing wall'} · height ⚠️ not set (drawn at ${MOUNT_H} m above the floor)<br>` +
+  info(`<b>${pl.name} node</b>${pl.house ? nodeSpot(k).name : 'Stairwell landing wall'} · ${MOUNT_H} m above the floor<br>` +
     (!r ? devWhy(id) : `${n.awake ? `Awake · felt ≈ ${n.felt.toFixed(3)} g` : 'Asleep'} · LED ${ledName[n.led]}<br>First tower: relay ${r.tower}, route ${r.path.slice(1).join(' → ')}<br>${pairInfo(link(k, r.tower), link(r.tower, k))}`));
 }
 

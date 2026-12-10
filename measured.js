@@ -7,7 +7,7 @@ if (!data) return; // without the data file the Measured button stays hidden
 
 const S = .1; // scene units per mm
 const KEY = { distress: 'node', relay: 'relay', console: 'console' };
-const SOURCE = { '✅': { color: 0x2e9e5b, label: 'datasheet' }, '⚠️': { color: 0xe0a021, label: 'shop listing' }, '📏': { color: 0xd9534f, label: 'must be measured' }, 'est.': { color: 0x8b97ab, label: 'estimate' } };
+const SOURCE = { '✅': { color: 0x2e9e5b, label: 'datasheet' }, '⚠️': { color: 0xe0a021, label: 'shop listing' }, '📏': { color: 0xd9534f, label: 'to be measured' }, 'est.': { color: 0x8b97ab, label: 'estimate' } };
 const NET_COLORS = [0x4363d8, 0xf58231, 0x911eb4, 0x0f9d8a, 0xd63fb5, 0x9a6324, 0x2f7d32, 0x808000, 0x3949ab, 0xc2185b, 0x00838f, 0x6d4c41, 0x7cb342, 0x5e35b1, 0xef6c00, 0x00695c, 0xad1457, 0x1565c0, 0x8d6e63, 0x558b2f, 0x6a1b9a, 0x00897b];
 const POWER_COLORS = { '12V': 0x8e0000, '5V': 0xff6f00, VBAT: 0xe53935, '3V3': 0xe53935, GND: 0x555d66 };
 const RF_COLOR = 0x1e6fff;
@@ -62,13 +62,13 @@ function dvShow(i) {
   if (isSim) { simPage(d.sim); dvSrc.textContent = `${sim.plan} · netlist ${d.sim.file.replace('references/', '')} · ${sim.status}. Multisim runs on a PC or at multisim.com, not in this page.`; }
   else {
     dvImg.onload = dvFit; dvImg.src = d.file; dvImg.alt = d.title; dv.querySelector('a').href = d.file;
-    dvSrc.textContent = 'Draft · not engineer-reviewed yet · drag to move, wheel or pinch to zoom.';
+    dvSrc.textContent = 'Issued for review · drag to move, wheel or pinch to zoom.';
   }
   dv.querySelectorAll('.dv-pages button').forEach((b, j) => { b.classList.toggle('on', j === i); b.setAttribute('aria-pressed', String(j === i)); });
 }
 function showDoc(kind) {
   const key = KEY[activeNode]; dvKind = kind; dvList = pagesOf(key, kind);
-  dv.querySelector('b').textContent = `${data.devices[key].name} · ${DOCS.find(d => d[0] === kind)[1]}${kind === 'simulation' ? '' : ' · draft, not engineer-reviewed'}`;
+  dv.querySelector('b').textContent = `${data.devices[key].name} · ${DOCS.find(d => d[0] === kind)[1]}${kind === 'simulation' ? '' : ' · issued for review'}`;
   dv.querySelectorAll('.dv-docs button').forEach(b => { const on = b.dataset.doc === kind; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); b.disabled = !pagesOf(key, b.dataset.doc).length; });
   const pages = dv.querySelector('.dv-pages'); pages.innerHTML = '';
   dvList.forEach((d, i) => { const b = el('button', '', kind === 'simulation' ? d.title : `${i + 1}. ${d.title}`); b.type = 'button'; b.onclick = () => { dvShow(i); onPage?.(i); }; if (d.sim && d.sim.device !== key && d.sim.device !== 'all') b.title = DEVICE_NAME[d.sim.device]; pages.append(b); });
@@ -312,7 +312,7 @@ function panel(title, category, ...nodes) {
 const para = text => el('p', '', text);
 function links(title, urls) {
   const box = el('div', 'source-info'); box.append(el('b', '', title));
-  if (!urls.length) box.append(para('No datasheet link in the register. Measure the part and record its shop listing.'));
+  if (!urls.length) box.append(para('No datasheet link in the register; the size comes from the shop listing or a measurement.'));
   for (const url of urls) { const a = el('a', '', url.replace(/^https?:\/\/(www\.)?/, '').replace(/^(.{34}).{6,}(.{22})$/, '$1…$2')); a.href = url; a.target = '_blank'; a.rel = 'noopener noreferrer'; box.append(a); }
   return box;
 }
