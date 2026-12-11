@@ -7,7 +7,8 @@ if (!data) return; // without the data file the Measured button stays hidden
 
 const S = .1; // scene units per mm
 const KEY = { distress: 'node', relay: 'relay', console: 'console' };
-const SOURCE = { '✅': { color: 0x2e9e5b, label: 'datasheet' }, '⚠️': { color: 0xe0a021, label: 'shop listing' }, '📏': { color: 0xd9534f, label: 'to be measured' }, 'est.': { color: 0x8b97ab, label: 'estimate' } };
+const SOURCE = { datasheet: { color: 0x2e9e5b, label: 'datasheet' }, estimations: { color: 0xe0a021, label: 'estimations' } };
+const srcOf = k => SOURCE[k] || SOURCE.estimations;
 const NET_COLORS = [0x4363d8, 0xf58231, 0x911eb4, 0x0f9d8a, 0xd63fb5, 0x9a6324, 0x2f7d32, 0x808000, 0x3949ab, 0xc2185b, 0x00838f, 0x6d4c41, 0x7cb342, 0x5e35b1, 0xef6c00, 0x00695c, 0xad1457, 0x1565c0, 0x8d6e63, 0x558b2f, 0x6a1b9a, 0x00897b];
 const POWER_COLORS = { '12V': 0x8e0000, '5V': 0xff6f00, VBAT: 0xe53935, '3V3': 0xe53935, GND: 0x555d66 };
 const RF_COLOR = 0x1e6fff;
@@ -30,7 +31,7 @@ for (const [key, text] of [['dims', 'Dimensions']]) {
 }
 ctl.insertBefore(toggles, $('#rv'));
 const legend = el('div'); legend.id = 'm-legend'; legend.hidden = true; legend.setAttribute('aria-label', 'Size source colours');
-for (const [mark, s] of Object.entries(SOURCE)) { const item = el('span'), dot = el('i'); dot.style.background = hex(s.color); item.append(dot, document.createTextNode(`${mark === 'est.' ? '' : mark + ' '}${s.label}`)); legend.append(item); }
+for (const s of Object.values(SOURCE)) { const item = el('span'), dot = el('i'); dot.style.background = hex(s.color); item.append(dot, document.createTextNode(s.label)); legend.append(item); }
 $('#cap').append(legend);
 
 /* ---------- Drawings viewer: the schematics, the layout drawings and the Multisim sub-circuits ----------
@@ -173,7 +174,7 @@ function build(id) {
     const lo = conv([x, y, z]), hi = conv([x + a, y + b, z + c]);
     const centreAt = lo.clone().add(hi).multiplyScalar(.5), size = new T.Box3().setFromPoints([lo, hi]).getSize(new T.Vector3());
     const g = new T.Group(); group.add(g);
-    const color = (SOURCE[p.src] || SOURCE['est.']).color;
+    const color = srcOf(p.src).color;
     const fills = [];
     const add = (mesh, opacity, edgeColor = 0x64748b) => { mesh.material.opacity = opacity; mesh.material.transparent = opacity < 1; mesh.material.depthWrite = opacity >= .5; mesh.userData.base = opacity; fills.push(mesh); g.add(mesh, edgesOf(mesh, edgeColor, .75)); return mesh; };
     const alongLid = (radius, z0, z1) => rod(fromBox([x + a / 2, y + b / 2, z0]), fromBox([x + a / 2, y + b / 2, z1]), radius * S, material(color));
@@ -183,7 +184,7 @@ function build(id) {
     else if (p.look === 'cell') {
       add(boxBetween(lo, hi, material(color)), .22, color);
       const cy = y + b / 2, cz = z + c / 2, x0 = x + (a - p.cell.len) / 2;
-      add(rod(fromBox([x0, cy, cz]), fromBox([x0 + p.cell.len, cy, cz]), p.cell.dia / 2 * S, material(SOURCE[p.cell.src].color)), 1);
+      add(rod(fromBox([x0, cy, cz]), fromBox([x0 + p.cell.len, cy, cz]), p.cell.dia / 2 * S, material(srcOf(p.cell.src).color)), 1);
     } else if (p.look === 'ghost') add(boxBetween(lo, hi, material(color)), .07, color);
     else if (p.look === 'case') add(boxBetween(lo, hi, material(color)), .14, color);
     else add(boxBetween(lo, hi, material(color)), p.kind === 'board' ? .42 : p.kind === 'wall' || p.kind === 'cutout' ? .8 : 1);
@@ -193,7 +194,7 @@ function build(id) {
 
     const top = desk && space !== 'site' ? new T.Vector3(centreAt.x, centreAt.y + size.y / 2, centreAt.z) : new T.Vector3(centreAt.x, centreAt.y, centreAt.z + size.z / 2);
     const title = p.name && p.name !== p.ref ? `${p.ref} · ${p.name}` : p.ref;
-    const entry = { id: v.parts.length + 1, wref: [p.ref], name: title, cat: `${KIND[p.kind]} · ${p.src} ${(SOURCE[p.src] || SOURCE['est.']).label}`, spec: p.sizeText, obj: g, anchor: top.toArray(), measured: p, space, offset, fills };
+    const entry = { id: v.parts.length + 1, wref: [p.ref], name: title, cat: `${KIND[p.kind]} · ${srcOf(p.src).label}`, spec: p.sizeText, obj: g, anchor: top.toArray(), measured: p, space, offset, fills };
     g.traverse(o => { if (o.isMesh) { o.userData.part = entry; v.pick.push(o); } });
     v.parts.push(entry);
     const terminals = new Map(Object.entries(p.terminals).map(([n, q]) => [n, conv(q)]));
@@ -207,8 +208,8 @@ function build(id) {
   v.bodies = new Map();
   for (const s of block ? passiveList(KEY[id]) : []) {
     const g = new T.Group(); g.visible = false; group.add(g);
-    const mesh = new T.Mesh(new T.CylinderGeometry(s.body.r, s.body.r, s.body.len, 16), material(SOURCE['est.'].color)); mesh.userData.base = 1; g.add(mesh, edgesOf(mesh, 0x64748b, .75));
-    const entry = { id: v.parts.length + 1, wref: [s.ref], kind: 'cable', onWire: true, off: true, name: `${s.ref} · ${s.value} · ${s.short}`, cat: `On its wire · est. ${SOURCE['est.'].label}`, spec: s.role, obj: g, anchor: [0, 0, 0], space: 'box', offset: new T.Vector3(), fills: [mesh],
+    const mesh = new T.Mesh(new T.CylinderGeometry(s.body.r, s.body.r, s.body.len, 16), material(SOURCE.estimations.color)); mesh.userData.base = 1; g.add(mesh, edgesOf(mesh, 0x64748b, .75));
+    const entry = { id: v.parts.length + 1, wref: [s.ref], kind: 'cable', onWire: true, off: true, name: `${s.ref} · ${s.value} · ${s.short}`, cat: `On its wire · ${SOURCE.estimations.label}`, spec: s.role, obj: g, anchor: [0, 0, 0], space: 'box', offset: new T.Vector3(), fills: [mesh],
       measured: { ref: s.ref, name: `${s.value} · ${s.short}`, kind: block.kind, src: 'est.', terminals: {}, register: block.register || [], datasheets: block.datasheets || [], sizeText: 'Drawn on its wire, smaller than real (not to scale)', note: s.role + '.' + (s.note ? ` ${s.value}: ${s.note}.` : '') + ' Where it sits along the wire is illustrative.' } };
     mesh.userData.part = entry; v.pick.push(mesh); v.parts.push(entry); v.bodies.set(s.ref, { entry, body: s.body });
   }
@@ -223,7 +224,7 @@ function build(id) {
     for (const deg of [-90, 30, 150]) { const a = deg * Math.PI / 180, foot = [Math.cos(a) * m.legSpread / 2, 8, Math.sin(a) * m.legSpread / 2]; g.add(rod(fromSite([0, m.legTop, 0]), fromSite(foot), 1.1, steel())); }
     const ground = new T.Mesh(new T.CircleGeometry(80, 64), material(0x7f8da3, .12)); ground.rotation.x = -Math.PI / 2; ground.position.copy(fromSite([0, 0, 0])); group.add(ground);
     const spec = `≈ ${mm(m.minH / 1000)}–${mm(m.maxH / 1000)} m`;
-    const entry = { id: 0, name: 'Mast · 3 m tripod (C-stand)', cat: `${KIND.site} · ${m.src} ${SOURCE[m.src].label}`, spec, obj: g, anchor: fromSite([0, 2100, 20]).toArray(), measured: { ref: 'mast', name: 'C-stand tripod', kind: 'site', src: m.src, sizeText: spec, register: m.register, datasheets: [], terminals: {}, note: m.note }, space: 'site', offset: new T.Vector3(), fills: [] };
+    const entry = { id: 0, name: 'Mast · 3 m tripod (C-stand)', cat: `${KIND.site} · ${srcOf(m.src).label}`, spec, obj: g, anchor: fromSite([0, 2100, 20]).toArray(), measured: { ref: 'mast', name: 'C-stand tripod', kind: 'site', src: m.src, sizeText: spec, register: m.register, datasheets: [], terminals: {}, note: m.note }, space: 'site', offset: new T.Vector3(), fills: [] };
     g.traverse(o => { if (o.isMesh) { o.userData.part = entry; v.pick.push(o); } });
     for (const p of d.site.parts) addPart(p, 'site');
     entry.id = v.parts.length + 1; v.parts.push(entry);
@@ -331,11 +332,11 @@ function showMeasuredInfo(p) {
       netList('Design notes', []), notes(d.notes));
     return;
   }
-  const q = p.measured, mark = SOURCE[q.src] || SOURCE['est.'];
+  const q = p.measured, mark = srcOf(q.src);
   const rows = el('div', 'source-info');
   const drawn = !q.dim ? null : p.space === 'site' ? `Drawn ${mm(q.dim[0])} mm wide, ${mm(q.dim[1])} mm high, ${mm(q.dim[2])} mm deep.` : `Drawn ${mm(q.dim[0])} × ${mm(q.dim[1])} mm, ${mm(q.dim[2])} mm high.`;
-  rows.append(...[el('b', '', 'Size'), para(q.sizeText), drawn && para(drawn), para(`Source: ${q.src} ${mark.label}`)].filter(Boolean));
-  if (q.cell) rows.append(para(`Cell inside: IFR18650, Ø ${q.cell.dia} × ${q.cell.len} mm, ${q.cell.src} datasheet.`));
+  rows.append(...[el('b', '', 'Size'), para(q.sizeText), drawn && para(drawn), para(`Source: ${mark.label}`)].filter(Boolean));
+  if (q.cell) rows.append(para(`Cell inside: IFR18650, Ø ${q.cell.dia} × ${q.cell.len} mm (${srcOf(q.cell.src).label}).`));
   if (q.note) rows.append(para(q.note));
   const reg = el('div', 'source-info'); reg.append(el('b', '', 'Parts register'));
   for (const r of q.register) reg.append(para(`${r.ref}: ${r.item}. Size ${r.size} (${r.sizeSource}).`));
@@ -388,7 +389,7 @@ window.Measured = {
     for (const other of Object.values(views)) for (const x of [...other.dims, ...other.nets]) x.label.hidden = other !== v;
     root.visible = relayRoot.visible = consoleRoot.visible = wall.visible = floor.visible = false;
     activeParts = v.parts; activePick = v.pick; renderPartList(activeParts);
-    for (const p of v.parts) { p.li.children[2].textContent = p.measured.src; p.li.title = (SOURCE[p.measured.src] || SOURCE['est.']).label; }
+    for (const p of v.parts) { p.li.children[2].textContent = srcOf(p.measured.src).label; p.li.title = 'Size source'; }
     // One label per part: its wires are listed inside it (shown on hover or selection); a chip follows that wire.
     // Parts of the same kind (H1–H4, BT1-A–C) share one label, listed as a range.
     const kinds = new Map();

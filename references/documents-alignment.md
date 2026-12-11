@@ -8,7 +8,7 @@ All of these live in the team's `documents/` folder, not in this repo.
 
 | Document | What the model takes from it |
 | --- | --- |
-| `notes/hardware/module_list_with_datasheets.csv` (the parts register; copy in [parts-register.csv](parts-register.csv)) | Part names, quantities, sizes, size source (✅ / ⚠️ / 📏) and datasheet links. Shown under each part's description. |
+| `notes/hardware/module_list_with_datasheets.csv` (the parts register; copy in [parts-register.csv](parts-register.csv)) | Part names, quantities, sizes, size source (datasheet or estimations) and datasheet links. Shown under each part's description. |
 | `notes/hardware/layout-data.json` → `data/kalasag-layout.js` | Case sizes, every part's position and size, pin positions, nets, relay site positions and cable routes. Both views build from this file only. |
 | `tools/kalasag-layout/pins-s3.mjs` and `diagrams/*-revC.drawio` | The shared ESP32-S3 N16R8 pin map (radio SPI GPIO10–13, BUSY 14, DIO1 15, NRST 16, RXEN 17, I²C 8 / 9; node buttons and INT1 on GPIO4–7, LEDs on 39–42, battery sense on 1; relay battery sense 1 and status LED 38; console buzzer 18 and status LED 38), carried in the nets of the layout data. The three Rev C schematics (Schematic, Pin map, Parts and datasheets; no change notes) are exported to `references/drawings/*-revc-*.svg` and shown under **Devices → Schematic**. Since 2026-11-29 the pages carry only the drawing (pin map = pin table with a short Function column); the checklists, `pins_*.h` and the notes are in `notes/hardware/build-plan.md`. |
 | `diagrams/*-layout.drawio` | The drawn layouts the 3D positions must match (same layout run). Exported page by page to `references/drawings/` and shown under **Devices → Layout**. |
@@ -39,7 +39,7 @@ All of these live in the team's `documents/` folder, not in this repo.
 
 | Device | Change | Driven by |
 | --- | --- | --- |
-| All | U1 is an ESP32-S3 N16R8 DevKit, 40 pins (2 × 20), built by one `s3Module()` from the data box: WROOM-1 module and PCB antenna at one end, two USB-C ports at the USB end, BOOT / RST, RGB LED, pin headers to the perfboard. Stand-in size ≈ 64 × 26 from the ESP32-S3-DevKitC-1 v1.1 (⚠️). | Decisions, pin map, layout data |
+| All | U1 is an ESP32-S3 N16R8 DevKit, 40 pins (2 × 20), built by one `s3Module()` from the data box: WROOM-1 module and PCB antenna at one end, two USB-C ports at the USB end, BOOT / RST, RGB LED, pin headers to the perfboard. Stand-in size ≈ 64 × 26 from the ESP32-S3-DevKitC-1 v1.1. | Decisions, pin map, layout data |
 | Node | U1 stands upright (pins on the left and right, USB toward the bottom wall). PCF8574 (U5) removed: LEDs on GPIO39–42, radio NRST GPIO16 and RXEN GPIO17 straight from U1. Wiring follows the Rev C nets: buttons GPIO4–6, INT1 GPIO7, VBAT/2 GPIO1, SPI NSS 10 / MOSI 11 / SCK 12 / MISO 13, BUSY 14, DIO1 15, I²C 8 / 9. | Rev C pin map (nets) |
 | Relay | U1 flat, USB to the left. Radio GPIO10–17, RTC I²C GPIO8 / 9, battery divider on GPIO1, status on the board's RGB LED (GPIO38), 5 V from the LM2596 on the 5V pin. | Rev C pin map |
 | Console | U1 flat, USB to the left wall cut-out (USB-C on the stand-in). Buzzer active-low on GPIO18; radio GPIO10–17; RTC GPIO8 / 9; status LED GPIO38. | Rev C pin map |
@@ -51,12 +51,12 @@ All of these live in the team's `documents/` folder, not in this repo.
 | All | Real-world simulation (`deployment.js`): three houses with node spots, relay spots P1 / P2 / H / E with an Auto rule, console and laptop at the barangay hall, an illustrative link budget, a scripted run, Data flow and the Survivor UI. Device models are copies of the assembled 3D models. | plan-drawings-nav-simulation, Part 3 |
 | Tests | `tests/browser-check.cjs`: 26 node parts (no PCF8574), relay 18, console 11; free cam default, viewpoints, Orbit toggle, no overlapping labels at full separation, wires attached, the routes and pages, the real-world simulation and the Survivor UI (updated 2026-11-29, not run: Playwright not installed). | — |
 
-## Still unmeasured (📏) or from listings (⚠️)
+## Sizes marked estimations
 
 - Node case inside size and wall thickness, button depth behind the panel, cell holders, standoff height, whip length, DC jack and power switch cut-outs.
 - Relay box inside size, power switch S1, mast tube diameter and leg spread, antenna length.
 - Console case inside size, USB cut-out position (micro-USB or USB-C, per the bought board), magnetic-mount antenna height.
-- Module sizes marked ⚠️ come from shop listings (DS3231, ICM-20948 board, TP5000, BMS, LM2596, buzzer module, radio carrier).
+- Module sizes taken from shop listings (DS3231, ICM-20948 board, TP5000, BMS, LM2596, buzzer module, radio carrier).
 - The ESP32-S3 N16R8 board: size and pin order are the DevKitC-1 v1.1 stand-in until the bought board's listing or a photo of its pin labels is added. The on-board LED is GPIO38 on v1.1 and GPIO48 on v1.0 boards.
 - Multisim: the seven sub-circuits are not run yet; the site shows "Not run yet" until the results table and images are filled in.
 

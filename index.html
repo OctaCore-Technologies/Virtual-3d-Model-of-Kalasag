@@ -294,7 +294,7 @@ const LAY=window.KALASAG_LAYOUT;if(!LAY)throw Error('data/kalasag-layout.js did 
 // Relay DC jack J3 (2026-12-10). The generated layout data predates it, so it is added here: J3 sits in the battery case in front of F1;
 // the + core runs F1 → J3, the − core BT1 − → J3, and the two-core 12 V lead plugs into J3 (between missions the charger plugs in there instead).
 {const r=LAY.devices.relay,s=r.site.parts,f1=s.find(p=>p.ref==='F1');f1.name='3 A blade fuse at the battery';f1.register=f1.register.map(x=>({...x,item:'Battery pigtail with inline 3 A blade fuse holder'}));
- s.push({ref:'J3',name:'DC jack at the battery',kind:'site',pos:[331,106,124],dim:[30,12,14],sizeText:'jack ≈ 15 × 10, ≈ 40 long with the plug',src:'⚠️',register:[{ref:'J3',item:'DC jack and plug, 5.5 × 2.1 mm, centre positive',qty:'2 pairs',size:'jack ≈ 15 × 10, ≈ 40 long with the plug',sizeSource:'⚠️ listing'}],datasheets:[],terminals:{'b+':[361,112,128],'b−':[361,112,134],'+':[331,112,128],'−':[331,112,134]}});
+ s.push({ref:'J3',name:'DC jack at the battery',kind:'site',pos:[331,106,124],dim:[30,12,14],sizeText:'jack ≈ 15 × 10, ≈ 40 long with the plug',src:'estimations',register:[{ref:'J3',item:'DC jack and plug, 5.5 × 2.1 mm, centre positive',qty:'2 pairs',size:'jack ≈ 15 × 10, ≈ 40 long with the plug',sizeSource:'estimations'}],datasheets:[],terminals:{'b+':[361,112,128],'b−':[361,112,134],'+':[331,112,128],'−':[331,112,134]}});
  const n12=r.nets.find(n=>n.id==='12V'),ng=r.nets.find(n=>n.id==='GND'),l12=n12.links.find(l=>l[0]==='F1.B'),lg=ng.links.find(l=>l[0]==='BT1.−');
  n12.links.splice(n12.links.indexOf(l12),1,['F1.B','J3.b+'],['J3.+','J1.out',l12[2]]);ng.links.splice(ng.links.indexOf(lg),1,['BT1.−','J3.b−'],['J3.−','J1.out',[[250,40,140],...lg[2].slice(1)]]);
  n12.label='12 V: BT1 → F1 → J3 → lead → J1 → S1 → U4';ng.label='GND (battery − → J3 → lead → U4 → U1)';
@@ -363,7 +363,7 @@ const PASSIVES={node:{block:'R/C',rails:{'3V3':'U1.3V3',GND:'U1.GND',DIV:'U1.GPI
   R5:'Pull-up to 3V3 for the TRAPPED button on IO6',R10:'Pull-up to 3V3 on the radio chip select NSS (IO10), so the radio stays off the SPI bus at boot',
   R6:'In series from IO39 to the RGB LED red pin',R7:'In series from IO40 to the RGB LED green pin',R8:'In series from IO41 to the RGB LED blue pin',
   R9:'In series from IO42 to the low-battery LED',C2:'Supply capacitor across the radio module VCC and GND'}},
- relay:{block:'R/C',rails:{DIV:'U1.GPIO1'},series:{},keep:{name:'12 V screw terminal',pos:[36.5,65.75,4.1],dim:[10,7.5,8],sizeText:'≈ 10 × 7.5 × 8 (est.)',terminals:{'12V':[39,65.63,12.1],GND:[44,65.63,12.1]}},
+ relay:{block:'R/C',rails:{DIV:'U1.GPIO1'},series:{},keep:{name:'12 V screw terminal',pos:[36.5,65.75,4.1],dim:[10,7.5,8],sizeText:'≈ 10 × 7.5 × 8 (estimated)',terminals:{'12V':[39,65.63,12.1],GND:[44,65.63,12.1]}},
   shunts:[['R1','100 kΩ','U1.GPIO1','R/C.12V'],['R2','20 kΩ','U1.GPIO1','U1.GND'],['C1','100 nF','U1.GPIO1','U1.GND'],['C2','100 µF','U2.VCC','U2.GND','The Rev C schematic asks for 100 µF + 100 nF at U2 VCC without part labels; C2 is the parts register\'s label, so the label is not confirmed']],
   short:{R1:'divider top',R2:'divider bottom',C1:'battery-sense filter',C2:'radio supply'},
   role:{R1:'Battery divider, upper half: from the switched 12 V to IO1',R2:'Battery divider, lower half: from IO1 to GND (12.6 V reads 2.10 V)',C1:'Steadies the battery reading on IO1 (to GND)',C2:'Supply capacitor across the radio module VCC and GND'}},
@@ -480,7 +480,7 @@ function radioModule(f,ref,g){const [x,y]=f.c(ref),[w,h]=f.s(ref),zt=f.z1(ref),[
  const sx=x+(ax<x?.12:-.12),sy=y+(ay>y?-.1:.1);g.add(box(w*.72,h*.6,.22,metal(),sx,sy,zt+.11),small('SX1262',1.1,.26,sx,sy+.18,zt+.225,'#36434c'),small('915–918 MHz',1.2,.16,sx,sy-.18,zt+.225,'#52616a'));
  g.add(cylZ(.1,.07,gold(),ax,ay,zt+.035),ring(.13,.022,metal(),ax,ay,zt+.07));pinMarks(g,f,ref,zt+.002,{skip:['ANT']})}
 // ESP32-S3 N16R8 DevKit, 40 pins in two rows of 20. Stand-in until the bought board is known: Espressif's
-// ESP32-S3-DevKitC-1 v1.1 (≈ 64 × 26, ⚠️). Sized and pinned from the data box: the long side runs along x (relay, console)
+// ESP32-S3-DevKitC-1 v1.1 (≈ 64 × 26). Sized and pinned from the data box: the long side runs along x (relay, console)
 // or y (the node's upright board). The two USB-C ports sit at the data's USB end, the WROOM-1 module with its PCB antenna at
 // the other end, and the pin headers drop from both rows to the perfboard.
 function s3Module(f,ref,g){const p=f.get(ref),[x,y]=f.c(ref),[w,h]=f.s(ref),z0=f.z0(ref),zt=f.z1(ref)-.35,ax=w>=h,L=ax?w:h,B=ax?h:w,[ux,uy]=f.P(p.terminals.USB),us=Math.sign(ax?ux-x:uy-y)||-1;f.pad[ref]=zt;
@@ -614,7 +614,7 @@ const sm1=mat(0x353e45,{roughness:.38}),sm2=mat(0x414b53,{roughness:.48});
 const base=new T.Group();shellMesh(ext(rr(NL,NW,.65),N.F,backZ,sm2),base);shellMesh(ext(ringS(NL,NW,.65,N.IL,N.IW,.3),lidZ,0,sm2),base);
 base.add(ext(ringS(NL-.1,NW-.1,.6,N.IL+.12,N.IW+.12,.32),.06,lidZ-.06,blk()));
 for(const x of [-1,1])for(const y of [-1,1])base.add(cylZ(.22,lidZ,mat(0x4b565f),x*(NL/2-.42),y*(NW/2-.42),lidZ/2),cylZ(.09,.06,metal(),x*(NL/2-.42),y*(NW/2-.42),lidZ));
-withReg(part('Fixed rear enclosure & gasket','Outer shell',`Flame-retardant IP65 case, ${N.d.box.outside.join(' × ')} mm outside, ${N.d.box.inside.join(' × ')} inside with walls ≈ ${N.d.box.wall} mm (📏 to be measured on the purchased case). The tray, its gasket and screw bosses stay on the wall when the lid comes off.`,base,[-NL/2+.2,0,lidZ/2]),N,N.d.box);
+withReg(part('Fixed rear enclosure & gasket','Outer shell',`Flame-retardant IP65 case, ${N.d.box.outside.join(' × ')} mm outside, ${N.d.box.inside.join(' × ')} inside with walls ≈ ${N.d.box.wall} mm (estimated). The tray, its gasket and screw bosses stay on the wall when the lid comes off.`,base,[-NL/2+.2,0,lidZ/2]),N,N.d.box);
 
 const cover=new T.Group();root.add(cover);mov(cover,N.xo('@lid'));
 const btnC=['SW1','SW2','SW3'].map(r=>N.c(r)),btnR=N.s('SW1')[0]/2,colX=btnC[0][0],colY=(btnC[0][1]+btnC[2][1])/2,colW=btnR*2+.2,colH=btnC[0][1]-btnC[2][1]+btnR*2+.2;
@@ -630,14 +630,14 @@ cg.add(text('3 × IFR18650 · 1S3P · 3.2 V · 4.5 Ah',7,.28,tx,-1.9,fz,'#a7bcc2
 for(const [r,t] of [['D1','STATUS'],['D2','BATTERY']]){const [x,y]=N.c(r);cg.add(text(t,1.3,.22,x-.95,y,fz,'#cdd5da',66))}
 for(const [[x,y],t] of [[btnC[0],'SAFE'],[btnC[1],'NEED HELP'],[btnC[2],'TRAPPED']])cg.add(text(t,1.8,.32,colX-colW/2-1.25,y,fz,'#f1f3ed',76));
 for(const x of [-1,1])for(const y of [-1,1])cg.add(screw(x*(NL/2-.42),y*(NW/2-.42),faceZ+.03,.14));
-withReg(part('ABS front cover & recessed panel','Outer shell',`Lid of the IP65 case (≈ ${N.d.box.lid} mm, 📏). The three buttons sit in a column on the right with the status and battery LEDs beside them; KALASAG title and Spatial ID on the left. Ingress protection depends on the real case, seals and fittings.`,cg,[-NL/2+.4,NW/2-.4,faceZ],cover),N,N.d.box);
+withReg(part('ABS front cover & recessed panel','Outer shell',`Lid of the IP65 case (≈ ${N.d.box.lid} mm, estimated). The three buttons sit in a column on the right with the status and battery LEDs beside them; KALASAG title and Spatial ID on the left. Ingress protection depends on the real case, seals and fittings.`,cg,[-NL/2+.4,NW/2-.4,faceZ],cover),N,N.d.box);
 
 function btn(ref,col){const g=new T.Group(),[x,y]=N.c(ref),z0=N.z0(ref),r=btnR;
  g.add(cylZ(r*.92,.15,metal(),x,y,faceZ+.075),ring(r*.8,.055,blk(),x,y,faceZ+.17),cylZ(r*.68,.16,mat(col,{roughness:.28}),x,y,faceZ+.2));
  g.add(cylZ(r,.12,metal(),x,y,lidZ-.06,6),cylZ(r*.75,lidZ-.12-z0-.5,metal(),x,y,(lidZ-.12+z0+.5)/2),box(r*1.3,r*1.3,.5,blk(),x,y,z0+.25));
  for(const t of ['1','2']){const [px,py,pz]=N.t(ref,t);g.add(box(.08,.24,.3,gold(),px,py,pz+.05))}return g}
 for(const [ref,label,col,gpio,extra] of [['SW1','SAFE',0x219c52,'GPIO4','Hold 3 seconds to report SAFE.'],['SW2','NEED HELP',0xe3b721,'GPIO5','Hold 3 seconds to report NEED HELP.'],['SW3','TRAPPED',0xc92826,'GPIO6','Sits under its own lift-up guard; hold 3 seconds to report TRAPPED.']]){const [x,y]=N.c(ref);
- withReg(part(label+' sealed pushbutton','Front panel',`${ref}, 19 mm IP67 metal push button (${label}) to ${gpio}, active-low with the other side to GND. ${extra} Depth behind the panel ≈ 33 mm (📏 to be measured).`,btn(ref,col),[x,y,faceZ+.4],cover),N,ref)}
+ withReg(part(label+' sealed pushbutton','Front panel',`${ref}, 19 mm IP67 metal push button (${label}) to ${gpio}, active-low with the other side to GND. ${extra} Depth behind the panel ≈ 33 mm (estimated).`,btn(ref,col),[x,y,faceZ+.4],cover),N,ref)}
 
 const [tX,tY]=btnC[2],trapPivot=new T.Group();trapPivot.position.set(tX,tY+btnR+.05,faceZ+.36);cover.add(trapPivot);
 const tgGuard=new T.Group(),redGuard=mat(0xb62725,{roughness:.32}),gw=btnR*2+.1;
@@ -669,14 +669,14 @@ withReg(part('Low-battery indicator','Front panel','D2, red low-battery LED on 3
 // Perfboard on four standoffs; the modules sit on it at their layout positions.
 let g=new T.Group();{const [x,y]=N.c('PCB1'),[w,h,t]=N.s('PCB1'),z0=N.z0('PCB1');g.add(box(w,h,t,perfMat(w,h),x,y,z0+t/2));
  for(const r of ['H1','H2','H3','H4']){const [hx,hy]=N.c(r),[hw,,ht]=N.s(r);g.add(cylZ(hw*.3,ht,mat(0xc8b48a,{metalness:.6,roughness:.35}),hx,hy,ht/2,6),cylZ(hw*.45,.1,metal(),hx,hy,z0+t+.05,6))}
- mov(g,N.xo('PCB1'));withReg(part('Perfboard and standoffs','Assembly',`PCB1, ${N.get('PCB1').sizeText} perfboard (est.) on four M3 standoffs ≈ ${N.get('H1').dim[2]} mm tall (📏), so the three cells fit underneath. The standoffs are rigid because the ICM-20948 senses the wall through them.`,g,[x-w/2+.3,y+h/2-.3,z0+t]),N,'PCB1','H1')}
+ mov(g,N.xo('PCB1'));withReg(part('Perfboard and standoffs','Assembly',`PCB1, ${N.get('PCB1').sizeText} perfboard on four M3 standoffs ≈ ${N.get('H1').dim[2]} mm tall (sizes estimated), so the three cells fit underneath. The standoffs are rigid because the ICM-20948 senses the wall through them.`,g,[x-w/2+.3,y+h/2-.3,z0+t]),N,'PCB1','H1')}
 
-nodePart('U1','ESP32-S3 N16R8 DevKit','Electronics','U1, ESP32-S3 N16R8 DevKit, 40 pins in two rows of 20 (size and pin order of the Espressif ESP32-S3-DevKitC-1 v1.1 reference board, ≈ 64 × 26, ⚠️; pin labels are verified against the purchased board). It stands upright on the perfboard, USB end toward the bottom wall. Pins: buttons GPIO4 / GPIO5 / GPIO6, ICM-20948 INT GPIO7, battery sense VBAT/2 GPIO1; radio SPI NSS GPIO10 / MOSI GPIO11 / SCK GPIO12 / MISO GPIO13, BUSY GPIO14, DIO1 GPIO15, NRST GPIO16, RXEN GPIO17; I²C SDA GPIO8 / SCL GPIO9 (ICM-20948, DS3231); LEDs sunk by GPIO39 / GPIO40 / GPIO41 (RGB) and GPIO42 (low battery). No I/O expander. Powered from VBAT on its 3V3 pin.',g=>s3Module(N,'U1',g));
+nodePart('U1','ESP32-S3 N16R8 DevKit','Electronics','U1, ESP32-S3 N16R8 DevKit, 40 pins in two rows of 20 (size and pin order of the Espressif ESP32-S3-DevKitC-1 v1.1 reference board, ≈ 64 × 26; pin labels are verified against the purchased board). It stands upright on the perfboard, USB end toward the bottom wall. Pins: buttons GPIO4 / GPIO5 / GPIO6, ICM-20948 INT GPIO7, battery sense VBAT/2 GPIO1; radio SPI NSS GPIO10 / MOSI GPIO11 / SCK GPIO12 / MISO GPIO13, BUSY GPIO14, DIO1 GPIO15, NRST GPIO16, RXEN GPIO17; I²C SDA GPIO8 / SCL GPIO9 (ICM-20948, DS3231); LEDs sunk by GPIO39 / GPIO40 / GPIO41 (RGB) and GPIO42 (low battery). No I/O expander. Powered from VBAT on its 3V3 pin.',g=>s3Module(N,'U1',g));
 nodePart('U2','SX1262 LoRa radio','Electronics','U2, SX1262 LoRa module on a carrier board, 915–918 MHz (proposed: DX-SMART DX-LR30-900M22S; alternative: Ebyte E22-900M22S). SPI to U1 (NSS GPIO10, MOSI GPIO11, SCK GPIO12, MISO GPIO13), BUSY GPIO14, DIO1 GPIO15; NRST GPIO16 and RXEN GPIO17 come straight from U1; TXEN is tied to DIO2 at the module. RF leaves through an IPEX pigtail to the SMA bulkhead J2 beside it.',g=>radioModule(N,'U2',g));
 const u4=N.c('U4'),u4s=N.s('U4');N.pad.U4=N.z1('U4');
 const nodeRtc=rtcBoard(u4s[0],u4s[1],u4[0],u4[1],N.z1('U4')-.3,termList(N,'U4'));mov(nodeRtc,N.xo('U4'));
-const nodeRtcPart=withReg(part('DS3231 RTC module','Electronics','U4, DS3231 RTC with AT24C32 EEPROM and backup-cell holder (≈ 38 × 22, ⚠️ listing) on the shared I²C bus: SDA GPIO8, SCL GPIO9, powered from 3V3.',nodeRtc,[u4[0],u4[1],N.z1('U4')+.2]),N,'U4');
-nodePart('U3','ICM-20948 9-axis IMU board (Adafruit 4554 or same)','Electronics','U3, ICM-20948 9-axis IMU on an Adafruit 4554 board (25.7 × 17.7, ⚠️ listing; pin order not verified): I²C address 0x69 (the DS3231 is 0x68), SDA GPIO8 / SCL GPIO9, INT to GPIO7 for wake on motion. Only the accelerometer is used for shake detection and felt intensity. The chip’s I/O is 1.8 V, so the board needs its own regulator and level shifter. It senses the wall through the perfboard and standoffs: calibrate it once screwed down and confirm on the shake test.',g=>{
+const nodeRtcPart=withReg(part('DS3231 RTC module','Electronics','U4, DS3231 RTC with AT24C32 EEPROM and backup-cell holder (≈ 38 × 22, estimated) on the shared I²C bus: SDA GPIO8, SCL GPIO9, powered from 3V3.',nodeRtc,[u4[0],u4[1],N.z1('U4')+.2]),N,'U4');
+nodePart('U3','ICM-20948 9-axis IMU board (Adafruit 4554 or same)','Electronics','U3, ICM-20948 9-axis IMU on an Adafruit 4554 board (25.7 × 17.7, estimated; pin order not verified): I²C address 0x69 (the DS3231 is 0x68), SDA GPIO8 / SCL GPIO9, INT to GPIO7 for wake on motion. Only the accelerometer is used for shake detection and felt intensity. The chip’s I/O is 1.8 V, so the board needs its own regulator and level shifter. It senses the wall through the perfboard and standoffs: calibrate it once screwed down and confirm on the shake test.',g=>{
  const [x,y]=N.c('U3'),[w,h]=N.s('U3'),zt=N.z1('U3');N.pad.U3=zt;g.add(box(w,h,.12,mat(0x1b2333,{roughness:.6}),x,y,zt-.06));ic(g,x-.2,y,zt+.05,.3,.3,12);
  for(const s of[-1,1])g.add(box(.6,.42,.3,mat(0xe8e2d0,{roughness:.7}),x-.2,y+s*(h/2-.26),zt+.15));
  g.add(small('ICM-20948',1.2,.18,x-.2,y-.62,zt+.004,'#eff4ed'));for(let i=0;i<3;i++)smd(g,x+.2,y-.3+i*.3,zt+.035,.14,.08);pinMarks(g,N,'U3',zt+.002);
@@ -708,40 +708,40 @@ g=new T.Group();['BT1-A','BT1-B','BT1-C'].forEach((ref,i)=>{const [x,y]=N.c(ref)
  const nub=new T.Mesh(new T.CylinderGeometry(r*.33,r*.33,.1,48),metal());nub.rotation.z=Math.PI/2;nub.position.set(x+ps*(L/2+.07),y,cz);g.add(nub);
  g.add(text('CELL '+(i+1)+' · IFR18650 · 3.2 V · 1500 mAh',L*.8,.22,x,y,cz+r+.005,'#e4f3df',78),text('+',.4,.4,x+ps*(L/2-.5),y,cz+r+.006,'#fff',100),text('−',.4,.4,x-ps*(L/2-.5),y,cz+r+.006,'#fff',100));
 });
-mov(g,N.xo('BT1-A'));withReg(part('IFR18650 LiFePO4 backup cells','Power','BT1, three IFR18650 LiFePO4 cells (Ø 18.2 × 65, ✅ datasheet) side by side under the perfboard in single-cell holders (77 × 21 × 19, 📏 to be measured). Wired in parallel, 1S3P: 3.2 V, 4.5 Ah, 14.4 Wh, to the BMS B+/B−. Only matched cells at the same charge are joined.',g,[N.c('BT1-B')[0],N.c('BT1-B')[1],N.z1('BT1-B')+.1]),N,'BT1-A');
+mov(g,N.xo('BT1-A'));withReg(part('IFR18650 LiFePO4 backup cells','Power','BT1, three IFR18650 LiFePO4 cells (Ø 18.2 × 65, datasheet) side by side under the perfboard in single-cell holders (77 × 21 × 19, estimated). Wired in parallel, 1S3P: 3.2 V, 4.5 Ah, 14.4 Wh, to the BMS B+/B−. Only matched cells at the same charge are joined.',g,[N.c('BT1-B')[0],N.c('BT1-B')[1],N.z1('BT1-B')+.1]),N,'BT1-A');
 
-nodePart('TP5000','TP5000 LiFePO4 charger','Power','TP5000 charger board (26 × 18, ⚠️ listing) set for LiFePO4 (3.6 V), on the floor beside the cells. IN+ from J1 through the PTC fuse F1; BAT+ to the BMS P+ rail, which also feeds SW4. No separate power-path output.',g=>{
+nodePart('TP5000','TP5000 LiFePO4 charger','Power','TP5000 charger board (26 × 18, estimated) set for LiFePO4 (3.6 V), on the floor beside the cells. IN+ from J1 through the PTC fuse F1; BAT+ to the BMS P+ rail, which also feeds SW4. No separate power-path output.',g=>{
  const [x,y]=N.c('TP5000'),[w,h]=N.s('TP5000'),zt=N.z1('TP5000');N.pad.TP5000=zt;g.add(box(w,h,.12,mat(0x235ea8,{roughness:.6}),x,y,zt-.06));boardPillars(g,x,y,w,h,0,zt-.12);
  ic(g,x-.5,y+.15,zt+.065,.4,.4,8);g.add(box(.6,.6,.35,mat(0x41474d),x+.55,y+.2,zt+.175),small('4R7',.45,.14,x+.55,y+.2,zt+.355,'#dddddd'),small('TP5000 · LiFePO4 3.6 V',1.9,.15,x,y-.4,zt+.004,'#eef3f4'));pinMarks(g,N,'TP5000',zt+.002);
 });
-nodePart('BMS','1S LiFePO4 BMS','Power','1S LiFePO4 protection board (30 × 5, ⚠️ listing). B+/B− to the parallel cells; P+ to the TP5000 BAT+ and SW4; P− is the node GND. It uses LiFePO4 thresholds; Li-ion boards are not interchangeable.',g=>{
+nodePart('BMS','1S LiFePO4 BMS','Power','1S LiFePO4 protection board (30 × 5, estimated). B+/B− to the parallel cells; P+ to the TP5000 BAT+ and SW4; P− is the node GND. It uses LiFePO4 thresholds; Li-ion boards are not interchangeable.',g=>{
  const [x,y]=N.c('BMS'),[w,h]=N.s('BMS'),zt=N.z1('BMS');N.pad.BMS=zt;g.add(box(w,h,.1,mat(0x2c7554,{roughness:.6}),x,y,zt-.05));boardPillars(g,x,y,w,h,0,zt-.1,.05);
  ic(g,x-.6,y,zt+.065,.3,.2,6);ic(g,x+.3,y,zt+.065,.35,.2,8);pinMarks(g,N,'BMS',zt+.002,{label:false});
  for(const [n,[px,py]] of termList(N,'BMS'))g.add(small(n,.3,.1,px,py+.17,zt+.004,'#efefef'));
 });
-nodePart('F1','PTC fuse F1','Power','F1, resettable PTC fuse in the 5 V input between J1 and the TP5000 (≈ 8 × 4, ⚠️ listing).',g=>{
+nodePart('F1','PTC fuse F1','Power','F1, resettable PTC fuse in the 5 V input between J1 and the TP5000 (≈ 8 × 4, estimated).',g=>{
  const [x,y]=N.c('F1'),[w,h,d]=N.s('F1');g.add(box(w*.9,h*.6,d*.65,mat(0xd8a524,{roughness:.4}),x,y,d*.4),small('PTC',.5,.14,x,y-h*.31,d*.45,'#3c2f12'));
  for(const t of ['A','B']){const [px,py,pz]=N.t('F1',t);g.add(box(.03,.03,pz-d*.7,metal(),px,py,(pz+d*.7)/2))}
 });
 // Wall parts: SMA bulkhead on the top wall, DC jack and power switch on the bottom wall.
-nodePart('J2','SMA bulkhead J2','Radio','J2, IPEX → SMA-F bulkhead pigtail through the top wall (≈ 15 inside the wall, ⚠️ listing). The 915–918 MHz whip screws on outside; the IPEX end plugs into U2.',g=>{
+nodePart('J2','SMA bulkhead J2','Radio','J2, IPEX → SMA-F bulkhead pigtail through the top wall (≈ 15 inside the wall, estimated). The 915–918 MHz whip screws on outside; the IPEX end plugs into U2.',g=>{
  const [x,,z]=N.c('J2'),yi=N.t('J2','IPEX')[1],yo=N.t('J2','SMA')[1],yw=N.IW/2,cyl=(r,y0,y1,m,s=48)=>mastTube(r,y1-y0,x,(y0+y1)/2,z,m);
  g.add(cyl(.32,yi,yw,gold()),mastTube(.45,.12,x,yw-.08,z,metal()),mastTube(.45,.12,x,yw+.48,z,metal()),cyl(.3,yw+.4,yo,gold()));
 });
-nodePart('ANT','3 dBi 915 MHz whip antenna','Radio','ANT, external 3 dBi 915–918 MHz whip on J2, ≈ 100–110 mm long (📏 to be measured), standing above the box. It replaces the internal helical antenna of the earlier concept.',g=>{
+nodePart('ANT','3 dBi 915 MHz whip antenna','Radio','ANT, external 3 dBi 915–918 MHz whip on J2, ≈ 100–110 mm long (estimated), standing above the box. It replaces the internal helical antenna of the earlier concept.',g=>{
  const [x,,z]=N.c('ANT'),[,len]=N.s('ANT'),y0=N.t('ANT','base')[1],y1=y0+len;
  g.add(mastTube(.38,.6,x,y0+.3,z,metal()),mastTube(.33,.45,x,y0+.82,z,blk()),mastTube(.24,len-1.2,x,y0+.55+len/2,z,blk()));
  const tip=new T.Mesh(new T.SphereGeometry(.24,24,12),blk());tip.position.set(x,y1-.05,z);g.add(tip);
 },['ANT','J2']);
-nodePart('J1','DC jack J1','Power','J1, panel DC jack for the 5 V adapter in the bottom wall (cut-out 📏 to be measured). Its + goes to the PTC fuse F1, − to the TP5000 IN−.',g=>{
+nodePart('J1','DC jack J1','Power','J1, panel DC jack for the 5 V adapter in the bottom wall (cut-out size estimated). Its + goes to the PTC fuse F1, − to the TP5000 IN−.',g=>{
  const [x,,z]=N.c('J1'),yi=N.t('J1','+')[1],yw=-N.IW/2;g.add(mastTube(.45,yi-yw,x,(yi+yw)/2,z,blk()),mastTube(.62,.12,x,yw-.46,z,metal()),mastTube(.62,.1,x,yw+.06,z,metal(),6),mastTube(.2,.05,x,yw-.53,z,mat(0x050607)));
  for(const t of ['+','−']){const [px,py,pz]=N.t('J1',t);g.add(box(.06,.25,.18,gold(),px,py+.1,pz))}
 });
-nodePart('SW4','Power switch SW4','Power','SW4, panel power switch in the bottom wall between the BMS P+ rail and VBAT (📏 to be measured). Off disconnects every load; the charger still charges the cells.',g=>{
+nodePart('SW4','Power switch SW4','Power','SW4, panel power switch in the bottom wall between the BMS P+ rail and VBAT (estimated). Off disconnects every load; the charger still charges the cells.',g=>{
  const [x,,z]=N.c('SW4'),[w,,d]=N.s('SW4'),yi=N.t('SW4','1')[1],yw=-N.IW/2;g.add(box(w*.8,yi-yw,d*.7,blk(),x,(yi+yw)/2,z),box(w,.12,d,mat(0x2a3036),x,yw-.46,z));
  const lever=mastTube(.07,.55,x,yw-.8,z,metal());lever.rotation.x=.35;g.add(lever);for(const t of ['1','2']){const [px,py,pz]=N.t('SW4',t);g.add(box(.08,.25,.06,gold(),px,py+.1,pz))}
 });
-nodePart('ADAPTER','5 V wall adapter','Power','External 5 V 2 A wall adapter (📏 to be measured) plugged into a wall socket below the node; its lead plugs into J1.',g=>{
+nodePart('ADAPTER','5 V wall adapter','Power','External 5 V 2 A wall adapter (estimated) plugged into a wall socket below the node; its lead plugs into J1.',g=>{
  const [x,y,z]=N.c('ADAPTER'),[w,h,d]=N.s('ADAPTER'),zb=z-d/2;g.add(box(w,h,d,blk(),x,y,z),box(w*1.3,h*1.3,zb-backZ+plateT,mat(0xe9e9e4,{roughness:.8}),x,y,(zb+backZ-plateT)/2),text('5 V 2 A',w*.7,.35,x,y,z+d/2+.005,'#eeeeee',80));
 });
 const wiring=new T.Group();
@@ -766,11 +766,11 @@ tower.add(mastTube(mastR*1.9,.35,0,legTopY,0,blk()));
 const risers=[[-14,-14+mast.minH*KM]];for(let i=0;i<3;i++){const lo=risers[risers.length-1][1]-.35;risers.push([lo,lo+(mastTopY-risers[0][1]+.35*3)/3])}risers[risers.length-1][1]=mastTopY;
 risers.forEach(([lo,hi],i)=>tower.add(mastTube(mastR*Math.pow(.86,i),hi-lo,0,(lo+hi)/2,0,towerFinish)));
 for(const [lo] of risers.slice(1))tower.add(mastTube(mastR*1.45,.3,0,lo+.35,0,blk()),box(mastR*2.4,mastR*.9,mastR*.9,blk(),mastR*1.6,lo+.35,0));
-const towerPart=relayPart('3.2 m tripod (C-stand)','Mounting',`Telescopic C-stand, ${mast.minH/1000}–${mast.maxH/1000} m (⚠️ listing), shown fully raised. Tube Ø ${mast.dia} and leg spread ≈ ${mast.legSpread/1000} m are not listed (📏 to be measured). With the 0.9 m antenna the tip is ≈ ${((antP.pos[1]+antP.dim[1])/1000).toFixed(1)} m.`,tower,[mastR,(legTopY+mastTopY)/2,mastR]);
+const towerPart=relayPart('3.2 m tripod (C-stand)','Mounting',`Telescopic C-stand, ${mast.minH/1000}–${mast.maxH/1000} m (shop listing), shown fully raised. Tube Ø ${mast.dia} and leg spread ≈ ${mast.legSpread/1000} m are not listed (estimated). With the 0.9 m antenna the tip is ≈ ${((antP.pos[1]+antP.dim[1])/1000).toFixed(1)} m.`,tower,[mastR,(legTopY+mastTopY)/2,mastR]);
 withReg(towerPart,RB,mast);
 const antenna=new T.Group(),antR=antP.dim[0]/2*KM,antY0=-14+antP.pos[1]*KM,antL=antP.dim[1]*KM;
 antenna.add(mastTube(antR*1.2,.5,0,antY0+.25,0,metal()),mastTube(antR,antL-.5,0,antY0+.5+(antL-.5)/2,0,mat(0xe9eee6)),mastTube(antR*.8,.15,0,antY0+antL-.07,0,mat(0xd7ded3)));
-withReg(relayPart('8 dBi fiberglass antenna','Radio','ANT, 8 dBi fiberglass omni for 915–918 MHz with an N-female base, ≈ 0.8–1.0 m long (📏 to be measured), on top of the mast. The radio is limited to TX ≤ 15 dBm, so 15 dBm + 8 dBi stays within ≈ 200 mW EIRP.',antenna,[0,antY0+antL*.6,antR]),RB,'ANT');
+withReg(relayPart('8 dBi fiberglass antenna','Radio','ANT, 8 dBi fiberglass omni for 915–918 MHz with an N-female base, ≈ 0.8–1.0 m long (estimated), on top of the mast. The radio is limited to TX ≤ 15 dBm, so 15 dBm + 8 dBi stays within ≈ 200 mW EIRP.',antenna,[0,antY0+antL*.6,antR]),RB,'ANT');
 // Box on the mast.
 const rWall=mat(0x82949b),rFace=RB.IH+RB.L+.04,relayHousing=new T.Group(),relayRear=new T.Group(),relayCover=new T.Group();
 shellMesh(ext(rr(RB.OL,RB.OW,.5),RB.F,-RB.F,rWall),relayRear);shellMesh(ext(ringS(RB.OL,RB.OW,.5,RB.IL,RB.IW,.25),RB.IH,0,rWall),relayRear);
@@ -780,14 +780,14 @@ shellMesh(ext(rr(RB.OL,RB.OW,.5),RB.L,RB.IH,mat(0x304d58)),relayCover);
 relayCover.add(text('KALASAG',4.6,.8,-3,2.4,rFace+.01,'#1f3540',100),text('MOBILE LoRa RELAY · 915–918 MHz',8,.5,-1.2,1.3,rFace+.01,'#36505c',70),text('12 V IN FROM THE BATTERY CASE AT THE FOOT',9.5,.45,-.3,-3.2,rFace+.01,'#36505c',70));
 for(const x of [-1,1])for(const y of [-1,1])relayCover.add(screw(x*(RB.OL/2-.45),y*(RB.OW/2-.45),rFace+.03,.15));
 mov(relayCover,RB.xo('@lid'));relayHousing.add(relayRear,relayCover);
-const relayBoxPart=withReg(boxPart('IP66 junction box','Outer shell',`IP66 box, ${RB.d.box.outside.join(' × ')} mm outside (inside 📏 to be measured), mounted landscape on the mast at ≈ ${(RS.boxCentre[1]/1000).toFixed(2)} m: SMA J2 up, cable gland J1 down so water drips away. The battery is not in this box.`,relayHousing,[RB.OL/2-.4,RB.OW/2-.4,rFace],true),RB,RB.d.box);
+const relayBoxPart=withReg(boxPart('IP66 junction box','Outer shell',`IP66 box, ${RB.d.box.outside.join(' × ')} mm outside (inside size estimated), mounted landscape on the mast at ≈ ${(RS.boxCentre[1]/1000).toFixed(2)} m: SMA J2 up, cable gland J1 down so water drips away. The battery is not in this box.`,relayHousing,[RB.OL/2-.4,RB.OW/2-.4,rFace],true),RB,RB.d.box);
 function relayModule(ref,name,spec,build,refs=[ref]){const g=new T.Group();build(g);mov(g,RB.xo(ref));const [x,y]=RB.c(ref);return withReg(boxPart(name,'Electronics',spec,g,[x,y,RB.z1(ref)+.2]),RB,...refs)}
-relayModule('PCB1','Perfboard (main board)',`PCB1, ${RB.get('PCB1').sizeText} perfboard (est.) on short standoffs on the box floor.`,g=>{const [x,y,]=RB.c('PCB1'),[w,h,t]=RB.s('PCB1'),z0=RB.z0('PCB1');g.add(box(w,h,t,perfMat(w,h),x,y,z0+t/2));boardPillars(g,x,y,w,h,0,z0,.12)});
-const relayController=relayModule('U1','ESP32-S3 N16R8 DevKit','U1, ESP32-S3 N16R8 DevKit, 40 pins (size and pin order of the ESP32-S3-DevKitC-1 v1.1 reference board, ≈ 64 × 26, ⚠️) on female headers. Radio SPI: NSS GPIO10, MOSI GPIO11, SCK GPIO12, MISO GPIO13; BUSY GPIO14, DIO1 GPIO15, NRST GPIO16, RXEN GPIO17. RTC I²C SDA GPIO8 / SCL GPIO9. Battery sense on GPIO1 through R1/R2 (100k / 20k); status on the board’s RGB LED (GPIO38). 5 V from the LM2596 on its 5V pin. Forwards survivor alerts to the console, TRAPPED first.',g=>s3Module(RB,'U1',g));
+relayModule('PCB1','Perfboard (main board)',`PCB1, ${RB.get('PCB1').sizeText} perfboard (estimated) on short standoffs on the box floor.`,g=>{const [x,y,]=RB.c('PCB1'),[w,h,t]=RB.s('PCB1'),z0=RB.z0('PCB1');g.add(box(w,h,t,perfMat(w,h),x,y,z0+t/2));boardPillars(g,x,y,w,h,0,z0,.12)});
+const relayController=relayModule('U1','ESP32-S3 N16R8 DevKit','U1, ESP32-S3 N16R8 DevKit, 40 pins (size and pin order of the ESP32-S3-DevKitC-1 v1.1 reference board, ≈ 64 × 26) on female headers. Radio SPI: NSS GPIO10, MOSI GPIO11, SCK GPIO12, MISO GPIO13; BUSY GPIO14, DIO1 GPIO15, NRST GPIO16, RXEN GPIO17. RTC I²C SDA GPIO8 / SCL GPIO9. Battery sense on GPIO1 through R1/R2 (100k / 20k); status on the board’s RGB LED (GPIO38). 5 V from the LM2596 on its 5V pin. Forwards survivor alerts to the console, TRAPPED first.',g=>s3Module(RB,'U1',g));
 const relayRadio=relayModule('U2','SX1262 LoRa radio','U2, SX1262 LoRa module on a carrier, 915–918 MHz (proposed: DX-SMART DX-LR30-900M22S; alternative: Ebyte E22-900M22S). TX is limited to 15 dBm: with the 8 dBi antenna that is ≈ 200 mW EIRP. RF through an IPEX pigtail to J2 and 3 m of coax to the antenna; TXEN tied to DIO2 at the module.',g=>radioModule(RB,'U2',g));
 const u3=RB.c('U3'),u3s=RB.s('U3');RB.pad.U3=RB.z1('U3');const relayRtcObj=rtcBoard(u3s[0],u3s[1],u3[0],u3[1],RB.z1('U3')-.3,termList(RB,'U3'));mov(relayRtcObj,RB.xo('U3'));
-const relayRtc=withReg(boxPart('DS3231 RTC module','Electronics','U3, DS3231 RTC with AT24C32 EEPROM and backup cell (≈ 38 × 22, ⚠️ listing) for relay timestamps: SDA GPIO8, SCL GPIO9, 3V3 from U1.',relayRtcObj,[u3[0],u3[1],RB.z1('U3')+.2]),RB,'U3');
-const relayBuck=relayModule('U4','LM2596 step-down converter','U4, LM2596 module (43 × 21, ⚠️ listing): 12 V in from S1, adjusted to 5.0 V with a meter before U1’s 5V pin is connected. ≤ 2 A without a heatsink.',g=>{
+const relayRtc=withReg(boxPart('DS3231 RTC module','Electronics','U3, DS3231 RTC with AT24C32 EEPROM and backup cell (≈ 38 × 22, estimated) for relay timestamps: SDA GPIO8, SCL GPIO9, 3V3 from U1.',relayRtcObj,[u3[0],u3[1],RB.z1('U3')+.2]),RB,'U3');
+const relayBuck=relayModule('U4','LM2596 step-down converter','U4, LM2596 module (43 × 21, estimated): 12 V in from S1, adjusted to 5.0 V with a meter before U1’s 5V pin is connected. ≤ 2 A without a heatsink.',g=>{
  const [x,y]=RB.c('U4'),[w,h]=RB.s('U4'),z0=RB.z0('U4'),zt=z0+.25;RB.pad.U4=zt;g.add(box(w,h,.14,mat(0x255fa8,{roughness:.6}),x,y,zt-.07));boardPillars(g,x,y,w,h,z0,zt-.14,.1);
  g.add(box(.6,.55,.35,blk(),x-.35,y+.3,zt+.175),box(.7,.7,.6,mat(0x2d3135),x+.4,y+.3,zt+.3),small('LM2596',.6,.14,x-.35,y+.3,zt+.355,'#cbd0cd'));
  for(const dx of [-1.2,1.2])g.add(cylZ(.36,.9,mat(0x253c56),x+dx,y+.25,zt+.45),cylZ(.34,.02,metal(),x+dx,y+.25,zt+.91));
@@ -798,14 +798,14 @@ const relayPassives=relayModule('R/C','12 V screw terminal','12 V screw terminal
  g.add(box(w,h,d,mat(0x2f8f4e),x,y,z0+d/2));for(const dx of [-.25,.25])g.add(cylZ(.14,.04,metal(),x+dx,y,z0+d+.01),small(dx<0?'12V':'GND',.4,.12,x+dx,y-.3,z0+d+.005,'#eeeeee'));
  pinMarks(g,RB,'R/C',z0+d+.01,{label:false});
 });
-relayModule('S1','Power switch S1','S1, rocker or toggle switch through the right wall (≈ 25 behind the panel, 📏 to be measured), between the gland J1 and the LM2596 input.',g=>{
+relayModule('S1','Power switch S1','S1, rocker or toggle switch through the right wall (≈ 25 behind the panel, estimated), between the gland J1 and the LM2596 input.',g=>{
  const [,y,z]=RB.c('S1'),[w,h,d]=RB.s('S1'),xi=RB.t('S1','1')[0],xw=RB.IL/2;g.add(box(xw-xi,h*.7,d*.7,blk(),(xi+xw)/2,y,z),box(.15,h,d,mat(0x2a3036),xw+.47,y,z),box(.25,h*.6,d*.5,mat(0xc92826),xw+.62,y,z));
  for(const t of ['1','2']){const [px,py,pz]=RB.t('S1',t);g.add(box(.25,.08,.06,gold(),px-.1,py,pz))}
 });
-relayModule('J1','Cable gland J1 (12 V in)','J1, PG7 / M12 cable gland in the bottom wall (≈ 15 inside the wall, ⚠️ listing). The 12 V lead from the battery case enters here; in+ goes to S1, in− to the LM2596 IN−.',g=>{
+relayModule('J1','Cable gland J1 (12 V in)','J1, PG7 / M12 cable gland in the bottom wall (≈ 15 inside the wall, estimated). The 12 V lead from the battery case enters here; in+ goes to S1, in− to the LM2596 IN−.',g=>{
  const [x,,z]=RB.c('J1'),yi=RB.t('J1','in+')[1],yw=-RB.IW/2,yo=RB.t('J1','out')[1];g.add(mastTube(.45,yi-yw,x,(yi+yw)/2,z,blk()),mastTube(.62,.15,x,yw+.08,z,mat(0x2a3036),6),mastTube(.55,yw-.4-yo,x,(yw-.4+yo)/2,z,mat(0x2a3036)),mastTube(.62,.1,x,yw-.45,z,mat(0x2a3036),6));
 });
-relayModule('J2','SMA bulkhead J2','J2, IPEX → SMA-F bulkhead pigtail in the top wall (⚠️ listing). The 3 m coax to the antenna screws on outside; 915–918 MHz.',g=>{
+relayModule('J2','SMA bulkhead J2','J2, IPEX → SMA-F bulkhead pigtail in the top wall (size estimated). The 3 m coax to the antenna screws on outside; 915–918 MHz.',g=>{
  const [x,,z]=RB.c('J2'),yi=RB.t('J2','IPEX')[1],yo=RB.t('J2','SMA')[1],yw=RB.IW/2;g.add(mastTube(.32,yw-yi,x,(yi+yw)/2,z,gold()),mastTube(.45,.12,x,yw-.08,z,metal()),mastTube(.45,.12,x,yw+.48,z,metal()),mastTube(.3,yo-yw-.4,x,(yw+.4+yo)/2,z,gold()));
 });
 // Battery case at the tripod foot, with the inline fuse and DC jack J3 at the battery end of the 12 V lead.
@@ -817,20 +817,20 @@ withReg(relayPart('Battery case at the tripod foot','Outer shell',`Weatherproof 
 const btP=RB.get('BT1'),bt0=siteV(btP.pos),bts=btP.dim.map(v=>v*KM),relayBattery=new T.Group();
 relayBattery.add(box(bts[0],bts[1]*.92,bts[2],mat(0x242b33),bt0.x+bts[0]/2,bt0.y+bts[1]*.46,bt0.z+bts[2]/2),box(bts[0],bts[1]*.08,bts[2],blk(),bt0.x+bts[0]/2,bt0.y+bts[1]*.96,bt0.z+bts[2]/2),text('12 V 7 Ah SLA',bts[0]*.7,.1,bt0.x+bts[0]/2,bt0.y+bts[1]*.5,bt0.z+bts[2]+.002,'#eff3ef',90));
 for(const [t,m] of [['+',mat(0xd65543)],['−',metal()]]){const v=siteV(btP.terminals[t]);relayBattery.add(box(.05,v.y-bt0.y-bts[1],.04,m,v.x,(v.y+bt0.y+bts[1])/2,v.z))}
-withReg(relayPart('12 V 7 Ah battery','Power','BT1, 12 V 7 Ah sealed lead-acid battery (151 × 65 × 94, ⚠️ standard size, ≈ 2.1 kg) in the case at the tripod foot. No charging circuit at the relay: between missions the battery is charged through DC jack J3, or swapped.',relayBattery,[bt0.x+bts[0]/2,bt0.y+bts[1],bt0.z+bts[2]/2]),RB,'BT1');
+withReg(relayPart('12 V 7 Ah battery','Power','BT1, 12 V 7 Ah sealed lead-acid battery (151 × 65 × 94, estimated standard size, ≈ 2.1 kg) in the case at the tripod foot. No charging circuit at the relay: between missions the battery is charged through DC jack J3, or swapped.',relayBattery,[bt0.x+bts[0]/2,bt0.y+bts[1],bt0.z+bts[2]/2]),RB,'BT1');
 const fP=RB.get('F1'),f0=siteV(fP.pos),fs=fP.dim.map(v=>v*KM),relayFuse=new T.Group();
 relayFuse.add(box(fs[0],fs[1],fs[2],blk(),f0.x+fs[0]/2,f0.y+fs[1]/2,f0.z+fs[2]/2),box(fs[0]*.4,fs[1]*.5,fs[2]*1.02,mat(0xd84b3a,{roughness:.35}),f0.x+fs[0]/2,f0.y+fs[1]/2,f0.z+fs[2]/2));
-const relayFusePart=withReg(relayPart('Inline 3 A fuse F1','Power','F1, inline 3 A blade fuse holder on the + wire right at the battery (≈ 40 × 20, ⚠️ listing), before DC jack J3, so a short anywhere on the pigtail, the lead or the charger lead blows it. It also carries the charging current (≤ 2.1 A).',relayFuse,[f0.x+fs[0]/2,f0.y+fs[1],f0.z+fs[2]/2]),RB,'F1');
+const relayFusePart=withReg(relayPart('Inline 3 A fuse F1','Power','F1, inline 3 A blade fuse holder on the + wire right at the battery (≈ 40 × 20, estimated), before DC jack J3, so a short anywhere on the pigtail, the lead or the charger lead blows it. It also carries the charging current (≤ 2.1 A).',relayFuse,[f0.x+fs[0]/2,f0.y+fs[1],f0.z+fs[2]/2]),RB,'F1');
 const jP=RB.get('J3'),j0=siteV(jP.pos),js=jP.dim.map(v=>v*KM),relayJack=new T.Group();
 relayJack.add(box(js[0]*.55,js[1],js[2],blk(),j0.x+js[0]*.725,j0.y+js[1]/2,j0.z+js[2]/2),box(js[0]*.45,js[1]*.7,js[2]*.7,mat(0x30343a,{roughness:.4}),j0.x+js[0]*.225,j0.y+js[1]/2,j0.z+js[2]/2),box(js[0]*.1,js[1]*.72,js[2]*.72,mat(0xd84b3a,{roughness:.35}),j0.x+js[0]*.42,j0.y+js[1]/2,j0.z+js[2]/2));
-const relayJackPart=withReg(relayPart('DC jack J3','Power','J3, 5.5 × 2.1 mm DC jack, centre positive (⚠️ listing), on the battery pigtail after F1, inside the battery case. The two-core 12 V lead to the mast box ends in the matching plug. Between missions the lead is unplugged and the charger (12 V SLA, ≤ 2.1 A, auto shut-off) plugs in here, so the battery is charged without opening either box.',relayJack,[j0.x+js[0]/2,j0.y+js[1],j0.z+js[2]/2]),RB,'J3');
+const relayJackPart=withReg(relayPart('DC jack J3','Power','J3, 5.5 × 2.1 mm DC jack, centre positive (size estimated), on the battery pigtail after F1, inside the battery case. The two-core 12 V lead to the mast box ends in the matching plug. Between missions the lead is unplugged and the charger (12 V SLA, ≤ 2.1 A, auto shut-off) plugs in here, so the battery is charged without opening either box.',relayJack,[j0.x+js[0]/2,j0.y+js[1],j0.z+js[2]/2]),RB,'J3');
 // Coax: J2 → along the mast → antenna, following the layout route. Clamps and U-bolts hold box and antenna.
 relayRoot.updateMatrixWorld(true);const boxToSite=q=>relayBox.localToWorld(new T.Vector3(...RB.P(q)));
 const rfNet=RB.d.nets.find(n=>n.id==='ANT'),rfLink=rfNet.links.find(l=>l[0]==='J2.SMA'),coaxPts=[boxToSite(RB.get('J2').terminals.SMA),...rfLink[2].map(siteV),siteV(RB.get('ANT').terminals.N)];
 const coax=new T.Group();coax.add(new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3(coaxPts,false,'centripetal'),220,.022,10),mat(0x252c33)));
 const coaxJ2=RB.P(RB.get('J2').terminals.SMA);
 for(const y of [-2,0,2,4,6])coax.add(mastTube(mastR*1.5,.06,-.07,y,0,blk()));
-withReg(relayPart('3 m low-loss coax (N ↔ SMA)','Radio','3 m LMR-240-class coax (✅ length from the listing): SMA-M on J2 at the box top, up the mast with cable ties, N-M into the antenna. The drawn run is ≈ '+(RB.d.cables.find(c=>c.net==='ANT').drawnLength/1000).toFixed(2)+' m, leaving slack.',coax,[-.06,(relayBoxCentre.y+mastTopY)/2,.05]),RB,RS.coax);
+withReg(relayPart('3 m low-loss coax (N ↔ SMA)','Radio','3 m LMR-240-class coax (length estimated from the shop listing): SMA-M on J2 at the box top, up the mast with cable ties, N-M into the antenna. The drawn run is ≈ '+(RB.d.cables.find(c=>c.net==='ANT').drawnLength/1000).toFixed(2)+' m, leaving slack.',coax,[-.06,(relayBoxCentre.y+mastTopY)/2,.05]),RB,RS.coax);
 const hardware=new T.Group(),ub=(y,r)=>{const zb=relayBoxCentre.z-KM*30,pts=[[r,y,zb]];for(let i=0;i<=12;i++){const a=Math.PI*i/12;pts.push([Math.cos(a)*r,y,-Math.sin(a)*r])}pts.push([-r,y,zb]);return tube(pts,.01,0xbac2cb)};
 for(const dy of [-.22,.22]){hardware.add(ub(relayBoxCentre.y+dy,mastR+.015),box(RB.OL*KM*10*.5,.05,.02,metal(),0,relayBoxCentre.y+dy,relayBoxCentre.z-KM*30-.012))}
 hardware.add(mastTube(antR*1.5,.3,0,mastTopY+.05,0,metal()),mastTube(mastR*1.3,.2,0,mastTopY-.1,0,metal()));
@@ -875,31 +875,31 @@ consoleLid.add(text('KALASAG · CONSOLE',5.2,.5,-1.6,2.3,cFace+.01,'#1f2f38'),te
 {const [bx,by]=CN.c('U4');for(let i=0;i<5;i++)for(let j=0;j<3;j++)consoleLid.add(cylZ(.09,.02,mat(0x0b0d0f),bx-.8+i*.4,by-.4+j*.4,cFace+.005))}
 for(const x of [-1,1])for(const y of [-1,1])consoleLid.add(screw(x*(CN.OL/2-.4),y*(CN.OW/2-.4),cFace+.03,.12));
 mov(consoleLid,CN.xo('@lid'));consoleCase.add(consoleLid);
-const cpCase=withReg(consolePart('Transceiver case','Outer shell',`Console case ≈ ${CN.d.box.outside.join(' × ')} mm outside, ${CN.d.box.inside.join(' × ')} inside (📏 to be measured; the 100 × 60 × 25 case in the BOM is too low). USB cut-out on the left wall, SMA bulkhead on the right, sound holes in the lid over the buzzer.`,consoleCase,[CN.OL/2-.4,CN.OW/2-.4,cFace],true),CN,CN.d.box);
-consoleModule('PCB1','Perfboard (main board)','Assembly',`PCB1, ${CN.get('PCB1').sizeText} perfboard (est.) on short standoffs on the case floor.`,g=>{const [x,y]=CN.c('PCB1'),[w,h,t]=CN.s('PCB1'),z0=CN.z0('PCB1');g.add(box(w,h,t,perfMat(w,h),x,y,z0+t/2));boardPillars(g,x,y,w,h,0,z0,.1)});
-const cpEsp=consoleModule('U1','ESP32-S3 N16R8 DevKit','Electronics','U1, ESP32-S3 N16R8 DevKit, 40 pins (size and pin order of the ESP32-S3-DevKitC-1 v1.1 reference board, ≈ 64 × 26, ⚠️), powered and connected over USB from the laptop. Radio SPI: NSS GPIO10, MOSI GPIO11, SCK GPIO12, MISO GPIO13; BUSY GPIO14, DIO1 GPIO15, NRST GPIO16, RXEN GPIO17. RTC I²C SDA GPIO8 / SCL GPIO9; buzzer on GPIO18; status on the board’s RGB LED (GPIO38). Its 3V3 pin supplies the radio, RTC and buzzer.',g=>s3Module(CN,'U1',g));
+const cpCase=withReg(consolePart('Transceiver case','Outer shell',`Console case ≈ ${CN.d.box.outside.join(' × ')} mm outside, ${CN.d.box.inside.join(' × ')} inside (estimated; the 100 × 60 × 25 case in the BOM is too low). USB cut-out on the left wall, SMA bulkhead on the right, sound holes in the lid over the buzzer.`,consoleCase,[CN.OL/2-.4,CN.OW/2-.4,cFace],true),CN,CN.d.box);
+consoleModule('PCB1','Perfboard (main board)','Assembly',`PCB1, ${CN.get('PCB1').sizeText} perfboard (estimated) on short standoffs on the case floor.`,g=>{const [x,y]=CN.c('PCB1'),[w,h,t]=CN.s('PCB1'),z0=CN.z0('PCB1');g.add(box(w,h,t,perfMat(w,h),x,y,z0+t/2));boardPillars(g,x,y,w,h,0,z0,.1)});
+const cpEsp=consoleModule('U1','ESP32-S3 N16R8 DevKit','Electronics','U1, ESP32-S3 N16R8 DevKit, 40 pins (size and pin order of the ESP32-S3-DevKitC-1 v1.1 reference board, ≈ 64 × 26), powered and connected over USB from the laptop. Radio SPI: NSS GPIO10, MOSI GPIO11, SCK GPIO12, MISO GPIO13; BUSY GPIO14, DIO1 GPIO15, NRST GPIO16, RXEN GPIO17. RTC I²C SDA GPIO8 / SCL GPIO9; buzzer on GPIO18; status on the board’s RGB LED (GPIO38). Its 3V3 pin supplies the radio, RTC and buzzer.',g=>s3Module(CN,'U1',g));
 const cpRadio=consoleModule('U2','SX1262 LoRa radio','Radio','U2, SX1262 LoRa module on a carrier, 915–918 MHz (proposed: DX-SMART DX-LR30-900M22S; alternative: Ebyte E22-900M22S), on 3V3 from U1. RXEN on GPIO17; TXEN tied to DIO2 at the module. RF through an IPEX pigtail to the SMA bulkhead J2.',g=>radioModule(CN,'U2',g));
 const cu3=CN.c('U3'),cu3s=CN.s('U3');CN.pad.U3=CN.z1('U3');const cpRtcObj=rtcBoard(cu3s[0],cu3s[1],cu3[0],cu3[1],CN.z1('U3')-.3,termList(CN,'U3'));mov(cpRtcObj,CN.xo('U3'));
-const cpRtc=withReg(consolePart('DS3231 RTC','Electronics','U3, DS3231 RTC with AT24C32 EEPROM and backup cell (≈ 38 × 22, ⚠️ listing) on 3V3: SDA GPIO8, SCL GPIO9.',cpRtcObj,[cu3[0],cu3[1],CN.z1('U3')+.2]),CN,'U3');
-const cpBuzzer=consoleModule('U4','Buzzer module (3V3, active-low)','Electronics','U4, active buzzer module (≈ 33 × 13, ⚠️ listing) on 3V3 from U1, I/O driven active-low by GPIO18 (the module has its own transistor). Sound holes in the lid sit above it.',g=>{
+const cpRtc=withReg(consolePart('DS3231 RTC','Electronics','U3, DS3231 RTC with AT24C32 EEPROM and backup cell (≈ 38 × 22, estimated) on 3V3: SDA GPIO8, SCL GPIO9.',cpRtcObj,[cu3[0],cu3[1],CN.z1('U3')+.2]),CN,'U3');
+const cpBuzzer=consoleModule('U4','Buzzer module (3V3, active-low)','Electronics','U4, active buzzer module (≈ 33 × 13, estimated) on 3V3 from U1, I/O driven active-low by GPIO18 (the module has its own transistor). Sound holes in the lid sit above it.',g=>{
  const [x,y]=CN.c('U4'),[w,h]=CN.s('U4'),z0=CN.z0('U4'),zt=z0+.35;CN.pad.U4=zt;g.add(box(w,h,.12,mat(0x1d57ac,{roughness:.6}),x,y,zt-.06));boardPillars(g,x,y,w,h,z0,zt-.12,.06);
  g.add(cylZ(.55,CN.z1('U4')-zt,blk(),x+.6,y,(CN.z1('U4')+zt)/2),cylZ(.12,.02,mat(0x050607),x+.6,y,CN.z1('U4')+.01),ring(.5,.025,metal(),x+.6,y,CN.z1('U4')));
  ic(g,x-.6,y,zt+.065,.3,.25,3);smd(g,x-.95,y+.3,zt+.035);pinMarks(g,CN,'U4',zt+.002);
 });
-consoleModule('J2','SMA bulkhead J2','Radio','J2, IPEX → SMA-F bulkhead pigtail through the right wall (⚠️ listing); the mag-mount antenna lead screws on outside. 915–918 MHz.',g=>{
+consoleModule('J2','SMA bulkhead J2','Radio','J2, IPEX → SMA-F bulkhead pigtail through the right wall (size estimated); the mag-mount antenna lead screws on outside. 915–918 MHz.',g=>{
  const [,y,z]=CN.c('J2'),xi=CN.t('J2','IPEX')[0],xo=CN.t('J2','SMA')[0],xw=CN.IL/2,cx=(r,a,b,m)=>{const o=mastTube(r,b-a,(a+b)/2,y,z,m);o.rotation.z=Math.PI/2;return o};
  g.add(cx(.32,xi,xw,gold()),cx(.45,xw-.14,xw-.02,metal()),cx(.45,xw+.42,xw+.54,metal()),cx(.3,xw+.4,xo,gold()));
 });
-consoleModule('USB','USB cut-out','Outer shell','Cut-out in the left wall lined up with the DevKit USB port (≈ 8 × 6; USB-C on the reference board; position 📏 to be measured on the purchased board).',g=>{
+consoleModule('USB','USB cut-out','Outer shell','Cut-out in the left wall lined up with the DevKit USB port (≈ 8 × 6; USB-C on the reference board; position estimated).',g=>{
  const [,y,z]=CN.c('USB'),[,h,d]=CN.s('USB'),xw=-CN.IL/2;g.add(box(.42,h,d,mat(0x050607),xw-.2,y,z),box(.06,h+.25,d+.25,mat(0x22303a),xw-.43,y,z));
 });
 const lp=CN.c('LAPTOP'),lps=CN.s('LAPTOP'),usbCable=new T.Group();
 usbCable.add(box(lps[0],lps[1],lps[2],mat(0x6a7580,{transparent:true,opacity:.35,depthWrite:false}),...lp),box(.8,.45,.35,metal(),lp[0]+lps[0]/2+.4,CN.t('LAPTOP','USB')[1],CN.t('LAPTOP','USB')[2]),text('LAPTOP USB',lps[0]*.9,.4,lp[0],lp[1],lp[2]+lps[2]/2+.01,'#dfe7ea',80));
 {const [ux,uy,uz]=CN.t('USB','outer');usbCable.add(box(.9,.5,.4,blk(),ux-.45,uy,uz),box(.45,.35,.25,metal(),ux+.1,uy,uz))}
-mov(usbCable,CN.xo('LAPTOP'));const cpUsb=withReg(consolePart('USB cable to the laptop','Power / data','USB cable from the BDRRMC laptop (USB-C on the reference board; drawn as a ghost; length 📏 to be measured). It carries 5 V and serial data to U1 through the left-wall cut-out.',usbCable,[lp[0],lp[1],lp[2]+lps[2]/2]),CN,'LAPTOP','USB');
+mov(usbCable,CN.xo('LAPTOP'));const cpUsb=withReg(consolePart('USB cable to the laptop','Power / data','USB cable from the BDRRMC laptop (USB-C on the reference board; drawn as a ghost; length estimated). It carries 5 V and serial data to U1 through the left-wall cut-out.',usbCable,[lp[0],lp[1],lp[2]+lps[2]/2]),CN,'LAPTOP','USB');
 const ap=CN.c('ANT'),aps=CN.s('ANT'),aB=CN.P(CN.get('ANT').pos),whip=new T.Group(),aCx=ap[0],aCy=ap[1];
 {const r=aps[0]/2,up=(rad,z0,z1,m)=>cylZ(rad,z1-z0,m,aCx,aCy,(z0+z1)/2);whip.add(up(r,aB[2],aB[2]+.35,blk()),up(r*.85,aB[2]+.35,aB[2]+.4,metal()),up(.25,aB[2]+.4,aB[2]+1.4,blk()),up(.07,aB[2]+1.4,aB[2]+aps[2],blk()),up(.11,aB[2]+aps[2]-.1,aB[2]+aps[2],blk()))}
-mov(whip,CN.xo('ANT'));const cpWhip=withReg(consolePart('3 dBi magnetic-mount antenna','Radio','ANT, 3 dBi 915–918 MHz whip on a magnetic base (≈ 163 tall, 📏 to be measured) on its own 1.5–3 m lead, set on a steel surface beside the console; the lead screws onto J2.',whip,[aCx,aCy,aB[2]+aps[2]*.7]),CN,'ANT');
+mov(whip,CN.xo('ANT'));const cpWhip=withReg(consolePart('3 dBi magnetic-mount antenna','Radio','ANT, 3 dBi 915–918 MHz whip on a magnetic base (≈ 163 tall, estimated) on its own 1.5–3 m lead, set on a steel surface beside the console; the lead screws onto J2.',whip,[aCx,aCy,aB[2]+aps[2]*.7]),CN,'ANT');
 function consoleLead(a,ap,b,bp,color,sag=.15,route,r=.035){const mesh=new T.Mesh(new T.BufferGeometry(),mat(color));mesh.userData.part=a;mesh.userData.wire=1;consoleHarness.add(mesh);consolePick.push(mesh);const tg=wireNet&&railTag(wireNet),tag=tg?wireTag(tg):null;if(tag)consoleHarness.add(tag);consoleLeads.push({a,ap,b,bp,mesh,sag,route,r,lane:wireLane,tag,nid:wireNet?.id})}
 const consoleRef={U1:cpEsp,U2:cpRadio,U3:cpRtc,U4:cpBuzzer,J2:consoleParts.find(p=>p.name==='SMA bulkhead J2'),USB:consoleParts.find(p=>p.name==='USB cut-out'),LAPTOP:cpUsb,ANT:cpWhip};
 const consoleModel=wireModel('console'),consolePv=makeBodies('console',CN,consolePart),consoleEnd=(r,t)=>consolePv[r]?[0,0,0]:CN.t(r,t);for(const k in consolePv)consoleRef[k]=consolePv[k].part;
@@ -924,18 +924,18 @@ const modelSources={
  'IFR18650 LiFePO4 backup cells':{status:'Generic model',kind:'candidate',detail:'18650/LiFePO4 shape models exist, but the proposal does not select a cell brand. Treat the sleeve and terminal style here as representative.',links:[['18650 / LiFePO4 cell model library','https://www.3dcontentcentral.com/download-model.aspx?catalogid=171&id=1350575']]},
  'RGB status indicator':{status:'Generic model',kind:'candidate',detail:'KiCad publishes a 5 mm four-lead RGB LED STEP model. The proposal does not identify a LED package. Viewer lens, bezel and leads are representative.',links:[['KiCad RGB LED STEP','https://github.com/KiCad/kicad-packages3D/blob/master/LED_THT.3dshapes/LED_D5.0mm-4_RGB.step']]},
  'Low-battery indicator':{status:'Generic model',kind:'candidate',detail:'KiCad publishes generic through-hole LED models; exact red LED package and bezel remain unspecified.',links:[['KiCad 3 mm LED STEP','https://github.com/KiCad/kicad-packages3D/blob/master/LED_THT.3dshapes/LED_D3.0mm.step']]},
- '3 dBi 915 MHz whip antenna':{status:'Generic model',kind:'candidate',detail:'Generic 3 dBi 915 MHz SMA whip, ≈ 100–110 mm (📏 to be measured). It replaces the internal helical antenna of the earlier concept.',links:[]},
+ '3 dBi 915 MHz whip antenna':{status:'Generic model',kind:'candidate',detail:'Generic 3 dBi 915 MHz SMA whip, ≈ 100–110 mm (estimated). It replaces the internal helical antenna of the earlier concept.',links:[]},
  'TRAPPED flip guard':{status:'Generic model',kind:'candidate',detail:'Published flip-up covers exist. The reference is a generic PC-button cover, not a confirmed fit or rated guard for the specified waterproof switch.',links:[['Published flip-up button cover STL','https://cults3d.com/en/3d-model/tool/square-flip-up-button-cover']]},
  'Wall mounting plate & anchors':{status:'Custom design',kind:'custom',detail:'Mounting plate and anchor arrangement are custom to this concept, not a selected product CAD model.',links:[]},
  'Internal wiring harness':{status:'Custom layout',kind:'custom',detail:'Wiring routes are drawn for the concept; no imported or electrically validated harness model.',links:[]},
- 'DC jack J1':{status:'Unspecified part',kind:'custom',detail:'Panel DC jack for the 5 V adapter, 5.5 × 2.1 mm; its cut-out is to be measured (📏).',links:[]}
+ 'DC jack J1':{status:'Unspecified part',kind:'custom',detail:'Panel DC jack for the 5 V adapter, 5.5 × 2.1 mm; its cut-out size is estimated.',links:[]}
 };
 const switchSource={status:'Candidate model',kind:'candidate',detail:'IP67 panel-button CAD exists (for example Bulgin MAV0120). The proposal gives colors and waterproof rating but no part number. These sources do not prove an exact match for the three buttons shown.',links:[['Bulgin IP67 button and CAD listing','https://www.bulgin.com/pdf/pdf.php?sku=MAV0120%2F3D'],['NKK IP-rated button CAD catalog','https://www.nkkswitches.com/products/ip-rated/']]};
 for(const name of ['SAFE sealed pushbutton','NEED HELP sealed pushbutton','TRAPPED sealed pushbutton'])modelSources[name]=switchSource;
 const enclosureSource={status:'Candidate model',kind:'candidate',detail:'Manufacturer STEP models exist for IP65 ABS enclosures, for example Haewa 2365. The KALASAG cutouts, recessed face, dimensions and mounting layout here are custom and not selected product CAD.',links:[['Haewa ABS 2365 STEP resources','https://www.haewa.com/products/enclosures/small-enclosures/small-enclosures-detail/details/2365-0808-05-00']]};
 for(const name of ['ABS front cover & recessed panel','Fixed rear enclosure & gasket'])modelSources[name]=enclosureSource;
 const componentSheet='https://docs.google.com/spreadsheets/d/1QLaJ-uK42XSZoBPESpl_FkiHE4a3wLdfT5JuzkQpVLM/edit?gid=0';
-for(const p of [...parts,...relayParts,...consoleParts])p.source={status:'Parts register',kind:'custom',detail:'Sizes, positions and pins come from the parts register and its layout data (data/kalasag-layout.js, 2026-11-27). Shapes are representative. Size sources: ✅ datasheet, ⚠️ shop listing, 📏 to be measured.',links:[['Authoritative component sheet',componentSheet],['Parts register (CSV)',registerCSV],...(p.reg?.ds||[]).map(u=>['Datasheet: '+host(u),u]),['Documents alignment','references/documents-alignment.md']]};
+for(const p of [...parts,...relayParts,...consoleParts])p.source={status:'Parts register',kind:'custom',detail:'Sizes, positions and pins come from the parts register and its layout data (data/kalasag-layout.js, 2026-11-27). Shapes are representative. Size sources: datasheet or estimations (shop listing, reference board or planning estimate).',links:[['Authoritative component sheet',componentSheet],['Parts register (CSV)',registerCSV],...(p.reg?.ds||[]).map(u=>['Datasheet: '+host(u),u]),['Documents alignment','references/documents-alignment.md']]};
 
 // Replaceable, editable component bodies. Attachment coordinates remain with each part.
 const byName=name=>parts.find(p=>p.name===name);
