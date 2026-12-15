@@ -99,7 +99,7 @@ To rebuild: `python tools/brgy175/build_map.py fetch RAW_DIR`, then `… build R
 
 **Exploded view.** Parts move apart in height layers (floor, under the board, board, modules), each layer toward the lid by its own step, about twice the earlier separation. Inside a layer the parts are packed side by side in rows with gaps, from their bounding boxes, so none hides another. Wall parts move out through their wall, outside parts (antennas, adapter, laptop cable) follow the wall part they plug into, and the lid moves well clear to the right. Wires stay attached. The Measured view uses the same packing.
 
-**Schematic** and **Layout** open the device's drawings as pages: Schematic has Schematic, Pin map, Parts and datasheets; Layout has top view, side sections, device in use and size table. **Multisim** shows the seven sub-circuits (what each checks, the expected numbers, the result and its circuit and graph images; "Not run yet" until they are run). Zoom and pan the drawings. The pages carry only the drawing: the build checklists, the firmware pin header and the design and layout notes are in `documents/notes/hardware/build-plan.md` (documents repo).
+**Schematic** and **Layout** open the device's drawings as pages: Schematic has Schematic, Pin map, Parts and datasheets, Power diagram, Wiring and the Hardware architecture of all three devices; Layout has top view, side sections, device in use and size table, then the placement drawings (node: nodes in a five-storey block, where in the room, mounting height, wall fixing detail; relay: setup with mast, guy ropes and roof). These are the drawings of the hardware plan set, except its site plans, which show the real deployment and stay off this site. **Multisim** shows the seven sub-circuits (what each checks, the expected numbers, the result and its circuit and graph images; "Not run yet" until they are run). Zoom and pan the drawings. The pages carry only the drawing: the build checklists, the firmware pin header and the design and layout notes are in `documents/notes/hardware/build-plan.md` (documents repo).
 
 ### Current flow: what drives the animation
 
@@ -117,7 +117,7 @@ Both views read the same data file, `data/kalasag-layout.js`, generated from the
 To refresh the generated files, in the team's documents folder:
 
 - `node documents/tools/kalasag-layout/export-3d.mjs` writes `data/kalasag-layout.js`, `references/parts-register.csv` and the simulation pack (`data/kalasag-simulation.js`, `references/simulation/`: the netlists, and any result images saved in `documents/notes/hardware/simulation/results/` as `NN-name-circuit.png` / `NN-name-graph.png`).
-- `node documents/tools/kalasag-layout/serve.mjs`, then open `http://127.0.0.1:8765/export`, renders every page of the three `*-layout.drawio` files and the three `*-revC.drawio` schematics to `references/drawings/*.svg` and `data/kalasag-drawings.js` (it needs internet for the draw.io viewer).
+- `node documents/tools/kalasag-layout/serve.mjs`, then open `http://127.0.0.1:8765/export`, renders every page of the three `*-layout.drawio` files and the three `*-revC.drawio` schematics, then each device's power diagram, wiring sheet and the hardware architecture, and the node and relay placement drawings, to `references/drawings/*.svg` and `data/kalasag-drawings.js` (it needs internet for the draw.io viewer).
 
 ## Design notes
 
@@ -169,7 +169,7 @@ The KALASAG Proposal, §6, gives the system context. Component selection follows
 - `radio.js`, `heat.js`, `heat-worker.js`: the link budget (used by the links and the heatmap), the heatmap, and its tracing in web workers
 - `map-kit.js`, `site-map-175.js`, `site-map.js`: the simulation's maps (shared parts, Barangay 175, illustrative); `data/brgy175-map.js` is made by `tools/brgy175/build_map.py`, which also writes `tools/brgy175/area/brgy175-area.zip` (the area file for LiPAD)
 - `data/kalasag-layout.js`: generated layout data (do not edit by hand; regenerate from the documents)
-- `data/kalasag-drawings.js`, `references/drawings/`: exported schematic and layout drawing pages (generated; do not edit by hand)
+- `data/kalasag-drawings.js`, `references/drawings/`: exported schematic, layout, power, wiring, architecture and placement drawing pages (generated; do not edit by hand)
 - `data/kalasag-simulation.js`, `references/simulation/`: the Multisim sub-circuits, their netlists and result images (generated; do not edit by hand)
 - `references/`: parts register copy, documents alignment record and earlier audits
 - `kalasag_distress_node_3d.html`: compatibility redirect for the original URL
