@@ -1,8 +1,8 @@
 /* The illustrative map of the real-world simulation (the second map; site-map-175.js is the real one). Typical of North
    Caloocan neighbourhoods; not a survey of Barangay 175: no building on it stands for a real one. Flat, drawn at true size,
    about 800 × 950 m. Four settings with one survivor node each: A dense area, B subdivision, C main road, D NHA blocks; the
-   school (spot H), chapel, covered court, midway building (spot M), open lot (spot E) and, about 620 m from the houses
-   (assumed), the barangay hall with the health centre. A seeded generator places the filler, so every load draws the same
+   school (spot H), chapel, covered court, midway building (spot M), open lot (spot E) and, about 620 m from the houses,
+   the barangay hall with the health centre. A seeded generator places the filler, so every load draws the same
    map. Drawing and radio: map-kit.js. */
 window.SiteMaps.add('illustrative', 'Illustrative', function () {
 'use strict';
@@ -200,7 +200,7 @@ function build(world, U) {
 const relay = (key, name, where, extra = {}) => ({ key, name, where, g: 0, ...SPOTS[key], ...extra });
 return {
   label: 'Illustrative', note: NOTE, title: 'a true-size illustrative map',
-  scene: 'Drawn at true size, about 800 × 950 m: A dense area, B subdivision, C main road, D NHA blocks (pick D\'s floor in Placement), one node each. The relay spots are on high ground: P1 on an NHA block roof, P2 on a four-storey building by the main road, H on the school roof, M on the midway building; E is on the ground. The barangay hall is about 620 m from the houses (assumed).',
+  scene: 'Drawn at true size, about 800 × 950 m: A dense area, B subdivision, C main road, D NHA blocks (pick D\'s floor in Placement), one node each. The relay spots are on high ground: P1 on an NHA block roof, P2 on a four-storey building by the main road, H on the school roof, M on the midway building; E is on the ground. The barangay hall is about 620 m from the houses.',
   blockNote: 'The NHA block\'s size and layout are illustrative until the pilot building is confirmed (SDP).',
   bounds: BOUNDS, storey: 3, buildings: B, fences: FENCES, trees: TREES, areas: AREAS, views: VIEWS, ground: GROUND, groundY: () => 0,
   // One node per setting. site: how strongly it shakes against the reference house (upper floors sway more; illustrative).

@@ -7,8 +7,8 @@
    diffraction, whichever loses less, and over hilltops where the map has ground heights; tree canopy by Weissberger's model);
    + debris loss at the nodes (what-if); − cable and connector loss at each end; against the SX1262 sensitivity for the
    spreading factor (noise floor −117 dBm at BW 125 kHz + the SNR limit).
-   TX: node and console 21 dBm (S3-05 radio sheet, assumed); relay 15 dBm, the cap for ≈ 200 mW EIRP with its 8 dBi antenna.
-   Antennas from the parts register: node whip 3 dBi, relay 8 dBi, console 3 dBi. Cable losses are estimates (⚠️). */
+   TX: node and console 21 dBm (S3-05 radio sheet); relay 15 dBm, the cap for ≈ 200 mW EIRP with its 8 dBi antenna.
+   Antennas from the parts register: node whip 3 dBi, relay 8 dBi, console 3 dBi. Cable losses per end: CABLE below. */
 (function () {
 'use strict';
 const LAMBDA = 299.792458 / 915, FSPL1 = 20 * Math.log10(915e6) - 147.55, NOISE = -117, FADE_MARGIN = 10, RELAY_TX = 15;
