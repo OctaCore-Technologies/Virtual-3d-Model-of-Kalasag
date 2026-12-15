@@ -8,12 +8,13 @@ All of these live in the team's `documents/` folder, not in this repo.
 
 | Document | What the model takes from it |
 | --- | --- |
-| `notes/hardware/module_list_with_datasheets.csv` (the parts register; copy in [parts-register.csv](parts-register.csv)) | Part names, quantities, sizes, size source (datasheet or estimations) and datasheet links. Shown under each part's description. |
+| `notes/hardware/module_list_with_datasheets.csv` (the parts register; copy in [parts-register.csv](parts-register.csv)) | Part names, quantities, sizes and datasheet links. Shown under each part's description. |
 | `notes/hardware/layout-data.json` → `data/kalasag-layout.js` | Case sizes, every part's position and size, pin positions, nets, relay site positions and cable routes. Both views build from this file only. |
-| `tools/kalasag-layout/pins-s3.mjs` and `diagrams/*-revC.drawio` | The shared ESP32-S3 N16R8 pin map (radio SPI GPIO10–13, BUSY 14, DIO1 15, NRST 16, RXEN 17, I²C 8 / 9; node buttons and INT1 on GPIO4–7, LEDs on 39–42, battery sense on 1; relay battery sense 1 and status LED 38; console buzzer 18 and status LED 38), carried in the nets of the layout data. The three Rev C schematics (Schematic, Pin map, Parts and datasheets; no change notes) are exported to `references/drawings/*-revc-*.svg` and shown under **Devices → Schematic**. Since 2026-11-29 the pages carry only the drawing (pin map = pin table with a short Function column); the checklists, `pins_*.h` and the notes are in `notes/hardware/build-plan.md`. |
+| `tools/kalasag-layout/pins-s3.mjs` and `diagrams/*-revC.drawio` | The shared ESP32-S3 N16R8 pin map (radio SPI GPIO10–13, BUSY 14, DIO1 15, NRST 16, RXEN 17, I²C 8 / 9; node buttons and INT1 on GPIO4–7, LEDs on 39–42, battery sense on 1; relay battery sense 1; console buzzer 18; relay and console status on the board's RGB LED, GPIO48, and the microSD slot on GPIO38–40), carried in the nets of the layout data. The three Rev C schematics (Schematic, Pin map, Parts and datasheets; no change notes) are exported to `references/drawings/*-revc-*.svg` and shown under **Devices → Schematic**. Since 2026-11-29 the pages carry only the drawing (pin map = pin table with a short Function column); the checklists, `pins_*.h` and the notes are in `notes/hardware/build-plan.md`. |
 | `diagrams/*-layout.drawio` | The drawn layouts the 3D positions must match (same layout run). Exported page by page to `references/drawings/` and shown under **Devices → Layout**. |
 | `notes/hardware/simulation-plan.md`, `notes/hardware/simulation/*.cir` | The seven Multisim sub-circuits, their expected results and (once run) the results and images, exported to `data/kalasag-simulation.js` and `references/simulation/` and shown under **Multisim → 1–7**. |
 | `notes/hardware/relay-battery-sizing.md` | Relay battery outside the box, fuse at the battery end. |
+| Team decisions of 2026-12-14 | ESP32-S3 N16R8 CAM board (Freenove type, 40-pin) on the relay and console, camera not fitted, microSD card as the backup log of received alerts; a plain ESP32-S3 N16R8 board with the same pin order on the node; relay mast a 3.2 m C-stand. |
 | Team decisions of 2026-11-27 | ESP32-S3 N16R8 DevKit (40-pin) on all three devices, no PCF8574 on the node; 915–918 MHz band; relay battery in its own case; node with three IFR18650 cells in parallel (1S3P) and an external whip on an SMA bulkhead. |
 
 ## What changed
@@ -51,14 +52,14 @@ All of these live in the team's `documents/` folder, not in this repo.
 | All | Real-world simulation (`deployment.js`): three houses with node spots, relay spots P1 / P2 / H / E with an Auto rule, console and laptop at the barangay hall, an illustrative link budget, a scripted run, Data flow and the Survivor UI. Device models are copies of the assembled 3D models. | plan-drawings-nav-simulation, Part 3 |
 | Tests | `tests/browser-check.cjs`: 26 node parts (no PCF8574), relay 18, console 11; free cam default, viewpoints, Orbit toggle, no overlapping labels at full separation, wires attached, the routes and pages, the real-world simulation and the Survivor UI (updated 2026-11-29, not run: Playwright not installed). | — |
 
-## Sizes marked estimations
+### CAM board and plain values (2026-12-14, `feat/cam-board-plain-values`)
 
-- Node case inside size and wall thickness, button depth behind the panel, cell holders, standoff height, whip length, DC jack and power switch cut-outs.
-- Relay box inside size, power switch S1, mast tube diameter and leg spread, antenna length.
-- Console case inside size, USB cut-out position (micro-USB or USB-C, per the bought board), magnetic-mount antenna height.
-- Module sizes taken from shop listings (DS3231, ICM-20948 board, TP5000, BMS, LM2596, buzzer module, radio carrier).
-- The ESP32-S3 N16R8 board: size and pin order are the DevKitC-1 v1.1 stand-in until the bought board's listing or a photo of its pin labels is added. The on-board LED is GPIO38 on v1.1 and GPIO48 on v1.0 boards.
-- Multisim: the seven sub-circuits are not run yet; the site shows "Not run yet" until the results table and images are filled in.
+| Device | Change | Driven by |
+| --- | --- | --- |
+| All | U1 is an ESP32-S3 N16R8 board, 40 pins in two rows of 20 in the Freenove-type CAM board's order, 67 × 29 (was the DevKitC-1 v1.1 stand-in, ≈ 64 × 26). On-board RGB LED on GPIO48. | Team decision |
+| Relay, console | The CAM board: an empty camera socket on top, a microSD slot under the board. The card keeps the backup log of received alerts (1-bit SD_MMC on GPIO38–40). Status LED moved from GPIO38 to GPIO48. The current-flow model adds the card's standby current as a named gap. | Team decision, pin map |
+| Relay | DC jack J3 comes from the layout data; the page no longer adds it by hand. | Layout data |
+| All | No size-source or "assumed" marks on the page: values are shown as they are. The current-flow marks are ✅ datasheet · 🧮 calculated · 📋 power budget. | Team decision |
 
 ## For engineer review (not changed here)
 
