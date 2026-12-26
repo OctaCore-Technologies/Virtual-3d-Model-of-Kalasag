@@ -245,6 +245,10 @@ await check('free cam stays above the ground',()=>{setFree(true);fly.pos.set(-90
 await page.evaluate(()=>{Site.reset();Site.play();let n=0;while(Site.state.playing&&n++<800)Site.update(.25)});
 await check('the NHA alert reaches green through P1 and R, O1 through H, P1 and R',()=>['N','N2','N3','N4','N5','A','B','C','O1'].every(k=>Site.state.nodes[k].led==='green')&&Site.state.alerts.N.route.join()==='P1,R'&&Site.state.alerts.O1.route.join()==='H,P1,R');
 await check('the margins as in the README',()=>{const want={N:47.54,N2:53.22,N3:49.99,N4:51.46,N5:34.26,A:39.49,B:20.66,C:39.19,O1:6.89,O2:-3.76,P1:62.86,M:72.32,H:67.35,R:67.38},L=Site.links();return Object.entries(want).every(([k,v])=>Math.abs(L[k].margin-v)<.02)});
+// Move towers: a moved tower stands on the ground or a roof, the links follow after the short wait, and a drop near its
+// first spot puts it back exactly (the README margins again).
+await page.evaluate(async()=>{const P1=Site.map.relays.find(s=>s.key==='P1'),E=Site.map.relays.find(s=>s.key==='E'),home=[...P1.at];window.__mv={before:Site.link('P1','R').margin};Site.moveTower('P1',E.at[0],E.at[1]);window.__mv.pending=Site.movePending;await new Promise(r=>setTimeout(r,600));window.__mv.ground=Site.endOf('P1').h<6;window.__mv.after=Site.link('P1','R').margin;window.__mv.settled=!Site.movePending;Site.moveTower('P1',home[0]+1,home[1]+1);await new Promise(r=>setTimeout(r,600));window.__mv.back=Site.link('P1','R').margin});
+await check('a dragged tower waits, then stands on the ground at E with a weaker link to R, and snaps back onto its spot',()=>{const m=window.__mv;return m.pending&&m.settled&&m.ground&&m.after<m.before-10&&Math.abs(m.back-62.86)<.02});
 await check('O2 is the weakest node: below 0 dB to P1',()=>Site.link('O2','P1').margin<0&&Site.places().every(k=>k==='O2'||Site.links()[k].margin>Site.links().O2.margin));
 await check('the canopy: over 30,000 trees, and a path through them loses more than a clear one',()=>Site.map.trees.length>30000&&Site.map.obstacles([-690,-4,400],[-690,-4,620]).fol>20);
 await snapshot('kalasag-brgy175');

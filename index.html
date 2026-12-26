@@ -1218,7 +1218,7 @@ switchNode(location.hash.slice(1)||'distress',false);
 const pts=new Map();let moved=0,pinch0=0,drag=false;
 cv.addEventListener('contextmenu',e=>e.preventDefault());cv.addEventListener('pointerleave',()=>{hoverXY=null;hoverPart=null});
 cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);pts.set(e.pointerId,{x:e.clientX,y:e.clientY,pan:e.button===2||e.shiftKey});moved=pts.size>1?99:0;drag=true;if(pts.size===2){const[a,b]=[...pts.values()];pinch0=Math.hypot(a.x-b.x,a.y-b.y)}});
-cv.addEventListener('pointermove',e=>{const p=pts.get(e.pointerId);if(!p){hoverXY=[e.clientX,e.clientY];return}const dx=e.clientX-p.x,dy=e.clientY-p.y;p.x=e.clientX;p.y=e.clientY;if(free){flyDrag(p,dx,dy,e);return}if(siteOn()&&Site.drag?.(p,dx,dy,e,pts)){moved+=pts.size>1?99:Math.abs(dx)+Math.abs(dy);return}
+cv.addEventListener('pointermove',e=>{const p=pts.get(e.pointerId);if(!p){hoverXY=[e.clientX,e.clientY];return}const dx=e.clientX-p.x,dy=e.clientY-p.y;p.x=e.clientX;p.y=e.clientY;if(siteOn()&&Site.towerDrag?.(p,e)){moved+=Math.abs(dx)+Math.abs(dy);return}if(free){flyDrag(p,dx,dy,e);return}if(siteOn()&&Site.drag?.(p,dx,dy,e,pts)){moved+=pts.size>1?99:Math.abs(dx)+Math.abs(dy);return}
  const scale=2*rT*Math.tan(cam.fov*Math.PI/360)/stage.clientHeight;
  if(pts.size===1){moved+=Math.abs(dx)+Math.abs(dy);if(p.pan||e.shiftKey)panHeight(-dy*scale);else{thT-=dx*.008;phT=clamp(phT-dy*.008,.06,phMax())}}
  else if(pts.size===2){const[a,b]=[...pts.values()],d=Math.hypot(a.x-b.x,a.y-b.y);if(d>2&&pinch0>2)rT=clamp(rT*pinch0/d,...zoomRange());pinch0=d;panHeight(-dy*.5*scale);moved=99}

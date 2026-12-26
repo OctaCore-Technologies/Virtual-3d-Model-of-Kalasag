@@ -869,6 +869,7 @@ panel.innerHTML = `
  <table class="devt" id="node-table">${devHead('Node', 'First hop')}<tbody>${ALL.map(nodeRow).join('')}</tbody></table>
  <details><summary>About the node spots</summary><p>Mounting height: drawn at ${MOUNT_H} m above the floor. ${MAP.blockNote}</p></details></section>
 <section data-pane="nodes" data-in="placement control dataflow"><h3>Relay towers</h3><div class="row"><button data-net="one">As built: 1 tower</button><button data-net="network">Network</button></div>
+ <div class="row"><button data-act="movetowers" aria-pressed="false" title="Drag a tower on the map to a new spot">Move towers</button><button data-act="homespots" title="Every tower back on its map spot">Put towers back</button></div><p class="note" id="site-move"></p>
  <table class="devt" id="tower-table">${devHead('Tower', 'Next hop')}<tbody>${RELAY_SPOTS.map(towerRow).join('')}</tbody></table>
  ${stk('As built: the one tower at', `<select data-set="relayPick">${opt('auto', `Auto (${AUTO_TEXT})`, 'auto')}${RELAY_SPOTS.map(s => opt(s.key, s.name, '')).join('')}</select>`)}
  <span class="note">Reachable after the quake</span><div class="checks">${ROOF_SPOTS.map(({ key: k }) => `<label><input type="checkbox" data-access="${k}" checked> ${k}</label>`).join('')}</div><p class="status" id="site-relay"></p>
@@ -1032,7 +1033,7 @@ function syncHeatPanel() {
   setHTML(lg, `<b>${sig ? 'Signal, dBm' : 'Margin, dB'} (estimate)</b>from ${heatFrom()}<div class="bar" style="background:linear-gradient(90deg,${heat.gradient})"><u style="left:calc(${at(sig ? sens() : 0)}% - 1px)" title="The receiver's limit"></u></div><div class="ticks"><span>≤ ${dbm(lo)}</span><span>${dbm((lo + hi) / 2)}</span><span>≥ ${dbm(hi)}</span></div><span class="k"><i class="ln"></i>+${FADE_MARGIN} dB margin</span><span class="k"><i class="ln d"></i>0 dB</span><span class="mk">Mark on the scale: the receiver’s limit${sig ? `, ${dbm(sens())} dBm` : ''}.</span>`); uiAt = 0;
 }
 function resetDemo() {
-  Object.assign(st, JSON.parse(JSON.stringify(DEFAULTS))); saveLabels(); resetRun(); fillPlaces(); syncControls(); placeAll(); info(''); followAt = '';
+  Object.assign(st, JSON.parse(JSON.stringify(DEFAULTS))); saveLabels(); resetRun(); fillPlaces(); syncControls(); homeSpots(); setMoveMode(false); placeAll(); info(''); followAt = '';
   if (Site.on) { buildViewpoints(); setFree(false); goTo('overview', false); Site.view(view); }
 }
 // Nominal also puts the default towers back; Worst case leaves one tower, on the ground spot (Auto when the map shows none).
@@ -1063,6 +1064,7 @@ panel.addEventListener('click', e => {
   else if (a === 'newseed') { st.radio.seed = 1 + Math.floor(Math.random() * 99999); resetRun(); syncRadio(); }
   else if (a === 'dashboard') window.Nav?.go('#/interfaces/dashboard');
   else if (a === 'closeinfo') info('');
+  else if (a === 'movetowers') setMoveMode(!moveMode); else if (a === 'homespots') resetSpots();
   else if (a === 'collapse') setPanelClosed(true);
   const tb = e.target.closest('.sp-tabs [data-tab]'); if (tb) showTab(tb.dataset.tab);
   const hs = e.target.closest('[data-heat-show]')?.dataset.heatShow, hv = e.target.closest('[data-heat-value]')?.dataset.heatValue; if (hs) setHeat({ show: hs }); if (hv) setHeat({ value: hv });
@@ -1123,7 +1125,7 @@ function syncPanel() {
   panel.querySelectorAll('[data-speed]').forEach(b => { const on = Number(b.dataset.speed) === st.speed; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
   const pb = panel.querySelector('[data-act="play"]'); pb.classList.toggle('on', st.playing); pb.setAttribute('aria-pressed', String(st.playing));
   panel.querySelectorAll('[data-set="relayPick"] option').forEach(o => { const s = spotOf(o.value); if (s) o.disabled = !reachable(s); });
-  syncDevTable();
+  syncDevTable(); syncMoveUi();
   panel.querySelectorAll('[data-net]').forEach(b => { const on = b.dataset.net === st.net && (st.net === 'one' ? st.relayPick === 'auto' : RELAY_SPOTS.every(s => !!st.towers[s.key] === !!DEFAULTS.towers[s.key])); b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
   const worst = worstLink(), routes = [...new Set(LIVE().map(p => net.node[p.key].path.slice(1).join(' → ')))];
   $('#site-relay').textContent = `${st.net === 'one' ? `1 tower at ${relaySpot().name}${st.relayPick === 'auto' ? ' (Auto)' : ''}` : `Network: towers at ${net.towers.join(', ')}`} · routes: ${routes.join('; ')}` +
@@ -1310,6 +1312,92 @@ function devInfo(id) {
   const n = st.nodes[k], pl = place(k), r = net.node[k];
   info(`<b>${pl.name} node</b>${pl.house ? nodeSpot(k).name : 'Stairwell landing wall'} · ${MOUNT_H} m above the floor<br>` +
     (!r ? devWhy(id) : `${n.awake ? `Awake · felt ≈ ${n.felt.toFixed(3)} g` : 'Asleep'} · LED ${ledName[n.led]}<br>First tower: relay ${r.tower}, route ${r.path.slice(1).join(' → ')}<br>${pairInfo(link(k, r.tower), link(r.tower, k))}`));
+}
+
+/* ---------- moving the towers ----------
+   With "Move towers" on (Nodes & towers tab), drag a tower's badge, its mast or its spot ring across the map. The tower
+   follows the pointer at once; dropped on a building it stands on the roof (as the map's roof spots do), elsewhere on the
+   ground. The routes, the link colours and margins, the tables and the heatmap are worked out again MOVE_DELAY ms after the
+   last move, so a drag never waits on the radio. Within SNAP m of its first spot a tower goes back onto that spot exactly.
+   "Put towers back" returns every tower to its map spot. The moves last until the page reloads (or Reset demo). */
+const MOVE_DELAY = 350, SNAP = 2.5;
+const HOME = Object.fromEntries(RELAY_SPOTS.map(s => [s.key, { at: [...s.at], g: s.g, y: s.y, b: s.b, name: s.name, where: s.where }]));
+let moveMode = false, moving = null, moveWait = 0, moveNote = '';
+const isMoved = s => s.at[0] !== HOME[s.key].at[0] || s.at[1] !== HOME[s.key].at[1];
+// The tallest building whose (turned) outline holds the point, or null. The buildings are filed once in 25 m cells by their
+// boxes, so a lookup reads a few of them (the map has over 11,000).
+const BCELL = 25; let bGrid = null;
+const boxOf = b => { if (b.x0 !== undefined) return [b.x0, b.x1, b.z0, b.z1]; const r = Math.hypot(b.w, b.d) / 2; return [b.x - r, b.x + r, b.z - r, b.z + r]; };
+function buildingAt(x, z) {
+  if (!bGrid) { bGrid = new Map(); for (const b of MAP.buildings) { const [x0, x1, z0, z1] = boxOf(b); for (let i = Math.floor(x0 / BCELL); i <= Math.floor(x1 / BCELL); i++) for (let j = Math.floor(z0 / BCELL); j <= Math.floor(z1 / BCELL); j++) { const k = i * 65536 + j, l = bGrid.get(k); if (l) l.push(b); else bGrid.set(k, [b]); } } }
+  let best = null;
+  for (const b of bGrid.get(Math.floor(x / BCELL) * 65536 + Math.floor(z / BCELL)) || []) {
+    const [u, v] = turned(-(b.rot || 0), x - b.x, z - b.z);
+    if (Math.abs(u) <= b.w / 2 && Math.abs(v) <= b.d / 2 && (!best || b.H > best.H)) best = b;
+  }
+  return best;
+}
+// Puts spot s at [x, z] (metres): on the roof of the building there, else on the ground.
+function setSpotAt(s, x, z) {
+  const h = HOME[s.key];
+  if (Math.hypot(x - h.at[0], z - h.at[1]) <= SNAP) { Object.assign(s, { ...h, at: [...h.at] }); return; }
+  const b = buildingAt(x, z); s.at = [x, z]; s.b = b; s.g = b ? (b.base ?? gy(x, z)) : gy(x, z); s.y = b ? b.H : 0;
+  s.where = `moved, ${spotText(s)}`; s.name = `${s.key} · ${s.where}`;
+}
+// Moves a tower's model, badge, ring, rubble, label and the person beside it, and the ends of its link lines (their colours
+// and labels wait for the next placeAll).
+function drawSpot(s) {
+  const o = relayObjs[s.key]; if (!o) return; const h = HOME[s.key], top = s.g + s.y;
+  o.position.copy(V3(s.at[0], top + (s.y ? .35 : 0), s.at[1]));
+  o.userData.mark.position.copy(V3(s.at[0], top + 5, s.at[1])); o.userData.mark.userData.y0 = undefined;
+  o.userData.person.position.copy(o.position).add(V3(1.1, 0, .9));
+  spotRings[s.key].position.copy(V3(s.at[0], top + (s.y ? .45 : .03), s.at[1]));
+  rubble[s.key].position.copy(V3(s.at[0] - h.at[0], top - (h.g + h.y), s.at[1] - h.at[1]));
+  s.label.pos.copy(V3(s.at[0], top + .4, s.at[1] + 2.1));
+  for (const L of Object.values(linkObjs)) {
+    if (!L.used || !L.ends?.includes(s.key)) continue; const a = endTip(L.ends[0]), b = endTip(L.ends[1]);
+    L.pts = L.label.ends = [a, b]; L.up = null; L.line.geometry.setFromPoints([a, b]); L.line.geometry.computeBoundingSphere(); L.label.pos.copy(a).add(b).multiplyScalar(.5);
+  }
+}
+const spotText = s => s.y ? `on a ${f1(s.y)} m roof` : 'on the ground';
+// Routes, links, tables and heatmap again, once the towers have stood still for MOVE_DELAY ms.
+function settleMoves(k) {
+  clearTimeout(moveWait);
+  moveWait = setTimeout(() => { moveWait = 0; placeAll(); syncMoveUi(); if (k) { devInfo('relay:' + k); hotLabel = spotOf(k).label; } }, MOVE_DELAY);
+}
+// The tower under a screen point (its badge, its mast or its spot ring), or null.
+function towerUnder(cx, cy) {
+  const b = cv.getBoundingClientRect(); mp.set((cx - b.left) / b.width * 2 - 1, -((cy - b.top) / b.height) * 2 + 1); ray.setFromCamera(mp, cam);
+  const objs = RELAY_SPOTS.flatMap(s => [relayObjs[s.key].userData.mark, relayObjs[s.key], spotRings[s.key]].filter(o => o.visible));
+  for (const h of ray.intersectObjects(objs, true)) for (let o = h.object; o; o = o.parent) { const s = RELAY_SPOTS.find(q => relayObjs[q.key] === o || relayObjs[q.key].userData.mark === o || spotRings[q.key] === o); if (s) return s; }
+  return null;
+}
+cv.addEventListener('pointerdown', e => {
+  if (!Site.on || !moveMode || e.button !== 0 || moving) return;
+  const s = towerUnder(e.clientX, e.clientY); if (!s) return;
+  moving = { s, id: e.pointerId, where: spotText(s) }; cv.style.cursor = 'grabbing'; trip = null;
+  info(`<b>Moving tower ${s.key}</b>${spotText(s)}. Let go to drop it; the signal is worked out again ${MOVE_DELAY / 1000} s after it stops.`);
+});
+// index.html hands every pointer move here first (Site.towerDrag): true while a tower is being dragged.
+function towerDrag(p, e) {
+  if (!moving || e.pointerId !== moving.id) return false;
+  const at = spotUnder(p.x, p.y); if (!at) return true;
+  const s = moving.s; setSpotAt(s, ...at); drawSpot(s); mmAt = 0;
+  const where = spotText(s); if (where !== moving.where) { moving.where = where; info(`<b>Moving tower ${s.key}</b>${where}. Let go to drop it; the signal is worked out again ${MOVE_DELAY / 1000} s after it stops.`); }
+  settleMoves(s.key); return true;
+}
+const endMove = e => { if (!moving || (e && e.pointerId !== moving.id)) return; const k = moving.s.key; moving = null; cv.style.cursor = moveMode ? 'grab' : ''; settleMoves(k); };
+cv.addEventListener('pointerup', endMove); cv.addEventListener('pointercancel', endMove);
+let hoverAt = 0; // the grab cursor over a tower, looked up at most every 80 ms
+cv.addEventListener('pointermove', e => { if (!moveMode || moving || e.buttons || !Site.on || e.timeStamp - hoverAt < 80) return; hoverAt = e.timeStamp; cv.style.cursor = towerUnder(e.clientX, e.clientY) ? 'grab' : ''; });
+function setMoveMode(on) { moveMode = on; if (!on && moving) endMove(); cv.style.cursor = ''; syncMoveUi(); }
+function homeSpots() { for (const s of RELAY_SPOTS) { Object.assign(s, { ...HOME[s.key], at: [...HOME[s.key].at] }); drawSpot(s); } clearTimeout(moveWait); moveWait = 0; }
+function resetSpots() { homeSpots(); placeAll(); syncMoveUi(); }
+function syncMoveUi() {
+  const b = panel.querySelector('[data-act="movetowers"]'); if (!b) return; b.classList.toggle('on', moveMode); b.setAttribute('aria-pressed', String(moveMode));
+  const moved = RELAY_SPOTS.filter(isMoved), n = panel.querySelector('#site-move');
+  panel.querySelector('[data-act="homespots"]').disabled = !moved.length;
+  n.textContent = (moveMode ? 'Drag a tower (its badge, mast or ring) on the map. ' : '') + (moved.length ? `Moved: ${moved.map(s => `${s.key} (${spotText(s)}, ${f0(Math.hypot(s.at[0] - HOME[s.key].at[0], s.at[1] - HOME[s.key].at[1]))} m from its spot)`).join(', ')}.` : moveMode ? '' : 'Every tower is on its map spot.');
 }
 
 /* ---------- moving around the map ----------
@@ -1670,6 +1758,7 @@ const Site = window.Site = {
   // each node's link to its first tower, and each tower's link onward ('P1': P1 → the next hop)
   links: () => ({ ...Object.fromEntries(Object.entries(net.up).filter(([, u]) => u).map(([t, u]) => [t, link(t, u.path[1])])), ...Object.fromEntries(LIVE().map(p => [p.key, link(p.key, net.node[p.key].tower)])) }),
   route: () => net, link, endOf, relaySpot, play, step, reset: resetRun, setHeat, spotUnder, get heat() { return heat; },
+  towerDrag, setMoveMode, moveTower: (k, x, z) => { const s = spotOf(k); setSpotAt(s, x, z); drawSpot(s); settleMoves(k); }, resetSpots, buildingAt, get movePending() { return !!moveWait; },
 };
 route(); fillPlaces(); syncRadio(); syncHeatPanel();
 })();
