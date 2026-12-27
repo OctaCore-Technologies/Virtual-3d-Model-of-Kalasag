@@ -98,8 +98,10 @@ window.HeatMap = function ({ map, U, world, group, calm, onChange }) {
     for (const w of pool) while (w.busy < 2 && queue.length) { const t = queue.shift(), id = ++seq; w.busy++; running.set(id, t); t.e.piece[t.c.i] = 2; w.postMessage({ id, src: t.e.pt, h: S.h, pts: spots(t) }); }
   }
   function stop() { pool?.forEach(w => w.terminate()); pool = null; for (const t of running.values()) t.e.piece[t.c.i] = 0; running.clear(); queue = []; }
-  // In slices on the page: a few milliseconds of tracing per frame.
+  // In slices on the page: a few milliseconds of tracing per frame. A piece dropped half-traced goes back to "not traced",
+  // so plan() queues it again (otherwise it would stay marked as being traced and its spots would never be filled).
   let part = null;
+  function dropPart() { if (part) part.t.e.piece[part.t.c.i] = 0; part = null; }
   function slice() {
     const end = performance.now() + 7, { trace, point } = map.obstacles;
     while (performance.now() < end) {
@@ -225,7 +227,7 @@ void main() { vec4 H = texture2D(uHeat, vUv2); float on = heatHere(H, vUv2) * sm
   function set(o) {
     const was = S; S = { ...S, ...o }; const on = S.show !== 'off', who = S.sources.map(s => s.key).join();
     if (S.palette !== PAL) { usePalette(S.palette); ramp.needsUpdate = true; dirty = true; } // only the colours change
-    uni.uHeatUp.value = S.k; if ((was.houses === 'count') !== (S.houses === 'count')) { stop(); part = null; cover = null; } if (on) prepare(); if (!on) { stop(); wanted = ''; growAt = -1; uni.uHeatReach.value = 0; if (surface) surface.visible = false; uni.uHeatOn.value = 0; onChange?.(); return; }
+    uni.uHeatUp.value = S.k; if ((was.houses === 'count') !== (S.houses === 'count')) { stop(); dropPart(); cover = null; } if (on) prepare(); if (!on) { stop(); wanted = ''; growAt = -1; uni.uHeatReach.value = 0; if (surface) surface.visible = false; uni.uHeatOn.value = 0; onChange?.(); return; }
     if (['raise', 'both'].includes(S.show) && !surface) makeSurface();
     if (surface) surface.visible = S.show !== 'paint'; uni.uHeatOn.value = S.show === 'raise' ? 0 : 1;
     if (who !== wanted) { wanted = who; growAt = 0; uni.uHeatReach.value = 0; cover = null; for (const k of store.keys()) if (store.size > 14 && !S.sources.some(s => s.key === k)) store.delete(k); }
