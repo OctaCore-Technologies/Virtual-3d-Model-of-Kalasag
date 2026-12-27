@@ -366,8 +366,9 @@ function obstacles({ buildings: B, fences: FENCES = [], trees: TREES = [], groun
     for (const n of houses().get(key2(Math.floor(x / CELL), Math.floor(z / CELL))) || []) { const k = B[n], c = Math.cos(k.rot || 0), s = Math.sin(k.rot || 0), X = x - k.x, Z = z - k.z; if (Math.abs(X * c - Z * s) < k.w / 2 && Math.abs(X * s + Z * c) < k.d / 2) return k; }
     return null;
   }
+  // A path is the same both ways (what it crosses and loses does not depend on the direction), so a→b and b→a share one trace.
   const cached = (a, b) => {
-    const key = [...a, ...b].map(v => Math.round(v * 100)).join(), hit = CACHE.get(key); if (hit) return hit;
+    const ka = a.map(v => Math.round(v * 100)).join(), kb = b.map(v => Math.round(v * 100)).join(), key = ka < kb ? ka + ',' + kb : kb + ',' + ka, hit = CACHE.get(key); if (hit) return hit;
     const o = trace(a, b); if (CACHE.size > 5000) CACHE.clear(); CACHE.set(key, o); return o;
   };
   // A spot h metres up: above the floor of the house it is in, else above the ground.
