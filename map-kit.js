@@ -355,6 +355,8 @@ function obstacles({ buildings: B, fences: FENCES = [], trees: TREES = [], groun
       const n = Math.max(2, Math.ceil(D / 10)), ga = ground.at(a[0], a[2]), gb = ground.at(b[0], b[2]), g = [], cl = [], tops = [];
       for (let i = 0; i <= n; i++) { const t = i / n; g.push(ground.at(a[0] + t * dx, a[2] + t * dz)); cl.push(g[i] - (a[1] + t * dy)); }
       for (let i = 1; i < n; i++) { if (cl[i] > 0) o.blocked = true; if (g[i] > ga + (gb - ga) * i / n + HILL && cl[i] >= cl[i - 1] && cl[i] >= cl[i + 1]) tops.push([i / n * D, g[i]]); }
+      // A line that runs into the ground with no hilltop that qualifies: the ground highest against the line is the edge.
+      if (o.blocked && !tops.length) { let m = 1; for (let i = 2; i < n; i++) if (cl[i] > cl[m]) m = i; tops.push([m / n * D, g[m]]); }
       o.hill = deygout(tops, D, a[1], b[1]); edges.push(...tops);
     }
     o.diff = deygout(edges, D, a[1], b[1]); o.edges = edges.length; if (crowns.length) o.over = deygout([...edges, ...crowns], D, a[1], b[1]);
