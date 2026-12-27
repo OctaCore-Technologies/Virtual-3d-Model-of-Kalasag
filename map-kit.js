@@ -355,6 +355,8 @@ function obstacles({ buildings: B, fences: FENCES = [], trees: TREES = [], groun
       const n = Math.max(2, Math.ceil(D / 10)), ga = ground.at(a[0], a[2]), gb = ground.at(b[0], b[2]), g = [], cl = [], tops = [];
       for (let i = 0; i <= n; i++) { const t = i / n; g.push(ground.at(a[0] + t * dx, a[2] + t * dz)); cl.push(g[i] - (a[1] + t * dy)); }
       for (let i = 1; i < n; i++) { if (cl[i] > 0) o.blocked = true; if (g[i] > ga + (gb - ga) * i / n + HILL && cl[i] >= cl[i - 1] && cl[i] >= cl[i + 1]) tops.push([i / n * D, g[i]]); }
+      // A line that runs into the ground with no hilltop that qualifies: the ground highest against the line is the edge.
+      if (o.blocked && !tops.length) { let m = 1; for (let i = 2; i < n; i++) if (cl[i] > cl[m]) m = i; tops.push([m / n * D, g[m]]); }
       o.hill = deygout(tops, D, a[1], b[1]); edges.push(...tops);
     }
     o.diff = deygout(edges, D, a[1], b[1]); o.edges = edges.length; if (crowns.length) o.over = deygout([...edges, ...crowns], D, a[1], b[1]);
@@ -364,8 +366,9 @@ function obstacles({ buildings: B, fences: FENCES = [], trees: TREES = [], groun
     for (const n of houses().get(key2(Math.floor(x / CELL), Math.floor(z / CELL))) || []) { const k = B[n], c = Math.cos(k.rot || 0), s = Math.sin(k.rot || 0), X = x - k.x, Z = z - k.z; if (Math.abs(X * c - Z * s) < k.w / 2 && Math.abs(X * s + Z * c) < k.d / 2) return k; }
     return null;
   }
+  // A path is the same both ways (what it crosses and loses does not depend on the direction), so a→b and b→a share one trace.
   const cached = (a, b) => {
-    const key = [...a, ...b].map(v => Math.round(v * 100)).join(), hit = CACHE.get(key); if (hit) return hit;
+    const ka = a.map(v => Math.round(v * 100)).join(), kb = b.map(v => Math.round(v * 100)).join(), key = ka < kb ? ka + ',' + kb : kb + ',' + ka, hit = CACHE.get(key); if (hit) return hit;
     const o = trace(a, b); if (CACHE.size > 5000) CACHE.clear(); CACHE.set(key, o); return o;
   };
   // A spot h metres up: above the floor of the house it is in, else above the ground.

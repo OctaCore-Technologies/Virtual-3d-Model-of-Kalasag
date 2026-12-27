@@ -67,12 +67,14 @@ const sens = () => RD.sens(st.radio), txOf = kind => RD.txOf(kind, st.radio);
 const budget = (tx, rx, ob, hT, hR, debris = 0) => RD.budget(tx, rx, ob, hT, hR, debris, st.radio);
 
 /* ---------- state ---------- */
+// heat.js is optional (build() checks window.HeatMap too): without it the colour list holds only the default.
+const HEAT_PALETTES = window.HeatMap?.PALETTES || { links: ['Red → green, like the links'] };
 let savedPalette = 'links'; try { savedPalette = localStorage.getItem('kalasag-heat-colours') || 'links'; } catch { /* storage blocked */ }
 const DEFAULTS = {
   spot: Object.fromEntries(HOUSE_KEYS.map(k => [k, 'rec'])), floors: Object.fromEntries(BLOCK_KEYS.map(k => [k, 3])), nodeOn: Object.fromEntries(ALL.map(p => [p.key, true])), relayPick: 'auto', access: Object.fromEntries(ROOF_SPOTS.map(s => [s.key, true])),
   net: 'network', towers: MAP.towers, // "As built: 1 tower" sets net: 'one'
   house: MAP.first, button: 'TRAPPED', intensity: 'VII', press: 'yes', links: true, labels: 'point', follow: false, big: false, speed: 1, radio: RADIO0,
-  houses: 'show', heat: { show: 'off', src: 'towers', value: 'signal', h: { node: 1.7, relay: 4 }, k: MAP.terrain ? 2 : 1, palette: HeatMap.PALETTES[savedPalette] ? savedPalette : 'links' },
+  houses: 'show', heat: { show: 'off', src: 'towers', value: 'signal', h: { node: 1.7, relay: 4 }, k: MAP.terrain ? 2 : 1, palette: HEAT_PALETTES[savedPalette] ? savedPalette : 'links' },
 };
 // The label mode ("Pointing at it", "Over it", "Off") is remembered in this browser.
 const LABEL_MODES = ['point', 'over', 'off'];
@@ -93,8 +95,10 @@ const place = k => ALL.find(p => p.key === k), floorOf = k => place(k).block ? N
 const isOn = k => !!st.nodeOn[k], LIVE = () => ALL.filter(p => isOn(p.key));
 const nodeSpot = k => NODE_SPOTS.find(s => s.key === st.spot[k]);
 // As built: one tower, at the hand-picked spot or the first one that can be reached in the map's Auto order (the ground spot last).
+// When no spot in the Auto order can be reached (Barangay 175: P1, M and R all unticked), Auto takes the first reachable
+// relay spot instead (H there); setAccess always leaves one spot reachable.
 const spotOf = k => RELAY_SPOTS.find(s => s.key === k), AUTO = MAP.auto.filter(spotOf), AUTO_TEXT = AUTO.join(' → ');
-const relaySpot = () => st.relayPick === 'auto' ? AUTO.map(spotOf).find(reachable) : spotOf(st.relayPick);
+const relaySpot = () => st.relayPick === 'auto' ? AUTO.map(spotOf).find(reachable) || RELAY_SPOTS.find(reachable) : spotOf(st.relayPick);
 const reachable = s => s.ground || st.access[s.key];
 const towersOn = () => { const t = st.net === 'one' ? [relaySpot()] : RELAY_SPOTS.filter(s => st.towers[s.key] && reachable(s)); return t.length ? t : [relaySpot()]; };
 const nodePlan = k => { const b = bldOf(k), [x, z] = place(k).block ? [stairX(b) + .12, 1] : nodeSpot(k).at(b.w / 2, b.d / 2); return toWorld(b, x, z); };
@@ -494,8 +498,9 @@ function obShort(o) {
   if (o.viaRoofs && o.otherDb > .5) bits.push(`over roofs${o.hill.loss > .5 ? ', a hill' : ''}${o.viaTops ? ' and trees' : ''} ${f0(o.otherDb)} dB`); if (!o.viaRoofs && o.hill.loss > .5) bits.push(`over a hill ${f0(o.hill.loss)} dB`); if (o.fol >= 1 && !o.viaTops) bits.push(`${f0(o.fol)} m trees`);
   return bits.join(' · ');
 }
-// Move the nodes and the relay to their spots, recolour and relabel the links.
-function placeAll() {
+// Move the nodes and the relay to their spots, recolour and relabel the links. heatLater: the heatmap follows once the
+// control rests (250 ms), as for the mast slider, which would otherwise start the whole trace again on every step.
+function placeAll(heatLater = false) {
   route(); if (!built) return;
   for (const p of ALL) {
     const o = nodeObjs[p.key], pos = nodePos(p.key), [fx, fz] = nodeFace(p.key);
@@ -520,7 +525,8 @@ function placeAll() {
   // every hop in use: node → tower, tower → tower, tower → console
   for (const p of LIVE()) { const path = net.node[p.key].path; set(p.key, nodeTip(p.key), endTip(path[1]), link(p.key, path[1])); for (let i = 1; i < path.length - 1; i++) set(path[i], endTip(path[i]), endTip(path[i + 1]), link(path[i], path[i + 1])); }
   for (const o of Object.values(linkObjs)) { o.line.visible = st.links && o.used; o.label.on = o.used; }
-  syncHeat(); if (Site.on) syncPanel();
+  clearTimeout(heatWait); if (heatLater) heatWait = setTimeout(syncHeat, 250); else syncHeat();
+  if (Site.on) syncPanel();
 }
 
 /* ---------- signal heatmap (heat.js) ----------
@@ -884,7 +890,7 @@ panel.innerHTML = `
  <label class="rng">Receiver height above the ground<input type="range" data-heat="h" min="1" max="20" step=".1"><output data-out="heat-h"></output></label>
  <p class="status" id="heat-who"></p></fieldset>
  <fieldset class="hgrp"><legend>How it looks</legend><p class="status">The picture only: these change no number.</p>
- ${stk('Colours', `<select data-heat="palette">${Object.entries(HeatMap.PALETTES).map(([k, [t]]) => opt(k, t, st.heat.palette)).join('')}</select>`)}
+ ${stk('Colours', `<select data-heat="palette">${Object.entries(HEAT_PALETTES).map(([k, [t]]) => opt(k, t, st.heat.palette)).join('')}</select>`)}
  <label class="rng">Raised scale<input type="range" data-heat="k" min=".5" max="5" step=".5"><output data-out="heat-k"></output></label><p class="status" id="heat-k-note"></p></fieldset>
  <p class="status" id="heat-status" role="status"></p>
  <h3>Homes covered</h3><div id="heat-cover"></div>
@@ -1025,7 +1031,8 @@ function syncHeatPanel() {
   const say = !on ? 'Off.' : !heat ? 'Starts with the 3D scene.' : heat.busy ? `Tracing the paths… ${f0(100 * (1 - heat.busy / Math.max(1, heat.total)))} % (coarse first)${heat.slices ? ' · on the page itself, so only to every 2nd spot' : ''}` : `Traced every ${heat.step * (heat.slices ? 2 : 1)} m.`;
   if ($('#heat-status').textContent !== say) $('#heat-status').textContent = say;
   const c = on && heat?.coverage, pct = v => c.done ? 100 * v / c.done : 0, rows = c ? [['#2fb36b', `≥ ${FADE_MARGIN} dB margin`], ['#e0a021', `0–${FADE_MARGIN} dB`], ['#d9534f', 'below 0 dB']] : [];
-  const html = !on ? '<p class="status">Shown with the heatmap.</p>' : !c || !c.done ? '<p class="status">Counting…</p>' : `<div class="cover" role="img" aria-label="${rows.map(([, t], i) => `${f0(pct(c.counts[i]))} % ${t}`).join(', ')}">${rows.map(([k], i) => `<i style="background:${k};flex:${c.counts[i]} 0 0"></i>`).join('')}</div><div class="cover-l" style="margin-top:6px">${rows.map(([k, t], i) => `<i style="background:${k}"></i><span>${t}</span><span>${f0(pct(c.counts[i]))} % · ${c.counts[i].toLocaleString('en')}</span>`).join('')}</div><p class="status" style="margin-top:5px">${c.done < c.of ? `${heat.slices ? 'A sample of' : 'So far'} ${c.done.toLocaleString('en')} of the ${c.of.toLocaleString('en')} homes` : `Of ${c.of.toLocaleString('en')} homes ${MAP.boundary ? 'in the barangay' : 'on the map'}`} (buildings; an NHA block counts as one).</p>`;
+  // While a moved antenna (or a new mast height) is traced again, the last count stays, greyed out and marked out of date.
+  const old = c && heat.stale, html = !on ? '<p class="status">Shown with the heatmap.</p>' : !c || !c.done ? '<p class="status">Counting…</p>' : `${old ? '<p class="status">Out of date: counting again for the new antenna spot or height…</p><div style="opacity:.45">' : ''}<div class="cover" role="img" aria-label="${rows.map(([, t], i) => `${f0(pct(c.counts[i]))} % ${t}`).join(', ')}">${rows.map(([k], i) => `<i style="background:${k};flex:${c.counts[i]} 0 0"></i>`).join('')}</div><div class="cover-l" style="margin-top:6px">${rows.map(([k, t], i) => `<i style="background:${k}"></i><span>${t}</span><span>${f0(pct(c.counts[i]))} % · ${c.counts[i].toLocaleString('en')}</span>`).join('')}</div><p class="status" style="margin-top:5px">${c.done < c.of ? `${heat.slices ? 'A sample of' : 'So far'} ${c.done.toLocaleString('en')} of the ${c.of.toLocaleString('en')} homes` : `Of ${c.of.toLocaleString('en')} homes ${MAP.boundary ? 'in the barangay' : 'on the map'}`} (buildings; an NHA block counts as one).</p>${old ? '</div>' : ''}`;
   setHTML($('#heat-cover'), html);
   const lg = mapCard.querySelector('.mm-heat'); lg.hidden = !on; if (!on || !heat) { uiAt = 0; return; }
   const [lo, hi] = heat.DOMAIN[H.value], at = v => clamp((v - lo) / (hi - lo) * 100, 0, 100);
@@ -1095,7 +1102,7 @@ panel.addEventListener('input', e => {
   const k = e.target.dataset.radio; if (!k) return;
   const v = Number(e.target.value); if (!Number.isFinite(v)) return;
   st.radio[k] = k === 'seed' ? Math.max(1, Math.round(v)) : v; if (k === 'seed' || k === 'sigma') resetRun(); // the fading draws follow the seed
-  syncRadio(); placeAll();
+  syncRadio(); placeAll(k === 'mast'); // a new mast height moves every antenna: the heatmap traces again once the slider rests
 });
 panel.addEventListener('change', e => {
   const t = e.target;

@@ -59,16 +59,20 @@ window.HeatMap = function ({ map, U, world, group, calm, onChange }) {
   }
 
   /* ---------- tracing ---------- */
-  const store = new Map(); // per antenna: { now (shown), next (being traced) }
+  const store = new Map(); // per antenna: { now (shown), next (being traced), prev (the picture shown before now, kept for a step back) }
   let S = { show: 'off', sources: [], rx: 'node', h: 1.7, value: 'signal', k: 2, R: null, houses: 'show', palette: 'links' }, queue = [], running = new Map(), pool = null, slices = false, seq = 0, dirty = false, lastAt = 0, cover = null, coverAt = 0, total = 0;
-  const fresh = (s, sig) => ({ sig, key: s.key, pt: s.pt, p: new Float32Array(n * SIZE), have: new Uint8Array(n), hp: new Float32Array(nh * SIZE), hhave: new Uint8Array(nh), piece: new Uint8Array(PIECES.length), dbm: null, dbmFor: '' });
+  // Each picture keeps the antenna height it was traced for (h, with pt), so it is coloured with its own numbers until it is swapped.
+  const fresh = (s, sig) => ({ sig, key: s.key, pt: s.pt, h: s.h, p: new Float32Array(n * SIZE), have: new Uint8Array(n), hp: new Float32Array(nh * SIZE), hhave: new Uint8Array(nh), piece: new Uint8Array(PIECES.length), dbm: null, dbmFor: '' });
   const whole = e => PIECES.every(q => q.l || e.piece[q.i] === 1); // the first, coarse picture is complete
   // What is still to trace for the antennas shown, coarse spots first, nearest the antenna first.
   function plan() {
     queue = [];
     for (const s of S.sources) {
       const sig = [...s.pt, S.h].map(v => Math.round(v * 100)).join() + (S.houses === 'count' ? 'e' : ''), q = store.get(s.key) || store.set(s.key, {}).get(s.key);
-      if (q.now?.sig !== sig && q.next?.sig !== sig) { q.next = fresh(s, sig); if (!q.now) q.now = q.next; }
+      if (q.now?.sig !== sig && q.next?.sig !== sig) {
+        if (q.prev?.sig === sig && whole(q.prev)) { [q.now, q.prev] = [q.prev, q.now]; q.next = null; coverAt = 0; } // back to the spot or height before: no new trace
+        else { q.next = fresh(s, sig); if (!q.now) q.now = q.next; }
+      }
       else if (q.now?.sig === sig && q.next) q.next = null;
       const e = q.next || q.now;
       for (const c of PIECES) if (!e.piece[c.i] && (c.l < 3 || !slices)) queue.push({ e, c, l: c.l, to: c.to, far: Math.hypot(c.x - s.pt[0], c.z - s.pt[2]) });
@@ -81,7 +85,7 @@ window.HeatMap = function ({ map, U, world, group, calm, onChange }) {
     const e = t.e, [a, has] = homes(t) ? [e.hp, e.hhave] : [e.p, e.have]; t.to.forEach((v, k) => { a.set(out.subarray(k * SIZE, (k + 1) * SIZE), v * SIZE); has[v] = 1; }); e.piece[t.c.i] = 1; dirty = true;
     if (homes(t)) { coverAt = 0; return; }
     e.dbmFor = '';
-    if (t.l === 0 && whole(e)) { const q = store.get(e.key); if (q?.next === e) { q.now = e; q.next = null; } grow(); }
+    if (t.l === 0 && whole(e)) { const q = store.get(e.key); if (q?.next === e) { if (q.now !== e) q.prev = q.now; q.now = e; q.next = null; coverAt = 0; } grow(); }
   }
   function pump() {
     if (S.show === 'off') return;
@@ -98,8 +102,10 @@ window.HeatMap = function ({ map, U, world, group, calm, onChange }) {
     for (const w of pool) while (w.busy < 2 && queue.length) { const t = queue.shift(), id = ++seq; w.busy++; running.set(id, t); t.e.piece[t.c.i] = 2; w.postMessage({ id, src: t.e.pt, h: S.h, pts: spots(t) }); }
   }
   function stop() { pool?.forEach(w => w.terminate()); pool = null; for (const t of running.values()) t.e.piece[t.c.i] = 0; running.clear(); queue = []; }
-  // In slices on the page: a few milliseconds of tracing per frame.
+  // In slices on the page: a few milliseconds of tracing per frame. A piece dropped half-traced goes back to "not traced",
+  // so plan() queues it again (otherwise it would stay marked as being traced and its spots would never be filled).
   let part = null;
+  function dropPart() { if (part) part.t.e.piece[part.t.c.i] = 0; part = null; }
   function slice() {
     const end = performance.now() + 7, { trace, point } = map.obstacles;
     while (performance.now() < end) {
@@ -142,7 +148,9 @@ window.HeatMap = function ({ map, U, world, group, calm, onChange }) {
   const tex = new T.DataTexture(buf, nx, nz, T.RGBAFormat, T.HalfFloatType); tex.magFilter = tex.minFilter = T.LinearFilter; tex.needsUpdate = true;
   const ramp = new T.DataTexture(LUT, 256, 1, T.RGBAFormat); ramp.magFilter = ramp.minFilter = T.LinearFilter; ramp.needsUpdate = true;
   const canvas = document.createElement('canvas'); canvas.width = nx; canvas.height = nz; const g2 = canvas.getContext('2d'), img = g2.createImageData(nx, nz);
-  const shown = () => S.sources.map(s => [s, store.get(s.key)?.now]).filter(([, e]) => e);
+  // The pictures shown, each with its antenna where it was traced (while a new picture is traced, the old one stays as it was).
+  const shown = () => S.sources.map(s => [s, store.get(s.key)?.now]).filter(([, e]) => e).map(([s, e]) => [s.pt === e.pt && s.h === e.h ? s : { ...s, pt: e.pt, h: e.h }, e]);
+  const sigsWanted = () => S.sources.map(s => { const q = store.get(s.key); return (q?.next || q?.now)?.sig; }).join('|');
   function colour() {
     const sens = RD.sens(S.R), L = shown().map(([s, e]) => ({ s, a: dbmOf(s, e), m: fieldOf(s).toMargin })), sig = S.value === 'signal', [lo, hi] = DOMAIN[S.value];
     for (let v = 0; v < n; v++) {
@@ -162,9 +170,10 @@ window.HeatMap = function ({ map, U, world, group, calm, onChange }) {
   // The homes by the best margin any antenna shown gives them: [≥ 10 dB, 0–10 dB, below 0 dB], of those traced so far.
   function coverage() {
     const L = shown().filter(([s]) => !store.get(s.key).next).map(([s, e]) => ({ e, f: fieldOf(s) })); if (!L.length || L.length < S.sources.length) return null;
+    const sigs = sigsWanted();
     const c = [0, 0, 0]; let done = 0;
     for (let v = 0; v < nh; v++) { let m = -Infinity, all = true; for (const { e, f } of L) { if (e.hhave[v] !== 1) { all = false; break; } const d = f(e.hp, v * SIZE) + f.toMargin; if (d > m) m = d; } if (all) { done++; c[m >= RD.FADE_MARGIN ? 0 : m >= 0 ? 1 : 2]++; } }
-    return { counts: c, done, of: nh };
+    return { counts: c, done, of: nh, sigs };
   }
 
   /* ---------- drawing ---------- */
@@ -225,7 +234,7 @@ void main() { vec4 H = texture2D(uHeat, vUv2); float on = heatHere(H, vUv2) * sm
   function set(o) {
     const was = S; S = { ...S, ...o }; const on = S.show !== 'off', who = S.sources.map(s => s.key).join();
     if (S.palette !== PAL) { usePalette(S.palette); ramp.needsUpdate = true; dirty = true; } // only the colours change
-    uni.uHeatUp.value = S.k; if ((was.houses === 'count') !== (S.houses === 'count')) { stop(); part = null; cover = null; } if (on) prepare(); if (!on) { stop(); wanted = ''; growAt = -1; uni.uHeatReach.value = 0; if (surface) surface.visible = false; uni.uHeatOn.value = 0; onChange?.(); return; }
+    uni.uHeatUp.value = S.k; if ((was.houses === 'count') !== (S.houses === 'count')) { stop(); dropPart(); cover = null; } if (on) prepare(); if (!on) { stop(); wanted = ''; growAt = -1; uni.uHeatReach.value = 0; if (surface) surface.visible = false; uni.uHeatOn.value = 0; onChange?.(); return; }
     if (['raise', 'both'].includes(S.show) && !surface) makeSurface();
     if (surface) surface.visible = S.show !== 'paint'; uni.uHeatOn.value = S.show === 'raise' ? 0 : 1;
     if (who !== wanted) { wanted = who; growAt = 0; uni.uHeatReach.value = 0; cover = null; for (const k of store.keys()) if (store.size > 14 && !S.sources.some(s => s.key === k)) store.delete(k); }
@@ -258,7 +267,7 @@ void main() { vec4 H = texture2D(uHeat, vUv2); float on = heatHere(H, vUv2) * sm
     set, frame, probe, riseAt, raised, canvas, at: (x, z) => read(val, x, z), box: { x: x0 - step / 2, z: z0 - step / 2, w: nx * step, d: nz * step }, DOMAIN, step,
     get gradient() { return STOPS.map(([t, c]) => `${c} ${+(t * 100).toFixed(1)}%`).join(); }, // for a CSS linear-gradient
     colourAt: t => { const i = Math.round(Math.min(1, Math.max(0, t)) * 255) * 4; return '#' + [LUT[i], LUT[i + 1], LUT[i + 2]].map(v => v.toString(16).padStart(2, '0')).join(''); }, get homes() { return nh; }, uniforms: uni, texture: tex,
-    get busy() { return queue.length + running.size + (part ? 1 : 0); }, get total() { return total; }, get coverage() { return cover; }, get slices() { return slices; },
+    get busy() { return queue.length + running.size + (part ? 1 : 0); }, get total() { return total; }, get coverage() { return cover; }, get stale() { return !!cover && cover.sigs !== sigsWanted(); }, get slices() { return slices; }, // stale: Homes covered was counted for an antenna spot or height no longer shown
     get stats() { return { nx, nz, n, workers: pool?.length || 0, store: [...store].map(([k, q]) => [k, q.now?.have.reduce((s, v) => s + (v === 1), 0), q.now?.hhave.reduce((s, v) => s + (v === 1), 0)]) }; }, // for checks
   };
 };
