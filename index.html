@@ -108,6 +108,8 @@ aside #info,aside .setup-tools{display:none!important}
 @keyframes legend-blink{0%,100%{opacity:1}50%{opacity:.2}}
 @keyframes legend-wave{0%{transform:scale(.7);opacity:.7}80%,100%{transform:scale(1.8);opacity:0}}
 @media(prefers-reduced-motion:reduce){#light-legend i.blink,#light-legend i.blink::after{animation:none}#light-legend i.blink::after{display:none}}
+/* Reduced motion: the folds, the control bar and the title fade switch at once (the camera, labels and exploded view do too, in the script). */
+@media(prefers-reduced-motion:reduce){#app,#app aside,#ctl,.ttl,#inspection-nav{transition:none!important}}
 #light-legend[hidden],#relay-status[hidden]{display:none}
 @media(max-width:760px){#light-legend{grid-template-columns:1fr;gap:3px;font-size:10px}}
 /* Measured view */
@@ -238,6 +240,8 @@ aside #info,aside .setup-tools{display:none!important}
 <script src="data/kalasag-layout.js"></script>
 <script>
 const T=THREE,$=s=>document.querySelector(s),clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
+// Reduced motion (an OS setting): viewpoints, the exploded view, the lid and guard, and the labels move at once instead of gliding.
+const calmMotion=matchMedia('(prefers-reduced-motion: reduce)');
 const cv=$('#cv'),stage=$('#stage');
 const renderer=new T.WebGLRenderer({canvas:cv,antialias:true});
 renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.outputEncoding=T.sRGBEncoding;renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.15;
@@ -1100,7 +1104,7 @@ function placeTags(W,H){const mode=labelMode,focus=tagHover||hoverPart,shown=[];
    taken.push([q.tx,q.ty,q.w,q.h]);
    q.lines=q.at.filter((a,i)=>i||Math.abs(q.ty-y0)>3).map(([x,y])=>['p',x,y])}}
  // Moves glide (about 0.12 s), a change of side too: side labels as a whole, labels on the parts relative to their part.
- const now=performance.now(),k=1-Math.exp(-Math.min(.1,(now-(tagT||now))/1000)/.12);tagT=now;
+ const now=performance.now(),k=calmMotion.matches?1:1-Math.exp(-Math.min(.1,(now-(tagT||now))/1000)/.12);tagT=now;
  for(const q of shown){const p=q.p,gx=q.fixed?q.tx:q.tx-q.x,gy=q.fixed?q.ty:q.ty-q.y,snap=!p.wasShown||p.fixedPos!==!!q.fixed;
   if(snap){p.gx=gx;p.gy=gy}else{p.gx+=(gx-p.gx)*k;p.gy+=(gy-p.gy)*k}p.fixedPos=!!q.fixed;
   const tx=q.fixed?p.gx:q.x+p.gx,ty=q.fixed?p.gy:q.y+p.gy;p.tag.style.transform=`translate(${Math.round(tx)}px,${Math.round(ty)}px)`;
@@ -1145,7 +1149,7 @@ $('#viewpoints').addEventListener('click',e=>{const b=e.target.closest('[data-vp
 // view's assembled distance.
 function closeUp(v,s){const ins=vpList().find(x=>x[2]==='inside'),base=ins&&framing('inside',ins[3],0),c=framing(s>.5?'inside':'case',v[3],s);if(!base||!c)return c;
  const dist=s>.5?base.dist:base.dist+5;return {pos:c.look.clone().addScaledVector(new T.Vector3(...v[3]).normalize(),dist),look:c.look,dist,range:c.range}}
-function goTo(key,instant=false,asked=false){const list=vpList(),v=list.find(x=>x[0]===key)||list[0];vpKey[vpId()]=v[0];
+function goTo(key,instant=false,asked=false){if(calmMotion.matches)instant=true;const list=vpList(),v=list.find(x=>x[0]===key)||list[0];vpKey[vpId()]=v[0];
  if(asked&&v[4]&&!sepT&&!xrT)mode('xray',true); // a closed case shows its inside through X-ray
  const f=siteOn()?Site.frame(v):v[2]==='device'||sepT>.5&&(['case','inside'].includes(v[2])||v[0]==='desk')?closeUp(v,sepT):['antenna','battery'].includes(v[2])||v[0]==='tower'?framing(sepT>.5&&v[2]==='battery'?'cells':v[2],v[3],sepT,true):framing(v[2],v[3],sepT);syncViewpoints();if(!f)return;vpLook.copy(f.look);vpDist=f.dist;panRange=f.range;panYT=0;
  cam.near=clamp(f.dist*.004,.01,.5);cam.far=Math.max(300,f.dist*40);cam.updateProjectionMatrix();fly.speed=clamp(f.dist*.15,.1,200);window.Measured?.stale();
@@ -1246,7 +1250,8 @@ function loop(now){requestAnimationFrame(loop);const dt=clamp((now-last)/1000,0,
  // A page covers the stage (Schematic, Layout, Current flow, Multisim, Data flow, Survivor UI): the 3D scene is not seen, so it
  // is not moved, labelled or drawn. The simulation keeps its clock and its pages. The first frame after the page closes draws again.
  if(drawingOpen()||pageOpen()){window.Site?.update(dt);return}
- sep+=(sepT-sep)*k;xr+=(xrT-xr)*k;
+ const km=calmMotion.matches?1:k; // the exploded view, X-ray, lid and guard: at once under reduced motion
+ sep+=(sepT-sep)*km;xr+=(xrT-xr)*km;
  if($('#ar').checked&&!drag&&!free)thT+=dt*.22;
  th+=(thT-th)*k;ph+=(phT-ph)*k;r+=(rT-r)*k;panY+=(panYT-panY)*k;
  movers.forEach(m=>m.o.position.copy(m.v).multiplyScalar(sep));
@@ -1259,7 +1264,7 @@ function loop(now){requestAnimationFrame(loop);const dt=clamp((now-last)/1000,0,
  root.updateMatrixWorld(true);relayRoot.updateMatrixWorld(true);consoleRoot.updateMatrixWorld(true);if(activeNode==='distress')updateLeads();if(activeNode==='relay')updateRelayLeads();if(activeNode==='console')updateConsoleLeads();
  const W=stage.clientWidth,H=stage.clientHeight;
  if(hoverXY&&!pts.size){hoverPart=partAt(...hoverXY);hoverXY=null}placeTags(W,H);
- lidAngle+=(lidTarget-lidAngle)*k;lidPivot.rotation.x=-lidAngle;guardAngle+=(guardTarget-guardAngle)*k;trapPivot.rotation.x=-guardAngle;
+ lidAngle+=(lidTarget-lidAngle)*km;lidPivot.rotation.x=-lidAngle;guardAngle+=(guardTarget-guardAngle)*km;trapPivot.rotation.x=-guardAngle;
  if(helper){helper.visible=!sel?.off;helper.update()}
  window.Site?.update(dt);
  if(measuredOn())Measured.frame();
