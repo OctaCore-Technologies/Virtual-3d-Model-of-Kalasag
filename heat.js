@@ -61,7 +61,8 @@ window.HeatMap = function ({ map, U, world, group, calm, onChange }) {
   /* ---------- tracing ---------- */
   const store = new Map(); // per antenna: { now (shown), next (being traced) }
   let S = { show: 'off', sources: [], rx: 'node', h: 1.7, value: 'signal', k: 2, R: null, houses: 'show', palette: 'links' }, queue = [], running = new Map(), pool = null, slices = false, seq = 0, dirty = false, lastAt = 0, cover = null, coverAt = 0, total = 0;
-  const fresh = (s, sig) => ({ sig, key: s.key, pt: s.pt, p: new Float32Array(n * SIZE), have: new Uint8Array(n), hp: new Float32Array(nh * SIZE), hhave: new Uint8Array(nh), piece: new Uint8Array(PIECES.length), dbm: null, dbmFor: '' });
+  // Each picture keeps the antenna height it was traced for (h, with pt), so it is coloured with its own numbers until it is swapped.
+  const fresh = (s, sig) => ({ sig, key: s.key, pt: s.pt, h: s.h, p: new Float32Array(n * SIZE), have: new Uint8Array(n), hp: new Float32Array(nh * SIZE), hhave: new Uint8Array(nh), piece: new Uint8Array(PIECES.length), dbm: null, dbmFor: '' });
   const whole = e => PIECES.every(q => q.l || e.piece[q.i] === 1); // the first, coarse picture is complete
   // What is still to trace for the antennas shown, coarse spots first, nearest the antenna first.
   function plan() {
@@ -81,7 +82,7 @@ window.HeatMap = function ({ map, U, world, group, calm, onChange }) {
     const e = t.e, [a, has] = homes(t) ? [e.hp, e.hhave] : [e.p, e.have]; t.to.forEach((v, k) => { a.set(out.subarray(k * SIZE, (k + 1) * SIZE), v * SIZE); has[v] = 1; }); e.piece[t.c.i] = 1; dirty = true;
     if (homes(t)) { coverAt = 0; return; }
     e.dbmFor = '';
-    if (t.l === 0 && whole(e)) { const q = store.get(e.key); if (q?.next === e) { q.now = e; q.next = null; } grow(); }
+    if (t.l === 0 && whole(e)) { const q = store.get(e.key); if (q?.next === e) { q.now = e; q.next = null; coverAt = 0; } grow(); }
   }
   function pump() {
     if (S.show === 'off') return;
@@ -144,7 +145,9 @@ window.HeatMap = function ({ map, U, world, group, calm, onChange }) {
   const tex = new T.DataTexture(buf, nx, nz, T.RGBAFormat, T.HalfFloatType); tex.magFilter = tex.minFilter = T.LinearFilter; tex.needsUpdate = true;
   const ramp = new T.DataTexture(LUT, 256, 1, T.RGBAFormat); ramp.magFilter = ramp.minFilter = T.LinearFilter; ramp.needsUpdate = true;
   const canvas = document.createElement('canvas'); canvas.width = nx; canvas.height = nz; const g2 = canvas.getContext('2d'), img = g2.createImageData(nx, nz);
-  const shown = () => S.sources.map(s => [s, store.get(s.key)?.now]).filter(([, e]) => e);
+  // The pictures shown, each with its antenna where it was traced (while a new picture is traced, the old one stays as it was).
+  const shown = () => S.sources.map(s => [s, store.get(s.key)?.now]).filter(([, e]) => e).map(([s, e]) => [s.pt === e.pt && s.h === e.h ? s : { ...s, pt: e.pt, h: e.h }, e]);
+  const sigsWanted = () => S.sources.map(s => { const q = store.get(s.key); return (q?.next || q?.now)?.sig; }).join('|');
   function colour() {
     const sens = RD.sens(S.R), L = shown().map(([s, e]) => ({ s, a: dbmOf(s, e), m: fieldOf(s).toMargin })), sig = S.value === 'signal', [lo, hi] = DOMAIN[S.value];
     for (let v = 0; v < n; v++) {
@@ -164,9 +167,10 @@ window.HeatMap = function ({ map, U, world, group, calm, onChange }) {
   // The homes by the best margin any antenna shown gives them: [≥ 10 dB, 0–10 dB, below 0 dB], of those traced so far.
   function coverage() {
     const L = shown().filter(([s]) => !store.get(s.key).next).map(([s, e]) => ({ e, f: fieldOf(s) })); if (!L.length || L.length < S.sources.length) return null;
+    const sigs = sigsWanted();
     const c = [0, 0, 0]; let done = 0;
     for (let v = 0; v < nh; v++) { let m = -Infinity, all = true; for (const { e, f } of L) { if (e.hhave[v] !== 1) { all = false; break; } const d = f(e.hp, v * SIZE) + f.toMargin; if (d > m) m = d; } if (all) { done++; c[m >= RD.FADE_MARGIN ? 0 : m >= 0 ? 1 : 2]++; } }
-    return { counts: c, done, of: nh };
+    return { counts: c, done, of: nh, sigs };
   }
 
   /* ---------- drawing ---------- */
@@ -260,7 +264,7 @@ void main() { vec4 H = texture2D(uHeat, vUv2); float on = heatHere(H, vUv2) * sm
     set, frame, probe, riseAt, raised, canvas, at: (x, z) => read(val, x, z), box: { x: x0 - step / 2, z: z0 - step / 2, w: nx * step, d: nz * step }, DOMAIN, step,
     get gradient() { return STOPS.map(([t, c]) => `${c} ${+(t * 100).toFixed(1)}%`).join(); }, // for a CSS linear-gradient
     colourAt: t => { const i = Math.round(Math.min(1, Math.max(0, t)) * 255) * 4; return '#' + [LUT[i], LUT[i + 1], LUT[i + 2]].map(v => v.toString(16).padStart(2, '0')).join(''); }, get homes() { return nh; }, uniforms: uni, texture: tex,
-    get busy() { return queue.length + running.size + (part ? 1 : 0); }, get total() { return total; }, get coverage() { return cover; }, get slices() { return slices; },
+    get busy() { return queue.length + running.size + (part ? 1 : 0); }, get total() { return total; }, get coverage() { return cover; }, get stale() { return !!cover && cover.sigs !== sigsWanted(); }, get slices() { return slices; }, // stale: Homes covered was counted for an antenna spot or height no longer shown
     get stats() { return { nx, nz, n, workers: pool?.length || 0, store: [...store].map(([k, q]) => [k, q.now?.have.reduce((s, v) => s + (v === 1), 0), q.now?.hhave.reduce((s, v) => s + (v === 1), 0)]) }; }, // for checks
   };
 };
