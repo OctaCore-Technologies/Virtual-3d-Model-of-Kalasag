@@ -59,7 +59,7 @@ window.HeatMap = function ({ map, U, world, group, calm, onChange }) {
   }
 
   /* ---------- tracing ---------- */
-  const store = new Map(); // per antenna: { now (shown), next (being traced) }
+  const store = new Map(); // per antenna: { now (shown), next (being traced), prev (the picture shown before now, kept for a step back) }
   let S = { show: 'off', sources: [], rx: 'node', h: 1.7, value: 'signal', k: 2, R: null, houses: 'show', palette: 'links' }, queue = [], running = new Map(), pool = null, slices = false, seq = 0, dirty = false, lastAt = 0, cover = null, coverAt = 0, total = 0;
   // Each picture keeps the antenna height it was traced for (h, with pt), so it is coloured with its own numbers until it is swapped.
   const fresh = (s, sig) => ({ sig, key: s.key, pt: s.pt, h: s.h, p: new Float32Array(n * SIZE), have: new Uint8Array(n), hp: new Float32Array(nh * SIZE), hhave: new Uint8Array(nh), piece: new Uint8Array(PIECES.length), dbm: null, dbmFor: '' });
@@ -69,7 +69,10 @@ window.HeatMap = function ({ map, U, world, group, calm, onChange }) {
     queue = [];
     for (const s of S.sources) {
       const sig = [...s.pt, S.h].map(v => Math.round(v * 100)).join() + (S.houses === 'count' ? 'e' : ''), q = store.get(s.key) || store.set(s.key, {}).get(s.key);
-      if (q.now?.sig !== sig && q.next?.sig !== sig) { q.next = fresh(s, sig); if (!q.now) q.now = q.next; }
+      if (q.now?.sig !== sig && q.next?.sig !== sig) {
+        if (q.prev?.sig === sig && whole(q.prev)) { [q.now, q.prev] = [q.prev, q.now]; q.next = null; coverAt = 0; } // back to the spot or height before: no new trace
+        else { q.next = fresh(s, sig); if (!q.now) q.now = q.next; }
+      }
       else if (q.now?.sig === sig && q.next) q.next = null;
       const e = q.next || q.now;
       for (const c of PIECES) if (!e.piece[c.i] && (c.l < 3 || !slices)) queue.push({ e, c, l: c.l, to: c.to, far: Math.hypot(c.x - s.pt[0], c.z - s.pt[2]) });
@@ -82,7 +85,7 @@ window.HeatMap = function ({ map, U, world, group, calm, onChange }) {
     const e = t.e, [a, has] = homes(t) ? [e.hp, e.hhave] : [e.p, e.have]; t.to.forEach((v, k) => { a.set(out.subarray(k * SIZE, (k + 1) * SIZE), v * SIZE); has[v] = 1; }); e.piece[t.c.i] = 1; dirty = true;
     if (homes(t)) { coverAt = 0; return; }
     e.dbmFor = '';
-    if (t.l === 0 && whole(e)) { const q = store.get(e.key); if (q?.next === e) { q.now = e; q.next = null; coverAt = 0; } grow(); }
+    if (t.l === 0 && whole(e)) { const q = store.get(e.key); if (q?.next === e) { if (q.now !== e) q.prev = q.now; q.now = e; q.next = null; coverAt = 0; } grow(); }
   }
   function pump() {
     if (S.show === 'off') return;

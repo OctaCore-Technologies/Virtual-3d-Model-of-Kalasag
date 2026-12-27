@@ -496,8 +496,9 @@ function obShort(o) {
   if (o.viaRoofs && o.otherDb > .5) bits.push(`over roofs${o.hill.loss > .5 ? ', a hill' : ''}${o.viaTops ? ' and trees' : ''} ${f0(o.otherDb)} dB`); if (!o.viaRoofs && o.hill.loss > .5) bits.push(`over a hill ${f0(o.hill.loss)} dB`); if (o.fol >= 1 && !o.viaTops) bits.push(`${f0(o.fol)} m trees`);
   return bits.join(' · ');
 }
-// Move the nodes and the relay to their spots, recolour and relabel the links.
-function placeAll() {
+// Move the nodes and the relay to their spots, recolour and relabel the links. heatLater: the heatmap follows once the
+// control rests (250 ms), as for the mast slider, which would otherwise start the whole trace again on every step.
+function placeAll(heatLater = false) {
   route(); if (!built) return;
   for (const p of ALL) {
     const o = nodeObjs[p.key], pos = nodePos(p.key), [fx, fz] = nodeFace(p.key);
@@ -522,7 +523,8 @@ function placeAll() {
   // every hop in use: node → tower, tower → tower, tower → console
   for (const p of LIVE()) { const path = net.node[p.key].path; set(p.key, nodeTip(p.key), endTip(path[1]), link(p.key, path[1])); for (let i = 1; i < path.length - 1; i++) set(path[i], endTip(path[i]), endTip(path[i + 1]), link(path[i], path[i + 1])); }
   for (const o of Object.values(linkObjs)) { o.line.visible = st.links && o.used; o.label.on = o.used; }
-  syncHeat(); if (Site.on) syncPanel();
+  clearTimeout(heatWait); if (heatLater) heatWait = setTimeout(syncHeat, 250); else syncHeat();
+  if (Site.on) syncPanel();
 }
 
 /* ---------- signal heatmap (heat.js) ----------
@@ -1098,7 +1100,7 @@ panel.addEventListener('input', e => {
   const k = e.target.dataset.radio; if (!k) return;
   const v = Number(e.target.value); if (!Number.isFinite(v)) return;
   st.radio[k] = k === 'seed' ? Math.max(1, Math.round(v)) : v; if (k === 'seed' || k === 'sigma') resetRun(); // the fading draws follow the seed
-  syncRadio(); placeAll();
+  syncRadio(); placeAll(k === 'mast'); // a new mast height moves every antenna: the heatmap traces again once the slider rests
 });
 panel.addEventListener('change', e => {
   const t = e.target;
