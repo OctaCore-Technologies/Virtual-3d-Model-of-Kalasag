@@ -15,8 +15,9 @@ const LAMBDA = 299.792458 / 915, FSPL1 = 20 * Math.log10(915e6) - 147.55, NOISE 
 const GAIN = { node: 3, relay: 8, console: 3 }, CABLE = { node: .5, relay: 1.5, console: 1.5 };
 const SNR_LIMIT = { 7: -7.5, 8: -10, 9: -12.5, 10: -15, 11: -17.5, 12: -20 };
 const LIGHT_WALL = 5, GI_ROOF = 3; // dB per light wall (wood, plywood, sheet) and per tin roof: illustrative
-// Weissberger's foliage model, f in GHz: 0.45·f^0.284·d up to 14 m of canopy, 1.33·f^0.284·d^0.588 up to 400 m.
-const weissberger = d => d <= 0 ? 0 : (d <= 14 ? .45 * d : 1.33 * d ** .588) * .915 ** .284;
+// Weissberger's foliage model, f in GHz: 0.45·f^0.284·d up to 14 m of canopy, 1.33·f^0.284·d^0.588 up to 400 m. The model
+// ends there, so a longer run of canopy counts as 400 m rather than extrapolating.
+const WEISS_MAX = 400, weissberger = d => d <= 0 ? 0 : (d <= 14 ? .45 * d : 1.33 * Math.min(d, WEISS_MAX) ** .588) * .915 ** .284;
 const obDb = R => ({ chb: R.wall, part: R.wall, fence: R.wall, light: LIGHT_WALL, slab: R.slab, gi: GI_ROOF });
 const obSum = (c, R) => { const dB = obDb(R); return Object.keys(c).reduce((s, k) => s + c[k] * dB[k], 0); };
 // What the straight line between two antennas crosses (o, from obstacles()), in dB: the buildings it starts or ends in always
