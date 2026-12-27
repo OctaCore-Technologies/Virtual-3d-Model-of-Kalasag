@@ -1434,7 +1434,8 @@ const endMove = e => {
   if (!m.live) return;
   const s = m.s; setSpotAt(s, ...landAt(s)); drawSpot(s); mmAt = 0; info(`<b>Tower ${s.key} moved</b>${s.where}. The signal is worked out again in ${MOVE_DELAY / 1000} s.`); settleMoves(s.key);
 };
-cv.addEventListener('pointerup', endMove); cv.addEventListener('pointercancel', endMove);
+// lostpointercapture too: if the capture goes without a pointerup, the tower is let go rather than left stuck to the pointer.
+cv.addEventListener('pointerup', endMove); cv.addEventListener('pointercancel', endMove); cv.addEventListener('lostpointercapture', endMove);
 // In move mode the cursor is a grab hand over a tower and the plain arrow elsewhere (the canvas's own CSS shows a grab hand
 // everywhere, so over and off a tower would look the same); looked up at most every 80 ms.
 let hoverAt = 0;
