@@ -1322,12 +1322,15 @@ function devInfo(id) {
 }
 
 /* ---------- moving the towers ----------
-   With "Move towers" on (Nodes & towers tab), drag a tower's badge, its mast or its spot ring across the map. The tower
-   follows the pointer at once; dropped on a building it stands on the roof (as the map's roof spots do), elsewhere on the
-   ground. The routes, the link colours and margins, the tables and the heatmap are worked out again MOVE_DELAY ms after the
-   last move, so a drag never waits on the radio. Within SNAP m of its first spot a tower goes back onto that spot exactly.
-   "Put towers back" returns every tower to its map spot. The moves last until the page reloads (or Reset demo). */
-const MOVE_DELAY = 350, SNAP = 2.5;
+   With "Move towers" on (Nodes & towers tab), drag a tower's badge, its mast or its spot ring across the map. A press starts
+   a move once the pointer has gone START_PX pixels (a press that stays put is a plain click). The tower is carried at the
+   height it stood at; the point grabbed stays under the pointer (the drag runs on the horizontal plane through that point,
+   with the grab offset kept), so the tower never jumps. When let go it lands: on a building it stands on the roof (as the map's roof spots do),
+   elsewhere on the ground. The routes, the link colours and margins, the tables and the heatmap are worked out again
+   MOVE_DELAY ms after the drop, so a drag never waits on the radio. Within SNAP m of its first spot a tower goes back onto
+   that spot exactly. "Put towers back" returns every tower to its map spot. The moves last until the page reloads (or
+   Reset demo). */
+const MOVE_DELAY = 350, SNAP = 2.5, START_PX = 5;
 const HOME = Object.fromEntries(RELAY_SPOTS.map(s => [s.key, { at: [...s.at], g: s.g, y: s.y, b: s.b, name: s.name, where: s.where }]));
 let moveMode = false, moving = null, moveWait = 0, moveNote = '';
 const isMoved = s => s.at[0] !== HOME[s.key].at[0] || s.at[1] !== HOME[s.key].at[1];
@@ -1372,28 +1375,47 @@ function settleMoves(k) {
   clearTimeout(moveWait);
   moveWait = setTimeout(() => { moveWait = 0; placeAll(); syncMoveUi(); if (k) { devInfo('relay:' + k); hotLabel = spotOf(k).label; } }, MOVE_DELAY);
 }
-// The tower under a screen point (its badge, its mast or its spot ring), or null.
+// The tower under a screen point (its badge, its mast or its spot ring) and the height in metres of the point hit on it, or null.
 function towerUnder(cx, cy) {
   const b = cv.getBoundingClientRect(); mp.set((cx - b.left) / b.width * 2 - 1, -((cy - b.top) / b.height) * 2 + 1); ray.setFromCamera(mp, cam);
   const objs = RELAY_SPOTS.flatMap(s => [relayObjs[s.key].userData.mark, relayObjs[s.key], spotRings[s.key]].filter(o => o.visible));
-  for (const h of ray.intersectObjects(objs, true)) for (let o = h.object; o; o = o.parent) { const s = RELAY_SPOTS.find(q => relayObjs[q.key] === o || relayObjs[q.key].userData.mark === o || spotRings[q.key] === o); if (s) return s; }
+  for (const h of ray.intersectObjects(objs, true)) for (let o = h.object; o; o = o.parent) { const s = RELAY_SPOTS.find(q => relayObjs[q.key] === o || relayObjs[q.key].userData.mark === o || spotRings[q.key] === o); if (s) return { s, y: h.point.y / U }; }
   return null;
 }
+// Where the pointer ray at a screen point meets the horizontal plane y metres up, as [x, z] in metres (null if it never does).
+function onPlane(cx, cy, y) {
+  const b = cv.getBoundingClientRect(); gNdc.set((cx - b.left) / b.width * 2 - 1, -((cy - b.top) / b.height) * 2 + 1);
+  cam.updateMatrixWorld(); gRay.setFromCamera(gNdc, cam); const { origin: o, direction: d } = gRay.ray;
+  if (Math.abs(d.y) < 1e-6) return null; const t = (y * U - o.y) / d.y; return t > 0 ? [(o.x + d.x * t) / U, (o.z + d.z * t) / U] : null;
+}
+const moveText = (k, where) => `<b>Moving tower ${k}</b>Let go to drop it (${where}); the signal is worked out again ${MOVE_DELAY / 1000} s after the drop.`;
 cv.addEventListener('pointerdown', e => {
   if (!Site.on || !moveMode || e.button !== 0 || moving) return;
-  const s = towerUnder(e.clientX, e.clientY); if (!s) return;
-  moving = { s, id: e.pointerId, where: spotText(s) }; cv.style.cursor = 'grabbing'; trip = null;
-  info(`<b>Moving tower ${s.key}</b>${spotText(s)}. Let go to drop it; the signal is worked out again ${MOVE_DELAY / 1000} s after it stops.`);
+  const u = towerUnder(e.clientX, e.clientY); if (!u) return;
+  // The drag runs on the horizontal plane through the point grabbed (badge, mast or ring), so that point stays under the pointer.
+  const s = u.s, y0 = u.y, hit = onPlane(e.clientX, e.clientY, y0); if (!hit) return;
+  moving = { s, id: e.pointerId, from: [e.clientX, e.clientY], y0, off: [s.at[0] - hit[0], s.at[1] - hit[1]], live: false, where: '' }; cv.style.cursor = 'grabbing'; trip = null;
 });
-// index.html hands every pointer move here first (Site.towerDrag): true while a tower is being dragged.
+// index.html hands every pointer move here first (Site.towerDrag): true while a tower is held.
 function towerDrag(p, e) {
   if (!moving || e.pointerId !== moving.id) return false;
-  const at = spotUnder(p.x, p.y); if (!at) return true;
-  const s = moving.s; setSpotAt(s, ...at); drawSpot(s); mmAt = 0;
-  const where = spotText(s); if (where !== moving.where) { moving.where = where; info(`<b>Moving tower ${s.key}</b>${where}. Let go to drop it; the signal is worked out again ${MOVE_DELAY / 1000} s after it stops.`); }
-  settleMoves(s.key); return true;
+  const m = moving, s = m.s;
+  if (!m.live) { if (Math.hypot(p.x - m.from[0], p.y - m.from[1]) < START_PX) return true; m.live = true; } // not a drag yet
+  const hit = onPlane(p.x, p.y, m.y0); if (!hit) return true;
+  const B = MAP.bounds; s.at = [clamp(hit[0] + m.off[0], B.x0, B.x1), clamp(hit[1] + m.off[1], B.z0, B.z1)]; // carried at its height
+  drawSpot(s); mmAt = 0;
+  const where = landText(s); if (where !== m.where) { m.where = where; info(moveText(s.key, where)); }
+  return true;
 }
-const endMove = e => { if (!moving || (e && e.pointerId !== moving.id)) return; const k = moving.s.key; moving = null; cv.style.cursor = moveMode ? 'grab' : ''; settleMoves(k); };
+// Where a carried tower would land if let go now: [x, z] in metres.
+const landAt = s => s.at;
+const landText = s => { const [x, z] = landAt(s), h = HOME[s.key]; if (Math.hypot(x - h.at[0], z - h.at[1]) <= SNAP) return 'back on its spot'; const b = buildingAt(x, z); return b ? `onto a ${f1(b.H)} m roof` : 'onto the ground'; };
+// Let go (or the pointer was lost): a tower that was dragged lands; a press that never became a drag changes nothing.
+const endMove = e => {
+  if (!moving || (e && e.pointerId !== moving.id)) return; const m = moving; moving = null; cv.style.cursor = moveMode ? 'grab' : '';
+  if (!m.live) return;
+  const s = m.s; setSpotAt(s, ...landAt(s)); drawSpot(s); mmAt = 0; info(`<b>Tower ${s.key} moved</b>${s.where}. The signal is worked out again in ${MOVE_DELAY / 1000} s.`); settleMoves(s.key);
+};
 cv.addEventListener('pointerup', endMove); cv.addEventListener('pointercancel', endMove);
 let hoverAt = 0; // the grab cursor over a tower, looked up at most every 80 ms
 cv.addEventListener('pointermove', e => { if (!moveMode || moving || e.buttons || !Site.on || e.timeStamp - hoverAt < 80) return; hoverAt = e.timeStamp; cv.style.cursor = towerUnder(e.clientX, e.clientY) ? 'grab' : ''; });
