@@ -79,7 +79,7 @@ function simPage(c) {
   page.append(el('span', 'status ' + (!ran ? 'todo' : /fail/i.test(c.result) ? 'fail' : 'pass'), ran ? 'Result filled in' : 'Expected values (hand-calculated) · not simulated yet'));
   const dl = el('dl');
   // The expected numbers come first: until the circuit is run they are what this page has to show.
-  for (const [k, v] of [['Expected', c.expected], ['Pass if', c.pass], ['What it checks', c.checks], ['Read', c.read], ['Result', ran ? [c.result, c.date, c.by].filter(Boolean).join(' · ') : 'Not simulated yet. The expected values above are hand-calculated; run the circuit in Multisim and fill in the results table in simulation-plan.md.']]) dl.append(el('dt', '', k), el('dd', '', v));
+  for (const [k, v] of [['Expected', c.expected], ['Pass if', c.pass], ['What it checks', c.checks], ['Read', c.read], ['Result', ran ? [c.result, c.date, c.by].filter(Boolean).join(' · ') : 'Not simulated yet. The expected values above are hand-calculated; the Multisim run is still to come.']]) dl.append(el('dt', '', k), el('dd', '', v));
   page.append(dl);
   const watch = (sim.watch || []).filter(w => w.includes(`sub-circuit ${c.n})`));
   for (const w of watch) page.append(el('p', 'watch', w));
@@ -94,11 +94,12 @@ function simPage(c) {
   const det = el('details'); det.append(el('summary', '', 'Netlist text (SPICE)'), el('pre', '', c.netlist)); page.append(det);
   dvDoc.replaceChildren(page); dvDoc.scrollTop = 0;
 }
-// A result image, or a "not run yet" placeholder until export-3d.mjs copies the image from simulation/results/.
+// A result image, or a "not run yet" placeholder for visitors. For the team: save the Multisim image as
+// simulation/results/<expected> in the documents folder, fill in simulation-plan.md, then run export-3d.mjs to copy it here.
 function figure(src, label, expected) {
   const f = el('figure');
   if (src) { const a = el('a'); a.href = src; a.target = '_blank'; a.rel = 'noopener'; const img = el('img'); img.src = src; img.alt = `${label}`; img.loading = 'lazy'; a.append(img); f.append(a); }
-  else f.append(el('div', 'ph', `Not simulated yet. Save the Multisim ${label.toLowerCase()} as simulation/results/${expected}, then run export-3d.mjs to copy it here.`));
+  else f.append(el('div', 'ph', `Not simulated yet: the Multisim ${label.toLowerCase()} for this sub-circuit will show here once it has been run.`));
   f.append(el('figcaption', '', label)); return f;
 }
 // Page mode: the viewer docked over the stage for one document (kind) at page index; null closes it.
