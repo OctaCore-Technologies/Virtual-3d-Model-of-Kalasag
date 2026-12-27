@@ -1435,9 +1435,11 @@ const endMove = e => {
   const s = m.s; setSpotAt(s, ...landAt(s)); drawSpot(s); mmAt = 0; info(`<b>Tower ${s.key} moved</b>${s.where}. The signal is worked out again in ${MOVE_DELAY / 1000} s.`); settleMoves(s.key);
 };
 cv.addEventListener('pointerup', endMove); cv.addEventListener('pointercancel', endMove);
-let hoverAt = 0; // the grab cursor over a tower, looked up at most every 80 ms
-cv.addEventListener('pointermove', e => { if (!moveMode || moving || e.buttons || !Site.on || e.timeStamp - hoverAt < 80) return; hoverAt = e.timeStamp; cv.style.cursor = towerUnder(e.clientX, e.clientY) ? 'grab' : ''; });
-function setMoveMode(on) { moveMode = on; if (!on && moving) endMove(); cv.style.cursor = ''; syncMoveUi(); }
+// In move mode the cursor is a grab hand over a tower and the plain arrow elsewhere (the canvas's own CSS shows a grab hand
+// everywhere, so over and off a tower would look the same); looked up at most every 80 ms.
+let hoverAt = 0;
+cv.addEventListener('pointermove', e => { if (!moveMode || moving || e.buttons || !Site.on || e.timeStamp - hoverAt < 80) return; hoverAt = e.timeStamp; cv.style.cursor = towerUnder(e.clientX, e.clientY) ? 'grab' : 'default'; });
+function setMoveMode(on) { moveMode = on; if (!on && moving) endMove(); cv.style.cursor = on ? 'default' : ''; syncMoveUi(); }
 function homeSpots() { for (const s of RELAY_SPOTS) { Object.assign(s, { ...HOME[s.key], at: [...HOME[s.key].at] }); drawSpot(s); } clearTimeout(moveWait); moveWait = 0; }
 function resetSpots() { homeSpots(); placeAll(); syncMoveUi(); }
 function syncMoveUi() {
@@ -1795,6 +1797,7 @@ const Site = window.Site = {
       gotoBar.hidden = mapCard.hidden = false; hintEl.textContent = HINT_SITE; app.classList.toggle('sp-closed', spClosed); setMini(mmSaved ? mmSaved === 'open' : stage.clientWidth > 560, false);
       placeAll(); buildViewpoints(); buildGoto(); setFree(false); goTo(currentVp(), true); looseLook = false; settle();
     } else if (this.on) {
+      if (moving) endMove(); cv.style.cursor = ''; // the device pages keep the canvas's own cursor
       this.on = false; drawAt(1); syncHeat(); heatRead.hidden = true; site.visible = false; labelLayer.hidden = quakeTag.hidden = story.hidden = true; app.classList.remove('site-mode', 'sp-closed');
       gotoBar.hidden = mapCard.hidden = spOpen.hidden = true; closeGoto(); hintEl.textContent = HINT_DEVICE; navKeys.clear(); trip = null;
     }
