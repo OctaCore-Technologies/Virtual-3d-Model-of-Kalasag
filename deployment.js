@@ -1442,6 +1442,13 @@ function homeSpots() { for (const s of RELAY_SPOTS) { Object.assign(s, { ...HOME
 function resetSpots() { homeSpots(); placeAll(); syncMoveUi(); }
 function syncMoveUi() {
   const b = panel.querySelector('[data-act="movetowers"]'); if (!b) return; b.classList.toggle('on', moveMode); b.setAttribute('aria-pressed', String(moveMode));
+  // The tower table's row and the two tower lists (As built, Heatmap's "One relay tower") say where each tower stands now.
+  const txt = (e, t) => { if (e && e.textContent !== t) e.textContent = t; };
+  for (const s of RELAY_SPOTS) {
+    txt(panel.querySelector(`tr[data-row="relay:${s.key}"] th small`), s.where);
+    txt(panel.querySelector(`[data-set="relayPick"] option[value="${s.key}"]`), s.name);
+    txt(panel.querySelector(`[data-heat="src"] optgroup[label="One relay tower"] option[value="${s.key}"]`), `${s.key} · ${s.where}`);
+  }
   const moved = RELAY_SPOTS.filter(isMoved), n = panel.querySelector('#site-move');
   panel.querySelector('[data-act="homespots"]').disabled = !moved.length;
   n.textContent = (moveMode ? 'Drag a tower (its badge, mast or ring) on the map. ' : '') + (moved.length ? `Moved: ${moved.map(s => `${s.key} (${spotText(s)}, ${f0(Math.hypot(s.at[0] - HOME[s.key].at[0], s.at[1] - HOME[s.key].at[1]))} m from its spot)`).join(', ')}.` : moveMode ? '' : 'Every tower is on its map spot.');
