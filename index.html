@@ -1063,13 +1063,23 @@ $('#fullview').onclick=()=>{ui.side=ui.ctl=ui.ttl=true;uiChanged(true)};
 applyUi(false);
 var SVGNS='http://www.w3.org/2000/svg',leaders=document.createElementNS(SVGNS,'svg'),leaderPath=document.createElementNS(SVGNS,'path');leaders.id='leaders';leaders.append(leaderPath);
 function partAt(x,y){const b=cv.getBoundingClientRect();mp.set((x-b.left)/b.width*2-1,-((y-b.top)/b.height)*2+1);ray.setFromCamera(mp,cam);const h=ray.intersectObjects(activePick,false).find(i=>!i.object.userData.part.off&&(i.object.visible||!i.object.userData.wire)&&!(xr>.5&&i.object.userData.part.shell));return h?h.object.userData.part:null}
+// A label's size, measured once per text, open / compact state and window width, then kept: reading offsetWidth after the
+// class changes forces a layout, once per label per frame before. (The caller has set the classes and display to measure.)
+function tagSize(p,compact){const t=p.tag,k=(t.classList.contains('open')?'o':'-')+(compact?'c':'-')+innerWidth+'|'+t.textContent,m=p.tagSizes||(p.tagSizes=new Map());
+ let s=m.get(k);if(!s){s=[t.offsetWidth,t.offsetHeight];if(m.size>16)m.clear();m.set(k,s)}return s}
+// Labels are placed again only while something that places them changes (the camera, the parts, the lid, the hover or
+// selection, the label mode, the wires, the stage and its bars), and for 1 s after, while they glide into place.
+const tagWas={sig:'',refs:[],at:0};
+function tagsMoved(W,H){const now=performance.now(),refs=[activeParts,sel,hoverPart,tagHover],
+  sig=[...cam.matrixWorldInverse.elements,...cam.projectionMatrix.elements,sep,lidAngle,guardAngle,W,H,labelMode,wireVer,free,activeNode,viewKind[activeNode],$('#app').className,wireLegend.hidden,wireLegend.open].join();
+ if(sig!==tagWas.sig||refs.some((x,i)=>x!==tagWas.refs[i])){tagWas.sig=sig;tagWas.refs=refs;tagWas.at=now}return now-tagWas.at<1000}
 // Parts of the same kind share one label (p.members, set by the Measured view); it points at each of them.
 function placeTags(W,H){const mode=labelMode,focus=tagHover||hoverPart,shown=[];let d='';
  for(const p of activeParts){if(!p.tag)continue;p.tag.classList.remove('compact');if(p.groupLead||p.off){p.tag.style.display='none';continue}
   const mem=p.members||[p],at=[];for(const m of mem){tmp.set(...m.anchor);m.obj.localToWorld(tmp);tmp.project(cam);if(tmp.z>-1&&tmp.z<1&&Math.abs(tmp.x)<1&&Math.abs(tmp.y)<1)at.push([(tmp.x*.5+.5)*W,(-tmp.y*.5+.5)*H])}
   const hot=mem.includes(sel)||mem.includes(focus);p.tag.classList.toggle('open',hot);p.tag.classList.toggle('hot',mem.includes(sel));
   if(!at.length||mode==='off'||(mode==='hover'&&!hot)){p.tag.style.display='none';continue}
-  p.tag.style.display='';shown.push({p,hot,x:at[0][0],y:at[0][1],at,w:p.tag.offsetWidth,h:p.tag.offsetHeight})}
+  p.tag.style.display='';const [w,h]=tagSize(p,false);shown.push({p,hot,x:at[0][0],y:at[0][1],at,w,h})}
  const dot=(x,y)=>`M${x-2.2} ${y}a2.2 2.2 0 1 0 4.4 0a2.2 2.2 0 1 0 -4.4 0`;
  if(mode==='side'){const r=stage.getBoundingClientRect(),top=Math.max($('#inspection-nav').getBoundingClientRect().bottom-r.top+6,8),bottom=$('#ctl').getBoundingClientRect().top-r.top-6;
   // Two columns; labels nearest the middle move across when a column would run past the free height.
@@ -1079,7 +1089,7 @@ function placeTags(W,H){const mode=labelMode,focus=tagHover||hoverPart,shown=[];
   for(let i=0;i<shown.length;i++){const k=!fits(cols[0])?0:!fits(cols[1])?1:-1;if(k<0)break;const q=cols[k].sort((a,b)=>Math.abs(a.x-W/2)-Math.abs(b.x-W/2))[0];if(!fits(cols[1-k],q))break;cols[k].shift();cols[1-k].push(q)}
   for(const left of [true,false]){const all=cols[left?0:1].sort((a,b)=>a.y-b.y),cap=Math.max(1,Math.floor((bottom-top+3)/((all[0]?.h||20)+3))),n=Math.ceil(all.length/cap);
    // Still too many for one column (a phone): number badges in narrow sub-columns from the edge.
-   if(n>1)for(const q of all){q.p.tag.classList.add('compact');q.w=q.p.tag.offsetWidth}
+   if(n>1)for(const q of all){q.p.tag.classList.add('compact');q.w=tagSize(q.p,true)[0]}
    const cw=Math.max(0,...all.map(q=>q.w))+4;
    for(let c=0;c<n;c++){const col=all.filter((q,i)=>i%n===c);let y=top;
     for(const q of col){q.ty=Math.max(q.y-q.h/2,y);y=q.ty+q.h+3}
@@ -1089,7 +1099,7 @@ function placeTags(W,H){const mode=labelMode,focus=tagHover||hoverPart,shown=[];
   for(const q of shown){q.tx=q.x-11;q.ty=q.y-q.h/2;const y0=q.ty,hits=yy=>taken.some(t=>q.tx<t[0]+t[2]&&t[0]<q.tx+q.w&&yy<t[1]+t[3]&&t[1]<yy+q.h);
    for(let s=1;mode==='parts'&&hits(q.ty)&&s<=24;s++)q.ty=y0+(s%2?1:-1)*Math.ceil(s/2)*(q.h+2);
    // No room nearby (a crowded phone screen): show it as its number badge.
-   if(mode==='parts'&&hits(q.ty)&&!q.hot){q.p.tag.classList.add('compact');q.w=q.p.tag.offsetWidth;q.ty=y0;for(let s=1;hits(q.ty)&&s<=60;s++)q.ty=y0+(s%2?1:-1)*Math.ceil(s/2)*(q.h+2)}
+   if(mode==='parts'&&hits(q.ty)&&!q.hot){q.p.tag.classList.add('compact');q.w=tagSize(q.p,true)[0];q.ty=y0;for(let s=1;hits(q.ty)&&s<=60;s++)q.ty=y0+(s%2?1:-1)*Math.ceil(s/2)*(q.h+2)}
    taken.push([q.tx,q.ty,q.w,q.h]);
    q.lines=q.at.filter((a,i)=>i||Math.abs(q.ty-y0)>3).map(([x,y])=>['p',x,y])}}
  // Moves glide (about 0.12 s), a change of side too: side labels as a whole, labels on the parts relative to their part.
@@ -1258,7 +1268,7 @@ function loop(now){requestAnimationFrame(loop);const dt=clamp((now-last)/1000,0,
  if(activeNode==='distress'){fadeOut(wall.material,cam.position.z<wall.position.z+.25);fadeOut(floor.material,cam.position.y<floor.position.y)}else if(activeNode==='console')fadeOut(desk.material,cam.position.y<-CN.F);
  root.updateMatrixWorld(true);relayRoot.updateMatrixWorld(true);consoleRoot.updateMatrixWorld(true);if(activeNode==='distress')updateLeads();if(activeNode==='relay')updateRelayLeads();if(activeNode==='console')updateConsoleLeads();
  const W=stage.clientWidth,H=stage.clientHeight;
- if(hoverXY&&!pts.size){hoverPart=partAt(...hoverXY);hoverXY=null}placeTags(W,H);
+ if(hoverXY&&!pts.size){hoverPart=partAt(...hoverXY);hoverXY=null}if(tagsMoved(W,H))placeTags(W,H);else tagT=performance.now(); // a still view: labels stay where they are
  lidAngle+=(lidTarget-lidAngle)*km;lidPivot.rotation.x=-lidAngle;guardAngle+=(guardTarget-guardAngle)*km;trapPivot.rotation.x=-guardAngle;
  if(helper){helper.visible=!sel?.off;helper.update()}
  window.Site?.update(dt);
