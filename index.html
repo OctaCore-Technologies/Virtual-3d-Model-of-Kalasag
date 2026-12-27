@@ -1070,7 +1070,6 @@ function uiChanged(refit=false){applyUi();setTimeout(()=>{resize();if(refit&&!pa
 sideTab.onclick=()=>{ui.side=!ui.side;uiChanged()};
 ctlTab.onclick=()=>{ui.ctl=!ui.ctl;const wasFull=!ui.ctl&&ui.ttl;if(wasFull)ui.ttl=false;uiChanged(wasFull)};
 $('#fullview').onclick=()=>{ui.side=ui.ctl=ui.ttl=true;uiChanged(true)};
-new ResizeObserver(()=>resize()).observe(stage); // the canvas follows the stage while the sidebar folds
 applyUi(false);
 var SVGNS='http://www.w3.org/2000/svg',leaders=document.createElementNS(SVGNS,'svg'),leaderPath=document.createElementNS(SVGNS,'path');leaders.id='leaders';leaders.append(leaderPath);
 function partAt(x,y){const b=cv.getBoundingClientRect();mp.set((x-b.left)/b.width*2-1,-((y-b.top)/b.height)*2+1);ray.setFromCamera(mp,cam);const h=ray.intersectObjects(activePick,false).find(i=>!i.object.userData.part.off&&(i.object.visible||!i.object.userData.wire)&&!(xr>.5&&i.object.userData.part.shell));return h?h.object.userData.part:null}
@@ -1168,10 +1167,10 @@ function resize(){const w=stage.clientWidth,h=stage.clientHeight;if(!w||!h)retur
  if(stage.classList.contains('console-mode')){cam.clearViewOffset();cam.updateProjectionMatrix();return}
  const rect=stage.getBoundingClientRect(),nav=$('#inspection-nav'),ctl=$('#ctl'),shown=e=>e.getClientRects().length>0, // a bar folded away (full view) frees its edge
   folds=$('#app').classList,top=shown(nav)&&!folds.contains('fade-ttl')?nav.getBoundingClientRect().bottom-rect.top+8:8,bottom=shown(ctl)&&!folds.contains('fold-ctl')?ctl.getBoundingClientRect().top-rect.top-8:h-8;
- frameRatio=clamp((bottom-top)/h,.25,1);fullRatio=clamp((bottom-8)/h,.25,1);cam.setViewOffset(w,h,0,-((8+bottom)/2-h/2),w,h); // centred on the stage above the control barcam.updateProjectionMatrix();
+ frameRatio=clamp((bottom-top)/h,.25,1);fullRatio=clamp((bottom-8)/h,.25,1);cam.setViewOffset(w,h,0,-((8+bottom)/2-h/2),w,h); // centred on the stage above the control bar (setViewOffset updates the projection matrix itself)
  // Drawn at once: a canvas is wiped when its size changes, so waiting for the next frame showed a black flash (each step of a sidebar fold).
  renderer.render(scene,cam)}
-new ResizeObserver(resize).observe(stage);resize();
+new ResizeObserver(resize).observe(stage);resize(); // the one observer: the canvas follows the stage, also while the sidebar folds
 
 /* Console alert simulation. */
 const flowSteps=[...document.querySelectorAll('.flow-step')],eventLog=$('#event-log'),dispatchHelp=$('#dispatch-help'),ackAlert=$('#ack-alert');let flowTimers=[],flowState=0;
