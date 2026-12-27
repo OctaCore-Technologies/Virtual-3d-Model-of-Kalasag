@@ -93,8 +93,10 @@ const place = k => ALL.find(p => p.key === k), floorOf = k => place(k).block ? N
 const isOn = k => !!st.nodeOn[k], LIVE = () => ALL.filter(p => isOn(p.key));
 const nodeSpot = k => NODE_SPOTS.find(s => s.key === st.spot[k]);
 // As built: one tower, at the hand-picked spot or the first one that can be reached in the map's Auto order (the ground spot last).
+// When no spot in the Auto order can be reached (Barangay 175: P1, M and R all unticked), Auto takes the first reachable
+// relay spot instead (H there); setAccess always leaves one spot reachable.
 const spotOf = k => RELAY_SPOTS.find(s => s.key === k), AUTO = MAP.auto.filter(spotOf), AUTO_TEXT = AUTO.join(' → ');
-const relaySpot = () => st.relayPick === 'auto' ? AUTO.map(spotOf).find(reachable) : spotOf(st.relayPick);
+const relaySpot = () => st.relayPick === 'auto' ? AUTO.map(spotOf).find(reachable) || RELAY_SPOTS.find(reachable) : spotOf(st.relayPick);
 const reachable = s => s.ground || st.access[s.key];
 const towersOn = () => { const t = st.net === 'one' ? [relaySpot()] : RELAY_SPOTS.filter(s => st.towers[s.key] && reachable(s)); return t.length ? t : [relaySpot()]; };
 const nodePlan = k => { const b = bldOf(k), [x, z] = place(k).block ? [stairX(b) + .12, 1] : nodeSpot(k).at(b.w / 2, b.d / 2); return toWorld(b, x, z); };
