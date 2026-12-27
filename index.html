@@ -1239,6 +1239,9 @@ rgb.m.color.setHex(0xc6d2d8);rgb.m.emissive.setHex(0);rgb.m.emissiveIntensity=0;
 function fadeOut(m,on){if(m.transparent!==on){m.transparent=on;m.depthWrite=!on;m.needsUpdate=true}m.opacity=on?.15:1}
 const tmp=new T.Vector3(),tg=new T.Vector3();let last=performance.now();
 function loop(now){requestAnimationFrame(loop);const dt=clamp((now-last)/1000,0,.05);last=Math.max(last,now);const k=1-Math.exp(-dt*6);
+ // A page covers the stage (Schematic, Layout, Current flow, Multisim, Data flow, Survivor UI): the 3D scene is not seen, so it
+ // is not moved, labelled or drawn. The simulation keeps its clock and its pages. The first frame after the page closes draws again.
+ if(drawingOpen()||pageOpen()){window.Site?.update(dt);return}
  sep+=(sepT-sep)*k;xr+=(xrT-xr)*k;
  if($('#ar').checked&&!drag&&!free)thT+=dt*.22;
  th+=(thT-th)*k;ph+=(phT-ph)*k;r+=(rT-r)*k;panY+=(panYT-panY)*k;
