@@ -620,7 +620,7 @@ shellMesh(ext(frontShape,lidT,lidZ,sm1),cg);
 const surround=ext(ringS(colW+.36,colH+.36,.35,colW,colH,.25),.48,faceZ,mat(0x253039,{roughness:.4}));surround.position.set(colX,colY,faceZ);shellMesh(surround,cg);
 const tx=-2.6,fz=faceZ+.005;
 cg.add(text('KALASAG',4.2,.62,tx,3.05,fz,'#f1f3ed',105),text('SURVIVOR DISTRESS NODE',5.2,.34,tx,2.3,fz,'#99a9b2',62),text('SPATIAL ID',3,.28,tx,1.25,fz,'#99a9b2',66),text('B3 · 304 · EAST',3.4,.46,tx,.62,fz,'#f1f3ed',65));
-cg.add(text('3 × IFR18650 · 1S3P · 3.2 V · 4.5 Ah',7,.28,tx,-1.9,fz,'#a7bcc2',70),text('HOLD A BUTTON FOR 5 SECONDS',7,.3,tx,-3.35,fz,'#ccd5dc',70));
+cg.add(text('3 × IFR18650 · 1S3P · 3.2 V · 4.5 Ah',7,.28,tx,-1.9,fz,'#a7bcc2',70),text('HOLD A BUTTON FOR 3 SECONDS',7,.3,tx,-3.35,fz,'#ccd5dc',70));
 for(const [r,t] of [['D1','STATUS'],['D2','BATTERY']]){const [x,y]=N.c(r);cg.add(text(t,1.3,.22,x-.95,y,fz,'#cdd5da',66))}
 for(const [[x,y],t] of [[btnC[0],'SAFE'],[btnC[1],'NEED HELP'],[btnC[2],'TRAPPED']])cg.add(text(t,1.8,.32,colX-colW/2-1.25,y,fz,'#f1f3ed',76));
 for(const x of [-1,1])for(const y of [-1,1])cg.add(screw(x*(NL/2-.42),y*(NW/2-.42),faceZ+.03,.14));
