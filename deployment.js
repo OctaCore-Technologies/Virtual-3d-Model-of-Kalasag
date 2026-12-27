@@ -1398,7 +1398,8 @@ cv.addEventListener('pointerdown', e => {
 });
 // index.html hands every pointer move here first (Site.towerDrag): true while a tower is held.
 function towerDrag(p, e) {
-  if (!moving || e.pointerId !== moving.id) return false;
+  if (!moving) return false;
+  if (e.pointerId !== moving.id) return true; // a second finger while a tower is held neither pans nor zooms the map
   const m = moving, s = m.s;
   if (!m.live) { if (Math.hypot(p.x - m.from[0], p.y - m.from[1]) < START_PX) return true; m.live = true; } // not a drag yet
   const hit = onPlane(p.x, p.y, m.y0); if (!hit) return true;
