@@ -33,6 +33,7 @@ canvas:active{cursor:grabbing}
 .chk input{accent-color:var(--acc)}
 .ghost{border:1px solid var(--line);background:none;color:var(--tx);border-radius:8px;padding:6px 10px;font:inherit;font-size:12px;cursor:pointer}
 button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+canvas:focus-visible{outline:2px solid var(--acc);outline-offset:-2px}
 #tags{position:absolute;inset:0;pointer-events:none;overflow:hidden}
 #tags.off{display:none}
 .tag{position:absolute;left:0;top:0;display:flex;flex-wrap:wrap;align-items:center;gap:4px;max-width:260px;padding:2px 8px 2px 2px;border-radius:12px;background:rgba(16,22,29,.88);color:#fff;border:1px solid rgba(255,255,255,.28);font:600 11px/16px system-ui,sans-serif;cursor:pointer;pointer-events:auto;box-shadow:0 1px 4px rgba(0,0,0,.35);white-space:nowrap}
@@ -187,7 +188,7 @@ aside #info,aside .setup-tools{display:none!important}
 </nav>
 <div id="app">
  <div id="stage">
-  <canvas id="cv"></canvas>
+  <canvas id="cv" tabindex="0"></canvas>
   <div id="tags"></div>
   <div class="ttl"><b id="node-title">KALASAG Survivor Distress Node</b><div id="node-subtitle">Wall-mounted · 158 × 90 × 60 case · ESP32-S3 N16R8</div><div id="cap"><div id="light-legend" aria-label="Status light legend">
 <span><i class="blink" style="background:#ff2a2a;color:#ff2a2a"></i>Blinking red: waiting for relay</span>
@@ -220,7 +221,7 @@ aside #info,aside .setup-tools{display:none!important}
    <label class="chk" id="wm-wrap" title="Internal wires: none, only the selected part's, or all">Wires <select id="wm" aria-label="Internal wires"><option value="off">Off</option><option value="sel">Selected part</option><option value="all">All</option></select></label>
    <label class="chk" id="ar-wrap" hidden><input id="ar" type="checkbox">Auto-rotate</label>
    <button class="ghost" id="lid">Open button cover</button><button class="ghost" id="guard">Lift TRAPPED guard</button><button class="ghost" id="rv">Reset view</button><button class="ghost" id="orbit" aria-pressed="false" title="Orbit camera: drag turns around the viewpoint. Off: free cam">Orbit</button><button class="ghost" id="fullview" title="Fold the sidebar and this bar and fade the title, for a full view of the model">Full view</button>
-   <span id="fc-hint"><span class="keys">Free cam · drag: look · W A S D / arrows: move · Q / E: down / up · Shift: faster · right-drag: slide · wheel: forward</span><span class="touch">Free cam · drag: look · two fingers: slide · pinch: forward</span></span>
+   <span id="fc-hint"><span class="keys">Free cam · drag: look · W A S D / arrows (after a click on the model): move · Q / E: down / up · Shift: faster · right-drag: slide · wheel: forward</span><span class="touch">Free cam · drag: look · two fingers: slide · pinch: forward</span></span>
   </div>
  </div>
  <aside><div id="info"></div><ul id="list"></ul><div class="setup-tools"><button class="ghost" id="save-setup">Save setup</button><label class="ghost">Load setup<input id="load-setup" type="file" accept=".json" hidden></label></div></aside>
@@ -1207,9 +1208,12 @@ function flyStep(dt){const K=fly.keys,m=new T.Vector3(),f=flyFwd(),rt=flyRight()
 function flyDrag(p,dx,dy,e){glide=null;const s=fly.speed*.004;
  if(pts.size===1){moved+=Math.abs(dx)+Math.abs(dy);if(p.pan||e.shiftKey)flyMove(-dx*s,dy*s,0);else{fly.yaw-=dx*.005;fly.pitch=clamp(fly.pitch-dy*.005,-1.55,1.55)}}
  else if(pts.size===2){const[a,b]=[...pts.values()],d=Math.hypot(a.x-b.x,a.y-b.y);if(d>2&&pinch0>2)flyMove(0,0,(d-pinch0)*s*2);pinch0=d;flyMove(-dx*s*.5,dy*s*.5,0);moved=99}}
-// Keys fly the camera unless a text field, slider or list has focus, or the drawings viewer or a simulation page covers the stage.
+// Keys fly the camera only while the model itself has focus (the canvas, or nothing: the page body), so arrows still scroll the
+// parts list and the dashboard and work in the controls; not on the console dashboard, nor while the drawings viewer or a
+// simulation page covers the stage.
 const FLY_KEYS=['w','a','s','d','q','e','c','arrowup','arrowdown','arrowleft','arrowright','shift'],typing=e=>/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)&&e.target.type!=='checkbox',drawingOpen=()=>{const d=$('#drawing-view');return !!d&&!d.hidden},pageOpen=()=>$('#app').classList.contains('page-full')||!!document.querySelector('.site-page:not([hidden])');
-addEventListener('keydown',e=>{if(!free||typing(e)||drawingOpen()||pageOpen()||e.ctrlKey||e.metaKey||e.altKey)return;const k=e.key.toLowerCase();if(FLY_KEYS.includes(k)){fly.keys.add(k);if(k!=='shift')e.preventDefault()}});
+const flyFocus=()=>{const a=document.activeElement;return !a||a===document.body||a===cv};
+addEventListener('keydown',e=>{if(!free||typing(e)||!flyFocus()||stage.classList.contains('console-mode')||drawingOpen()||pageOpen()||e.ctrlKey||e.metaKey||e.altKey)return;const k=e.key.toLowerCase();if(FLY_KEYS.includes(k)){fly.keys.add(k);if(k!=='shift')e.preventDefault()}});
 addEventListener('keyup',e=>fly.keys.delete(e.key.toLowerCase()));addEventListener('blur',()=>fly.keys.clear());
 $('#orbit').onclick=()=>{setFree(!free);$('#orbit').blur()};
 switchNode(location.hash.slice(1)||'distress',false);
@@ -1217,7 +1221,7 @@ switchNode(location.hash.slice(1)||'distress',false);
 /* One pointer orbits; right / Shift drag pans vertically. Two fingers pan and pinch. */
 const pts=new Map();let moved=0,pinch0=0,drag=false;
 cv.addEventListener('contextmenu',e=>e.preventDefault());cv.addEventListener('pointerleave',()=>{hoverXY=null;hoverPart=null});
-cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);pts.set(e.pointerId,{x:e.clientX,y:e.clientY,pan:e.button===2||e.shiftKey});moved=pts.size>1?99:0;drag=true;if(pts.size===2){const[a,b]=[...pts.values()];pinch0=Math.hypot(a.x-b.x,a.y-b.y)}});
+cv.addEventListener('pointerdown',e=>{if(document.activeElement!==cv)cv.focus({preventScroll:true});cv.setPointerCapture(e.pointerId);pts.set(e.pointerId,{x:e.clientX,y:e.clientY,pan:e.button===2||e.shiftKey});moved=pts.size>1?99:0;drag=true;if(pts.size===2){const[a,b]=[...pts.values()];pinch0=Math.hypot(a.x-b.x,a.y-b.y)}});
 cv.addEventListener('pointermove',e=>{const p=pts.get(e.pointerId);if(!p){hoverXY=[e.clientX,e.clientY];return}const dx=e.clientX-p.x,dy=e.clientY-p.y;p.x=e.clientX;p.y=e.clientY;if(free){flyDrag(p,dx,dy,e);return}if(siteOn()&&Site.drag?.(p,dx,dy,e,pts)){moved+=pts.size>1?99:Math.abs(dx)+Math.abs(dy);return}
  const scale=2*rT*Math.tan(cam.fov*Math.PI/360)/stage.clientHeight;
  if(pts.size===1){moved+=Math.abs(dx)+Math.abs(dy);if(p.pan||e.shiftKey)panHeight(-dy*scale);else{thT-=dx*.008;phT=clamp(phT-dy*.008,.06,phMax())}}
