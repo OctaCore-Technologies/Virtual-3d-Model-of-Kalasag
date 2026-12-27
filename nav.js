@@ -73,7 +73,8 @@ function apply(r) {
   if (want !== shown) {
     const site = want === 'site';
     if (!site) window.Site?.apply(false);
-    if (site) { if (viewKind[activeNode] !== 'hardware') { viewKind[activeNode] = 'hardware'; switchNode(activeNode, false); } window.Site?.apply(true); }
+    if (site) { if (viewKind[activeNode] !== 'hardware') { viewKind[activeNode] = 'hardware'; switchNode(activeNode, false); } window.Site?.apply(true);
+      q('#cv').setAttribute('aria-label', '3D map of the real-world simulation: houses with survivor nodes, the relay towers and the console. The simulation panel lists them.'); }
     else { const [id, kind] = want.split(':'); viewKind[id] = kind; switchNode(id, false); }
     shown = want;
   }

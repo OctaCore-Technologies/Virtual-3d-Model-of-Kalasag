@@ -188,7 +188,7 @@ aside #info,aside .setup-tools{display:none!important}
 </nav>
 <div id="app">
  <div id="stage">
-  <canvas id="cv" tabindex="0"></canvas>
+  <canvas id="cv" tabindex="0" role="img" aria-label="3D model of the KALASAG survivor distress node. Its parts are listed in the sidebar." aria-describedby="node-title node-subtitle"></canvas>
   <div id="tags"></div>
   <div class="ttl"><b id="node-title">KALASAG Survivor Distress Node</b><div id="node-subtitle">Wall-mounted · 158 × 90 × 60 case · ESP32-S3 N16R8</div><div id="cap"><div id="light-legend" aria-label="Status light legend">
 <span><i class="blink" style="background:#ff2a2a;color:#ff2a2a"></i>Blinking red: waiting for relay</span>
@@ -1024,13 +1024,13 @@ const seg=[...document.querySelectorAll('#seg button')],sl=$('#sl');
 let consoleView='hardware',panY=0,panYT=0,free=true,glide=null;
 $('#mast-height').max=((relayTipY+14)/7).toFixed(2);
 const cameraTarget=new T.Vector3(0,0,1.5),UP=new T.Vector3(0,1,0);
-const nodeRegistry={distress:{root,parts,pick,title:'KALASAG Survivor Distress Node',subtitle:'Wall-mounted · 158 × 90 × 60 case · ESP32-S3 N16R8'},relay:{root:relayRoot,parts:relayParts,pick:relayPick,title:'KALASAG Mobile Relay Tower',subtitle:'3.2 m C-stand · tip ≈ 4.1 m · 915–918 MHz · ESP32-S3 N16R8 · true scale'},console:{root:consoleRoot,parts:consoleParts,pick:consolePick,title:'KALASAG Console Node',subtitle:'USB LoRa transceiver on a desk · ESP32-S3 N16R8'}};
+const nodeRegistry={distress:{root,parts,pick,label:'3D model of the KALASAG survivor distress node on a wall',title:'KALASAG Survivor Distress Node',subtitle:'Wall-mounted · 158 × 90 × 60 case · ESP32-S3 N16R8'},relay:{root:relayRoot,parts:relayParts,pick:relayPick,label:'3D model of the KALASAG mobile relay tower, at true scale',title:'KALASAG Mobile Relay Tower',subtitle:'3.2 m C-stand · tip ≈ 4.1 m · 915–918 MHz · ESP32-S3 N16R8 · true scale'},console:{root:consoleRoot,parts:consoleParts,pick:consolePick,label:'3D model of the KALASAG console node on a desk',title:'KALASAG Console Node',subtitle:'USB LoRa transceiver on a desk · ESP32-S3 N16R8'}};
 function setConsoleView(view){consoleView=view;stage.classList.toggle('console-mode',activeNode==='console'&&view==='dashboard');$('#app').classList.toggle('dashboard-mode',activeNode==='console'&&view==='dashboard');$('#node-subtitle').textContent=view==='dashboard'?'SIMULATION · Offline incident operations · no live devices connected':nodeRegistry.console.subtitle;showInfo(view==='dashboard'?null:sel)}
 function syncViewButtons(){window.Nav?.sync()}
 function setView(view){if(viewKind[activeNode]===view)return;viewKind[activeNode]=view;switchNode(activeNode,false)}
 function switchNode(id,updateHash=true){if(!nodeRegistry[id])id='distress';activeNode=id;const n=nodeRegistry[id];if(helper){scene.remove(helper);helper=null}sel=null;wireHot=null;wiresChanged();
  root.visible=id==='distress';relayRoot.visible=id==='relay';consoleRoot.visible=id==='console';wall.visible=floor.visible=id==='distress';
- stage.classList.toggle('console-mode',id==='console'&&consoleView==='dashboard');$('#app').classList.toggle('dashboard-mode',id==='console'&&consoleView==='dashboard');$('#node-title').textContent=n.title;$('#node-subtitle').textContent=n.subtitle;$('#cap').style.display=id==='console'?'none':'';$('#light-legend').hidden=id!=='distress';syncWireLegend(id);$('#relay-status').hidden=id!=='relay';
+ stage.classList.toggle('console-mode',id==='console'&&consoleView==='dashboard');$('#app').classList.toggle('dashboard-mode',id==='console'&&consoleView==='dashboard');$('#node-title').textContent=n.title;$('#node-subtitle').textContent=n.subtitle;cv.setAttribute('aria-label',n.label+(viewKind[id]==='measured'?', true scale view':'')+'. Its parts are listed in the sidebar.');$('#cap').style.display=id==='console'?'none':'';$('#light-legend').hidden=id!=='distress';syncWireLegend(id);$('#relay-status').hidden=id!=='relay';
  $('.setup-tools').style.display=id==='distress'?'flex':'none';$('#lid').style.display=id==='distress'?'':'none';$('#guard').style.display=id==='distress'?'':'none';
  document.querySelectorAll('#node-tabs button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.node===id)));
  activeParts=n.parts;activePick=n.pick;renderPartList(activeParts);sepT=xrT=0;sl.value=0;seg.forEach(b=>b.classList.toggle('on',b.dataset.m==='asm'));
