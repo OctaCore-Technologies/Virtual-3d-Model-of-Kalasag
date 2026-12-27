@@ -1,5 +1,7 @@
 # Component sheet versus 3D models
 
+> **Historical record.** This audit compared the 2026-10-03 BOM snapshot with the model at `10806ec`. The model has been rebuilt from the layout data since, so its findings and its `index.html#L…` line links point at code that no longer exists. It is superseded by [documents-alignment.md](documents-alignment.md), the parts register copy [parts-register.csv](parts-register.csv) and `data/kalasag-layout.js`.
+
 Authority: [Google Sheets — Hardware BOM](https://docs.google.com/spreadsheets/d/1QLaJ-uK42XSZoBPESpl_FkiHE4a3wLdfT5JuzkQpVLM/edit?gid=0#gid=0). Local transcription: [hardware-bom.md](hardware-bom.md).
 
 Audit date: 2026-10-03 (Asia/Manila). Model revision: `10806ec`. All 32 BOM rows were checked against the default component definitions and geometry builders in `index.html`. The freshly retrieved sheet values match the local snapshot.

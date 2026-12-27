@@ -10,10 +10,10 @@
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0d1218;--panel:#151b23;--line:#273140;--tx:#e7ecf2;--mut:#93a0b0;--stage:#10161d;--acc:#ff7a2f}}
 :root[data-theme="dark"]{--bg:#0d1218;--panel:#151b23;--line:#273140;--tx:#e7ecf2;--mut:#93a0b0;--stage:#10161d;--acc:#ff7a2f}
 html{scroll-padding-top:env(safe-area-inset-top,0px);height:100%}
-body{margin:0;height:100%;background:var(--bg);color:var(--tx);font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow:hidden;display:flex;flex-direction:column}
+body{margin:0;height:100%;height:100dvh;background:var(--bg);color:var(--tx);font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow:hidden;display:flex;flex-direction:column}
 #node-tabs{height:48px;box-sizing:border-box;display:flex;align-items:center;gap:6px;padding:6px 10px;background:var(--panel);border-bottom:1px solid var(--line);flex:none;overflow-x:auto}
 #node-tabs button{border:0;background:none;color:var(--mut);border-radius:8px;padding:8px 14px;font:600 13px/1 system-ui;cursor:pointer;white-space:nowrap}
-#node-tabs button[aria-selected="true"]{background:var(--acc);color:#fff}
+#node-tabs button[aria-pressed="true"]{background:var(--acc);color:#fff}
 #app{display:grid;grid-template-columns:1fr 330px;flex:1;min-height:0}
 #stage{position:relative;background:var(--stage);min-width:0;min-height:0;overflow:hidden}
 canvas{display:block;width:100%;height:100%;touch-action:none;cursor:grab}
@@ -33,6 +33,7 @@ canvas:active{cursor:grabbing}
 .chk input{accent-color:var(--acc)}
 .ghost{border:1px solid var(--line);background:none;color:var(--tx);border-radius:8px;padding:6px 10px;font:inherit;font-size:12px;cursor:pointer}
 button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+canvas:focus-visible{outline:2px solid var(--acc);outline-offset:-2px}
 #tags{position:absolute;inset:0;pointer-events:none;overflow:hidden}
 #tags.off{display:none}
 .tag{position:absolute;left:0;top:0;display:flex;flex-wrap:wrap;align-items:center;gap:4px;max-width:260px;padding:2px 8px 2px 2px;border-radius:12px;background:rgba(16,22,29,.88);color:#fff;border:1px solid rgba(255,255,255,.28);font:600 11px/16px system-ui,sans-serif;cursor:pointer;pointer-events:auto;box-shadow:0 1px 4px rgba(0,0,0,.35);white-space:nowrap}
@@ -78,7 +79,7 @@ aside{background:var(--panel);border-left:1px solid var(--line);display:flex;fle
 .console-actions{display:flex;gap:8px;flex-wrap:wrap}.console-actions button{background:var(--acc);color:#fff;border:0;border-radius:8px;padding:9px 12px;font:600 12px system-ui;cursor:pointer}.console-actions button.secondary{background:none;color:var(--tx);border:1px solid var(--line)}
 .event-log{margin:12px 0 0;padding:0;list-style:none}.event-log li{border-top:1px solid var(--line);padding:8px 0;font-size:12px;color:var(--mut)}
 @media(max-width:760px){#node-tabs{height:44px;padding:5px 7px}#node-tabs button{padding:7px 10px}.console-grid{grid-template-columns:1fr 1fr}.flow{grid-template-columns:1fr 1fr}#console-view{padding:60px 12px 16px}.flow-card{grid-column:1/-1}}
-.transceiver{display:block;width:100%;max-height:300px;margin:14px auto}.transceiver text{font:12px system-ui;text-anchor:middle;fill:#243742}.transceiver text[fill="white"]{fill:white}.transceiver .selected{filter:drop-shadow(0 0 4px #e8590c)}.system-route{margin-top:12px!important;font-weight:600}@media(max-width:760px){.console-grid{grid-template-columns:1fr}.ttl div{max-width:100%;font-size:11px}}
+.system-route{margin-top:12px!important;font-weight:600}@media(max-width:760px){.console-grid{grid-template-columns:1fr}.ttl div{max-width:100%;font-size:11px}}
 
 #inspection-nav{position:absolute;top:83px;left:16px;right:16px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;pointer-events:none}
 #inspection-nav>*{pointer-events:auto;background:var(--panel)}
@@ -107,6 +108,8 @@ aside #info,aside .setup-tools{display:none!important}
 @keyframes legend-blink{0%,100%{opacity:1}50%{opacity:.2}}
 @keyframes legend-wave{0%{transform:scale(.7);opacity:.7}80%,100%{transform:scale(1.8);opacity:0}}
 @media(prefers-reduced-motion:reduce){#light-legend i.blink,#light-legend i.blink::after{animation:none}#light-legend i.blink::after{display:none}}
+/* Reduced motion: the folds, the control bar and the title fade switch at once (the camera, labels and exploded view do too, in the script). */
+@media(prefers-reduced-motion:reduce){#app,#app aside,#ctl,.ttl,#inspection-nav{transition:none!important}}
 #light-legend[hidden],#relay-status[hidden]{display:none}
 @media(max-width:760px){#light-legend{grid-template-columns:1fr;gap:3px;font-size:10px}}
 /* Measured view */
@@ -148,9 +151,9 @@ aside #info,aside .setup-tools{display:none!important}
 #site-nav .nav-set{display:flex;gap:4px;flex:none}#site-nav .nav-set[hidden]{display:none}
 #site-nav #node-tabs{height:auto;padding:0;border:0;background:none;overflow:visible}
 #nav-groups button{border:0;background:none;color:var(--mut);border-radius:8px;padding:8px 14px;font:600 13px/1 system-ui;cursor:pointer;white-space:nowrap}
-#nav-groups button[aria-selected="true"]{background:var(--acc);color:#fff}
+#nav-groups button[aria-current="page"]{background:var(--acc);color:#fff}
 #site-nav .nav-sub button{border:1px solid var(--line);background:none;color:var(--tx);border-radius:8px;padding:5px 11px;font:500 12px/1.2 system-ui;cursor:pointer;white-space:nowrap}
-#site-nav .nav-sub button[aria-selected="true"],#site-nav .nav-sub button.on{background:var(--acc);border-color:var(--acc);color:#fff}
+#site-nav .nav-sub button[aria-pressed="true"],#site-nav .nav-sub button.on{background:var(--acc);border-color:var(--acc);color:#fff}
 #site-nav .nav-views{padding-left:10px;border-left:1px solid var(--line)}
 #site-nav .nav-sub button[hidden]{display:none}
 @media(max-width:760px){#site-nav .nav-row{padding:5px 24px 5px 7px;-webkit-mask-image:linear-gradient(to right,#000 88%,transparent);mask-image:linear-gradient(to right,#000 88%,transparent)}#site-nav .nav-sub{padding-top:0}#nav-groups button{padding:7px 10px}}
@@ -169,16 +172,21 @@ aside #info,aside .setup-tools{display:none!important}
    folded, the tab stays as a bulge that brings it back. Full view folds both and fades the title card. Not on the Dashboard. */
 #app:not(.dashboard-mode):not(.page-full){transition:grid-template-columns .28s ease,grid-template-rows .28s ease}#app.fold-side:not(.dashboard-mode):not(.page-full){grid-template-columns:1fr 0px}#app.fold-side:not(.dashboard-mode):not(.page-full) aside{overflow:hidden;border:0;visibility:hidden;transition:visibility 0s .28s}@media(max-width:760px){#app.fold-side:not(.dashboard-mode):not(.page-full){grid-template-rows:1fr 0px!important}}#ctl{transition:transform .28s ease}#app.fold-ctl:not(.dashboard-mode) #ctl{transform:translate(-50%,calc(100% + 15px))}.ttl,#inspection-nav{transition:opacity .35s ease}#app.fade-ttl:not(.dashboard-mode) .ttl,#app.fade-ttl:not(.dashboard-mode) #inspection-nav{opacity:0}#app.fade-ttl:not(.dashboard-mode) .ttl:hover,#app.fade-ttl:not(.dashboard-mode) #inspection-nav:hover{opacity:1}
 .edge-tab{position:absolute;z-index:4;display:flex;align-items:center;justify-content:center;padding:0;border:1px solid transparent;background:none;color:var(--acc);cursor:pointer}.edge-tab i{display:block;background:var(--mut);opacity:.5;border-radius:3px}.edge-tab span{display:none;line-height:0}.edge-tab:hover,.edge-tab.folded{background:var(--panel);border-color:var(--line);box-shadow:0 2px 8px #0003}.edge-tab:hover i,.edge-tab.folded i{display:none}.edge-tab:hover span,.edge-tab.folded span{display:block}#side-tab{right:0;top:50%;transform:translateY(-50%);width:18px;height:60px;border-right:0;border-radius:9px 0 0 9px}#side-tab i{width:4px;height:40px}#side-tab.folded svg{transform:rotate(180deg)}#ctl-tab{left:50%;top:-19px;transform:translateX(-50%);width:60px;height:18px;border-bottom:0;border-radius:9px 9px 0 0}#ctl-tab i{width:40px;height:4px}#ctl-tab svg{transform:rotate(90deg)}#ctl-tab.folded svg{transform:rotate(-90deg)}@media(max-width:760px){#side-tab{top:auto;bottom:0;right:14px;transform:none;width:60px;height:18px;border:1px solid var(--line);border-bottom:0;border-radius:9px 9px 0 0}#side-tab i{width:40px;height:4px}#side-tab svg{transform:rotate(90deg)}#side-tab.folded svg{transform:rotate(-90deg)}}#stage.console-mode .edge-tab,#app.page-full #side-tab{display:none}@media(max-width:760px){#wire-legend{font-size:10px}#wire-legend div{gap:2px 8px}}
+/* Touch screens: tap targets of at least 24 px (the wire legend's ticks and buttons, part chips, the fold tabs). Phones: a one-time hint
+   over the model stands in for the free-cam hint that the narrow control bar has no room for. */
+@media (pointer:coarse){#wire-legend label{min-height:24px}#wire-legend label input{width:16px;height:16px}#wire-legend button{min-height:24px;padding:3px 9px}.tag .chip{min-height:24px;box-sizing:border-box;padding:4px 7px;display:inline-flex;align-items:center}#side-tab{width:24px}#ctl-tab{height:24px;top:-25px}}
+@media (pointer:coarse) and (max-width:760px){#side-tab{width:60px;height:24px}}
+#touch-hint{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:5;max-width:80%;box-sizing:border-box;padding:10px 14px;border-radius:10px;background:rgba(16,22,29,.88);color:#fff;font-size:13px;line-height:1.4;text-align:center;pointer-events:none}#touch-hint small{color:#cfd8e3;font-size:11px}#stage.console-mode #touch-hint{display:none}
 </style>
 </head>
 <body>
 <nav id="site-nav" aria-label="KALASAG site">
- <div class="nav-row" id="nav-groups" role="tablist" aria-label="Sections">
+ <div class="nav-row" id="nav-groups" role="group" aria-label="Sections">
   <!-- Multisim and Interfaces are hidden from visitors for now: delete "hidden" on their two tabs to show them again (nav.js follows it). -->
-  <button type="button" role="tab" aria-selected="true" data-group="devices">Devices</button><button type="button" role="tab" aria-selected="false" data-group="simulation">Real-world simulation</button><button type="button" role="tab" aria-selected="false" data-group="multisim" hidden>Multisim</button><button type="button" role="tab" aria-selected="false" data-group="interfaces" hidden>Interfaces</button>
+  <button type="button" aria-current="page" data-group="devices">Devices</button><button type="button" data-group="simulation">Real-world simulation</button><button type="button" data-group="multisim" hidden>Multisim</button><button type="button" data-group="interfaces" hidden>Interfaces</button>
  </div>
  <div class="nav-row nav-sub" id="nav-sub">
-  <div class="nav-set" data-for="devices" id="node-tabs" role="tablist" aria-label="Device"><button type="button" role="tab" aria-selected="true" data-node="distress">Distress Node</button><button type="button" role="tab" aria-selected="false" data-node="relay">Relay Tower</button><button type="button" role="tab" aria-selected="false" data-node="console">Console</button></div>
+  <div class="nav-set" data-for="devices" id="node-tabs" role="group" aria-label="Device"><button type="button" aria-pressed="true" data-node="distress">Distress Node</button><button type="button" aria-pressed="false" data-node="relay">Relay Tower</button><button type="button" aria-pressed="false" data-node="console">Console</button></div>
   <div class="nav-set nav-views" data-for="devices" role="group" aria-label="View"><button type="button" data-view="3d">3D model</button><button type="button" data-view="measured" hidden>True scale</button><button type="button" data-view="schematic">Schematic</button><button type="button" data-view="layout">Layout</button><button type="button" data-view="current">Current flow</button></div>
   <div class="nav-set" data-for="simulation" role="group" aria-label="Simulation"><button type="button" data-view="placement">Placement scene</button><button type="button" data-view="control">Simulation control</button><button type="button" data-view="dataflow">Data flow</button></div>
   <div class="nav-set" data-for="multisim" role="group" hidden aria-label="Multisim sub-circuit"></div>
@@ -187,9 +195,9 @@ aside #info,aside .setup-tools{display:none!important}
 </nav>
 <div id="app">
  <div id="stage">
-  <canvas id="cv"></canvas>
+  <canvas id="cv" tabindex="0" role="img" aria-label="3D model of the KALASAG survivor distress node. Its parts are listed in the sidebar." aria-describedby="node-title node-subtitle"></canvas>
   <div id="tags"></div>
-  <div class="ttl"><b id="node-title">KALASAG Survivor Distress Node</b><div id="node-subtitle">Wall-mounted · 158 × 90 × 60 case · ESP32-S3 N16R8</div><div id="cap"><div id="light-legend" aria-label="Status light legend">
+  <div class="ttl"><b id="node-title">KALASAG Survivor Distress Node</b><div id="node-subtitle">Wall-mounted · 158 × 90 × 60 case · ESP32-S3 N16R8</div><div id="cap"><div id="light-legend" role="group" aria-label="Status light legend">
 <span><i class="blink" style="background:#ff2a2a;color:#ff2a2a"></i>Blinking red: waiting for relay</span>
 <span><i class="blink" style="background:#2a6bff;color:#2a6bff"></i>Blinking blue: relay acknowledged</span>
 <span><i style="background:#2a6bff"></i>Steady blue: console acknowledged</span>
@@ -198,7 +206,7 @@ aside #info,aside .setup-tools{display:none!important}
 </div><span id="relay-status" hidden><span id="dot"></span><span id="capt"></span></span></div></div>
   <div id="inspection-nav">
    <div class="seg" id="viewpoints" role="group" aria-label="Viewpoints"></div>
-   <label id="pan-control" hidden>Mast height <input id="mast-height" type="range" min="0" max="4.1" step="0.01" value="1.25" aria-label="Camera height in metres"><output id="height-output">0.7 m</output></label>
+   <label id="pan-control" hidden>Mast height <input id="mast-height" type="range" min="0" max="4.1" step="0.01" value="1.25" aria-label="Mast height: the camera's height on the mast, in metres"><output id="height-output">0.7 m</output></label>
    <span id="nav-hint" hidden>Orbit · drag: turn · Shift / right-drag: up / down · wheel or pinch: zoom</span>
   </div>
   <section id="console-view" aria-label="BDRRMC console dashboard">
@@ -206,8 +214,8 @@ aside #info,aside .setup-tools{display:none!important}
     <article class="console-card"><h3>Simulated distress nodes</h3><div class="metric ok">24 / 24</div><p>Reporting within the expected window</p></article>
     <article class="console-card"><h3>Simulated mobile relay tower</h3><div class="metric ok" id="relay-health">Online</div><p>Survivor-node LoRa link · Console-transceiver LoRa link</p></article>
     <article class="console-card"><h3>Open incidents</h3><div class="metric alert" id="incident-count">0</div><p>Awaiting operator action</p></article>
-    <article class="console-card flow-card"><div class="simulation">SIMULATION · Generated test data · No live devices connected</div><h3 id="incident-title">No active incident</h3>
-     <dl class="incident-meta"><div><dt>Spatial ID</dt><dd id="incident-spatial">—</dd></div><div><dt>Location</dt><dd id="incident-location">—</dd></div><div><dt>Severity</dt><dd id="incident-severity">—</dd></div><div><dt>Received (local time)</dt><dd id="incident-received">—</dd></div><div><dt>Acknowledgement</dt><dd id="incident-ack">—</dd></div><div><dt>Dispatch state</dt><dd id="incident-dispatch">—</dd></div></dl>
+    <article class="console-card flow-card"><div class="simulation">SIMULATION · Generated test data · No live devices connected</div><h3 id="incident-title" aria-live="polite">No active incident</h3>
+     <dl class="incident-meta" aria-live="polite"><div><dt>Spatial ID</dt><dd id="incident-spatial">—</dd></div><div><dt>Location</dt><dd id="incident-location">—</dd></div><div><dt>Severity</dt><dd id="incident-severity">—</dd></div><div><dt>Received (local time)</dt><dd id="incident-received">—</dd></div><div><dt>Acknowledgement</dt><dd id="incident-ack">—</dd></div><div><dt>Dispatch state</dt><dd id="incident-dispatch">—</dd></div></dl>
      <p class="system-route">Survivor node → Mobile relay tower → Console transceiver → Offline console</p>
     </article>
     <article class="console-card flow-card"><h3>Alert lifecycle</h3><p>Simulated end-to-end acknowledgement flow. Test alerts are automatically acknowledged; operators can acknowledge after relay receipt.</p><div class="flow" id="flow"><div class="flow-step">1 · Distress sent</div><div class="flow-step">2 · Relay received</div><div class="flow-step">3 · Console acknowledged</div><div class="flow-step">4 · Help dispatched</div></div><div class="console-actions"><button id="test-alert">Send test alert</button><button id="ack-alert" class="secondary" disabled>Acknowledge</button><button id="dispatch-help" class="secondary" disabled>Dispatch response</button><button id="reset-flow" class="secondary">Reset</button></div><ul class="event-log" id="event-log"><li>No active alert.</li></ul></article>
@@ -217,10 +225,11 @@ aside #info,aside .setup-tools{display:none!important}
    <div class="seg" id="seg"><button data-m="asm" class="on">Assembled</button><button data-m="xray">X-ray</button><button data-m="exp">Exploded</button></div>
    <label class="sl">Separation <input id="sl" type="range" min="0" max="100" value="0"></label>
    <label class="chk" id="lbm-wrap">Labels <select id="lbm" aria-label="Part labels"><option value="hover">On hover</option><option value="parts">On parts</option><option value="side">Side, with lines</option><option value="off">Off</option></select></label>
-   <label class="chk" id="wm-wrap" title="Internal wires: none, only the selected part's, or all">Wires <select id="wm" aria-label="Internal wires"><option value="off">Off</option><option value="sel">Selected part</option><option value="all">All</option></select></label>
+   <label class="chk" id="wm-wrap" title="Internal wires: none, only the selected part's, or all">Wires <select id="wm" aria-label="Internal wires" aria-describedby="tip-wm"><option value="off">Off</option><option value="sel">Selected part</option><option value="all">All</option></select></label>
    <label class="chk" id="ar-wrap" hidden><input id="ar" type="checkbox">Auto-rotate</label>
-   <button class="ghost" id="lid">Open button cover</button><button class="ghost" id="guard">Lift TRAPPED guard</button><button class="ghost" id="rv">Reset view</button><button class="ghost" id="orbit" aria-pressed="false" title="Orbit camera: drag turns around the viewpoint. Off: free cam">Orbit</button><button class="ghost" id="fullview" title="Fold the sidebar and this bar and fade the title, for a full view of the model">Full view</button>
-   <span id="fc-hint"><span class="keys">Free cam · drag: look · W A S D / arrows: move · Q / E: down / up · Shift: faster · right-drag: slide · wheel: forward</span><span class="touch">Free cam · drag: look · two fingers: slide · pinch: forward</span></span>
+   <button class="ghost" id="lid">Open button cover</button><button class="ghost" id="guard">Lift TRAPPED guard</button><button class="ghost" id="rv">Reset view</button><button class="ghost" id="orbit" aria-pressed="false" title="Orbit camera: drag turns around the viewpoint. Off: free cam" aria-describedby="tip-orbit">Orbit</button><button class="ghost" id="fullview" title="Fold the sidebar and this bar and fade the title, for a full view of the model" aria-describedby="tip-fullview">Full view</button>
+   <span id="tip-wm" hidden>Internal wires: none, only the selected part's, or all</span><span id="tip-orbit" hidden>Orbit camera: drag turns around the viewpoint. Off: free cam</span><span id="tip-fullview" hidden>Fold the sidebar and this bar and fade the title, for a full view of the model</span>
+   <span id="fc-hint"><span class="keys">Free cam · drag: look · W A S D / arrows (after a click on the model): move · Q / E: down / up · Shift: faster · right-drag: slide · wheel: forward</span><span class="touch">Free cam · drag: look · two fingers: slide · pinch: forward</span></span>
   </div>
  </div>
  <aside><div id="info"></div><ul id="list"></ul><div class="setup-tools"><button class="ghost" id="save-setup">Save setup</button><label class="ghost">Load setup<input id="load-setup" type="file" accept=".json" hidden></label></div></aside>
@@ -237,6 +246,8 @@ aside #info,aside .setup-tools{display:none!important}
 <script src="data/kalasag-layout.js"></script>
 <script>
 const T=THREE,$=s=>document.querySelector(s),clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
+// Reduced motion (an OS setting): viewpoints, the exploded view, the lid and guard, and the labels move at once instead of gliding.
+const calmMotion=matchMedia('(prefers-reduced-motion: reduce)');
 const cv=$('#cv'),stage=$('#stage');
 const renderer=new T.WebGLRenderer({canvas:cv,antialias:true});
 renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.outputEncoding=T.sRGBEncoding;renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.15;
@@ -620,7 +631,7 @@ shellMesh(ext(frontShape,lidT,lidZ,sm1),cg);
 const surround=ext(ringS(colW+.36,colH+.36,.35,colW,colH,.25),.48,faceZ,mat(0x253039,{roughness:.4}));surround.position.set(colX,colY,faceZ);shellMesh(surround,cg);
 const tx=-2.6,fz=faceZ+.005;
 cg.add(text('KALASAG',4.2,.62,tx,3.05,fz,'#f1f3ed',105),text('SURVIVOR DISTRESS NODE',5.2,.34,tx,2.3,fz,'#99a9b2',62),text('SPATIAL ID',3,.28,tx,1.25,fz,'#99a9b2',66),text('B3 · 304 · EAST',3.4,.46,tx,.62,fz,'#f1f3ed',65));
-cg.add(text('3 × IFR18650 · 1S3P · 3.2 V · 4.5 Ah',7,.28,tx,-1.9,fz,'#a7bcc2',70),text('HOLD A BUTTON FOR 5 SECONDS',7,.3,tx,-3.35,fz,'#ccd5dc',70));
+cg.add(text('3 × IFR18650 · 1S3P · 3.2 V · 4.5 Ah',7,.28,tx,-1.9,fz,'#a7bcc2',70),text('HOLD A BUTTON FOR 3 SECONDS',7,.3,tx,-3.35,fz,'#ccd5dc',70));
 for(const [r,t] of [['D1','STATUS'],['D2','BATTERY']]){const [x,y]=N.c(r);cg.add(text(t,1.3,.22,x-.95,y,fz,'#cdd5da',66))}
 for(const [[x,y],t] of [[btnC[0],'SAFE'],[btnC[1],'NEED HELP'],[btnC[2],'TRAPPED']])cg.add(text(t,1.8,.32,colX-colW/2-1.25,y,fz,'#f1f3ed',76));
 for(const x of [-1,1])for(const y of [-1,1])cg.add(screw(x*(NL/2-.42),y*(NW/2-.42),faceZ+.03,.14));
@@ -909,28 +920,8 @@ function updateConsoleLeads(){if(measuredOn())return;if(consoleLook!==wireVer){c
  routeHarness(inner,Z_UP,.035,consoleRoute).forEach((w,i)=>layLead(inner[i].l,w));pickTags(consoleLeads);lastConsoleWireSep=sep}
 
 
-// Research checked 2 October 2026. 'Not found' means no verified model located,
-// not proof that no model exists. Source assets are referenced, not embedded.
-const modelSources={
- 'ESP32-S3 N16R8 board':{status:'Board type',kind:'candidate',detail:'ESP32-S3-WROOM-1-N16R8 module on a 40-pin board in the pin order of the Freenove-type CAM board, without the camera socket and microSD slot. Rebuilt geometry, not a downloaded model.',links:[['Freenove ESP32-S3 WROOM board','https://docs.freenove.com/projects/fnk0085/en/latest/'],['ESP32-S3-WROOM-1 datasheet','https://www.espressif.com/sites/default/files/documentation/esp32-s3-wroom-1_wroom-1u_datasheet_en.pdf']]},
- 'ESP32-S3 N16R8 CAM board':{status:'Board type',kind:'candidate',detail:'Freenove-type ESP32-S3 WROOM CAM board: 40 pins in two rows of 20, two USB-C ports, microSD slot on GPIO38–40, WS2812 RGB LED on GPIO48. No camera is fitted. Rebuilt geometry, not a downloaded model.',links:[['Freenove ESP32-S3 WROOM board','https://docs.freenove.com/projects/fnk0085/en/latest/'],['Keyestudio ESP32-S3 CAM board','https://docs.keyestudio.com/projects/MB0184/en/latest/docs/MB0184%20ESP32-S3%20CAM%20Development%20Board.html']]},
- 'SX1262 LoRa radio':{status:'Variant available',kind:'candidate',detail:'Seeed publishes a Wio-SX1262 3D file. It is a specific board variant, not confirmation of the unspecified SX1262 module in the paper.',links:[['Seeed Wio-SX1262 CAD resources','https://wiki.seeedstudio.com/xiao_esp32s3_%26_wio_SX1262_kit_for_meshtastic/']]},
- '1S LiFePO4 BMS':{status:'Not found',kind:'missing',detail:'No verified whole-board model for the specified single-cell 1S LiFePO4 BMS located. The proposal supplies no manufacturer or board number; an IC-package model is not a match.',links:[]},
- 'IFR18650 LiFePO4 backup cells':{status:'Generic model',kind:'candidate',detail:'18650/LiFePO4 shape models exist, but the proposal does not select a cell brand. Treat the sleeve and terminal style here as representative.',links:[['18650 / LiFePO4 cell model library','https://www.3dcontentcentral.com/download-model.aspx?catalogid=171&id=1350575']]},
- 'RGB status indicator':{status:'Generic model',kind:'candidate',detail:'KiCad publishes a 5 mm four-lead RGB LED STEP model. The proposal does not identify a LED package. Viewer lens, bezel and leads are representative.',links:[['KiCad RGB LED STEP','https://github.com/KiCad/kicad-packages3D/blob/master/LED_THT.3dshapes/LED_D5.0mm-4_RGB.step']]},
- 'Low-battery indicator':{status:'Generic model',kind:'candidate',detail:'KiCad publishes generic through-hole LED models; exact red LED package and bezel remain unspecified.',links:[['KiCad 3 mm LED STEP','https://github.com/KiCad/kicad-packages3D/blob/master/LED_THT.3dshapes/LED_D3.0mm.step']]},
- '3 dBi 915 MHz whip antenna':{status:'Generic model',kind:'candidate',detail:'Generic 3 dBi 915 MHz SMA whip, ≈ 100–110 mm. It replaces the internal helical antenna of the earlier concept.',links:[]},
- 'TRAPPED flip guard':{status:'Generic model',kind:'candidate',detail:'Published flip-up covers exist. The reference is a generic PC-button cover, not a confirmed fit or rated guard for the specified waterproof switch.',links:[['Published flip-up button cover STL','https://cults3d.com/en/3d-model/tool/square-flip-up-button-cover']]},
- 'Wall mounting plate & anchors':{status:'Custom design',kind:'custom',detail:'Mounting plate and anchor arrangement are custom to this concept, not a selected product CAD model.',links:[]},
- 'Internal wiring harness':{status:'Custom layout',kind:'custom',detail:'Wiring routes are drawn for the concept; no imported or electrically validated harness model.',links:[]},
- 'DC jack J1':{status:'Unspecified part',kind:'custom',detail:'Panel DC jack for the 5 V adapter, 5.5 × 2.1 mm.',links:[]}
-};
-const switchSource={status:'Candidate model',kind:'candidate',detail:'IP67 panel-button CAD exists (for example Bulgin MAV0120). The proposal gives colors and waterproof rating but no part number. These sources do not prove an exact match for the three buttons shown.',links:[['Bulgin IP67 button and CAD listing','https://www.bulgin.com/pdf/pdf.php?sku=MAV0120%2F3D'],['NKK IP-rated button CAD catalog','https://www.nkkswitches.com/products/ip-rated/']]};
-for(const name of ['SAFE sealed pushbutton','NEED HELP sealed pushbutton','TRAPPED sealed pushbutton'])modelSources[name]=switchSource;
-const enclosureSource={status:'Candidate model',kind:'candidate',detail:'Manufacturer STEP models exist for IP65 ABS enclosures, for example Haewa 2365. The KALASAG cutouts, recessed face, dimensions and mounting layout here are custom and not selected product CAD.',links:[['Haewa ABS 2365 STEP resources','https://www.haewa.com/products/enclosures/small-enclosures/small-enclosures-detail/details/2365-0808-05-00']]};
-for(const name of ['ABS front cover & recessed panel','Fixed rear enclosure & gasket'])modelSources[name]=enclosureSource;
-const componentSheet='https://docs.google.com/spreadsheets/d/1QLaJ-uK42XSZoBPESpl_FkiHE4a3wLdfT5JuzkQpVLM/edit?gid=0';
-for(const p of [...parts,...relayParts,...consoleParts])p.source={status:'Parts register',kind:'custom',detail:'Sizes, positions and pins come from the parts register and its layout data (data/kalasag-layout.js, 2026-11-27). Shapes are representative.',links:[['Authoritative component sheet',componentSheet],['Parts register (CSV)',registerCSV],...(p.reg?.ds||[]).map(u=>['Datasheet: '+host(u),u]),['Documents alignment','references/documents-alignment.md']]};
+// The parts list marks a part whose body has no published model to go by (a custom board drawn from its description).
+const CUSTOM_BODY=new Set(['1S LiFePO4 BMS']);
 
 // Replaceable, editable component bodies. Attachment coordinates remain with each part.
 const byName=name=>parts.find(p=>p.name===name);
@@ -962,7 +953,7 @@ for(const p of editable)p.edit.original.traverse(o=>{if(o.isMesh&&o.material.col
 function updateFit(p){const out=document.querySelector('#fit-note');if(!out||!p.edit)return;const d=dimensions(p);out.textContent=p.cat==='Electronics'||p.cat==='Power'?(d.x>108||d.y>108||d.z>26?'Larger than the original case interior. Resize the case to suit.':'Check clearances after changing dimensions.'):'Dimensions update the selected part.'}
 function editInfo(p){if(!p.edit)return;const editor=document.createElement('div');editor.className='part-editor';
  const label=document.createElement('label');label.textContent='Appearance';const chooser=document.createElement('select');
- const opts=[['original','Original']];if(p.cat==='Electronics'&&p.name!=='Low-gain helical antenna')opts.push(['headers','With pin headers']);if(p.shell)opts.push(['graphite','Graphite ABS'],['light','Light ABS']);if(p.edit.imported)opts.push(['imported','Imported model']);
+ const opts=[['original','Original']];if(p.cat==='Electronics')opts.push(['headers','With pin headers']);if(p.shell)opts.push(['graphite','Graphite ABS'],['light','Light ABS']);if(p.edit.imported)opts.push(['imported','Imported model']);
  opts.forEach(([v,t])=>{const o=document.createElement('option');o.value=v;o.textContent=t;chooser.append(o)});chooser.value=p.edit.style;chooser.onchange=()=>{setStyle(p,chooser.value);showInfo(p)};label.append(chooser);editor.append(label);
  const dims=document.createElement('div');dims.className='dimensions';const values=dimensions(p),inputs=[];
  ['Width','Height','Depth'].forEach((name,i)=>{const l=document.createElement('label');l.textContent=name+' (mm)';const input=document.createElement('input');input.type='number';input.min='1';input.max='1000';input.step='0.1';input.value=values.getComponent(i).toFixed(1);input.oninput=()=>setDimensions(p,inputs.map(x=>x.value));inputs.push(input);l.append(input);dims.append(l)});editor.append(dims);
@@ -999,7 +990,9 @@ function updateLeads(force=false){if(measuredOn())return;if(nodeLook!==wireVer){
  routeHarness(inner,Z_UP,.035,nodeRoute).forEach((w,i)=>layLead(inner[i].l,w));pickTags(leads);wireDirty=false;lastWireSep=sep;}
 function exportSetup(){return {version:2,activeNode,views:{distress:{vp:vpKey['distress:hardware']},relay:{vp:vpKey['relay:hardware']}},nodes:{distress:{parts:editable.map(p=>({name:p.name,style:p.edit.style,mm:dimensions(p).toArray(),color:p.edit.color,vertices:p.edit.imported?Array.from(p.edit.imported.geometry.attributes.position.array):null}))}}}}
 function loadSetup(data){const legacy=data.version===1,savedParts=legacy?data.parts:data.version===2?data.nodes?.distress?.parts:null;if(!Array.isArray(savedParts)||savedParts.length>30)throw Error('Invalid setup file');for(const item of savedParts){const p=byName(item.name);if(!p?.edit)continue;if(!Array.isArray(item.mm)||item.mm.length!==3||!item.mm.every(v=>Number.isFinite(v)&&v>=1&&v<=1000))throw Error('Invalid dimensions');if(!['original','headers','light','graphite','imported'].includes(item.style))throw Error('Invalid appearance');if(item.color&&!/^#[a-f\d]{6}$/i.test(item.color))throw Error('Invalid color');if(item.vertices){const check=meshFromVertices(item.vertices);check.geometry.dispose();check.material.dispose()}}
- for(const item of savedParts){const p=byName(item.name);if(!p?.edit)continue;restorePart(p);if(item.vertices)replaceModel(p,meshFromVertices(item.vertices));else setStyle(p,item.style);setDimensions(p,item.mm);if(item.color)setFinish(p,item.color)}if(!legacy){for(const id of ['distress','relay']){const k=data.views?.[id]?.vp;if(VIEWPOINTS[id].some(v=>v[0]===k))vpKey[id+':hardware']=k}switchNode(['distress','relay','console'].includes(data.activeNode)?data.activeNode:'distress',false)}wireDirty=true;showInfo(sel)}
+ for(const item of savedParts){const p=byName(item.name);if(!p?.edit)continue;restorePart(p);if(item.vertices)replaceModel(p,meshFromVertices(item.vertices));else setStyle(p,item.style);setDimensions(p,item.mm);if(item.color)setFinish(p,item.color)}if(!legacy){for(const id of ['distress','relay']){const k=data.views?.[id]?.vp;if(VIEWPOINTS[id].some(v=>v[0]===k))vpKey[id+':hardware']=k}const id=['distress','relay','console'].includes(data.activeNode)?data.activeNode:'distress';
+  // Through the router, so the address and nav.js follow; then the loaded viewpoint is applied (the device may already be on show).
+  if(window.Nav){Nav.go('#/devices/'+id+'/3d');buildViewpoints();goTo(currentVp(),true)}else switchNode(id,false)}wireDirty=true;showInfo(sel)}
 function initSetupControls(){const save=document.querySelector('#save-setup'),load=document.querySelector('#load-setup');save.onclick=()=>{const url=URL.createObjectURL(new Blob([JSON.stringify(exportSetup())],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='kalasag-component-setup.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};load.onchange=async()=>{try{loadSetup(JSON.parse(await load.files[0].text()))}catch(err){const h=document.querySelector('#info h2');h.textContent='Setup could not load';const p=document.querySelector('#info p');p.textContent=err.message}load.value=''}}
 
 /* UI */
@@ -1010,12 +1003,14 @@ function showPins(p){const pt=p&&Array.isArray(p.wref)&&pinTable(activeModel(),p
 /* Which view each tab shows. The Measured view itself is in measured.js. */
 const viewKind={distress:'hardware',relay:'hardware',console:'hardware'},measuredOn=()=>viewKind[activeNode]==='measured';
 function showInfo(p){if(measuredOn()){Measured.info(p);return}info.innerHTML='';const h=document.createElement('h2'),c=document.createElement('div'),d=document.createElement('p');c.className='c';
- if(p){h.textContent=p.name;c.textContent=p.cat;d.textContent=p.spec}else if(activeNode==='relay'){h.textContent='Mobile LoRa relay tower';c.textContent='3.2 m C-stand · true scale';d.textContent='Relay ready · 915–918 MHz · TX ≤ 15 dBm into the 8 dBi antenna (≈ 200 mW EIRP). The 158 × 90 × 60 box sits at ≈ 1.2 m on the mast; the 12 V 7 Ah battery is in its own case at the tripod foot, with the 2 A fuse at the battery end of the lead. Select a part, or open the box with X-ray / Exploded.'}else if(activeNode==='console'){h.textContent='Console node';c.textContent=consoleView==='dashboard'?'SIMULATION · Incident operations':'USB LoRa transceiver · parts register';d.textContent=consoleView==='dashboard'?'Test incident data is generated locally. Send a test alert, acknowledge its receipt and dispatch a simulated response. Switch to Hardware to inspect the transceiver.':'Select hardware, expose the case with X-ray or explode the assembly. Dashboard shows simulated incidents; no live devices are connected.'}else{h.textContent='Distress node';c.textContent='Parts register · layout data 2026-11-27';d.textContent='158 × 90 × 60 IP65 case on a wall. Three IFR18650 cells (1S3P) sit under the perfboard; buttons in a column on the right of the lid with the LEDs beside them; external 915–918 MHz whip on the SMA bulkhead J2. Wires follow the pin map (ESP32-S3 N16R8, no I/O expander). Select a part for its wires, register row and datasheet.'}
+ if(p){h.textContent=p.name;c.textContent=p.cat;d.textContent=p.spec}else if(activeNode==='relay'){h.textContent='Mobile LoRa relay tower';c.textContent='3.2 m C-stand · true scale';d.textContent='Relay ready · 915–918 MHz · TX ≤ 15 dBm into the 8 dBi antenna (≈ 200 mW EIRP). The 158 × 90 × 60 box sits at ≈ 1.2 m on the mast; the 12 V 7 Ah battery is in its own case at the tripod foot, with the 3 A fuse at the battery end of the lead. Select a part, or open the box with X-ray / Exploded.'}else if(activeNode==='console'){h.textContent='Console node';c.textContent=consoleView==='dashboard'?'SIMULATION · Incident operations':'USB LoRa transceiver · parts register';d.textContent=consoleView==='dashboard'?'Test incident data is generated locally. Send a test alert, acknowledge its receipt and dispatch a simulated response. Switch to Hardware to inspect the transceiver.':'Select hardware, expose the case with X-ray or explode the assembly. Dashboard shows simulated incidents; no live devices are connected.'}else{h.textContent='Distress node';c.textContent='Parts register · layout data '+LAY.generated;d.textContent='158 × 90 × 60 IP65 case on a wall. Three IFR18650 cells (1S3P) sit under the perfboard; buttons in a column on the right of the lid with the LEDs beside them; external 915–918 MHz whip on the SMA bulkhead J2. Wires follow the pin map (ESP32-S3 N16R8, no I/O expander). Select a part for its wires, register row and datasheet.'}
  info.append(h,c,d);showPins(p);if(p){const rb=regBlock(p);if(rb)info.append(rb);if(activeNode==='distress')editInfo(p)}}
-function select(p){sel=(sel===p)?null:p;wireHot=null;wiresChanged();if(helper){scene.remove(helper);helper=null}
+// The selection box: freed (geometry and material) when it is dropped, so each click does not leave one behind on the GPU.
+function dropHelper(){if(!helper)return;scene.remove(helper);helper.geometry.dispose();helper.material.dispose();helper=null}
+function select(p){sel=(sel===p)?null:p;wireHot=null;wiresChanged();dropHelper();
  if(sel){helper=new T.BoxHelper(sel.obj,0xff7a2f);helper.material.depthTest=false;helper.renderOrder=10;scene.add(helper)}
  activeParts.forEach(q=>{q.li?.classList.toggle('sel',q===sel);q.tag?.classList.toggle('sel',q===sel)});showInfo(sel)}
-function renderPartList(nodeParts){list.innerHTML='';tags.innerHTML='';for(const p of nodeParts){const li=document.createElement('button');li.innerHTML='<i></i><span></span><em></em>';li.children[0].textContent=p.id;li.children[1].textContent=p.name;li.children[2].textContent=modelSources[p.name]?.kind==='missing'?'Custom':'';li.children[2].className='quiet-status';li.onclick=()=>{if(activeNode==='console'&&consoleView==='dashboard')setView('hardware');select(p)};const w=document.createElement('li');w.append(li);list.append(w);p.li=li;const t=document.createElement('div');t.className='tag';t.tabIndex=0;t.setAttribute('role','button');t.innerHTML='<b></b><span class="nm"></span>';t.children[0].textContent=p.id;t.children[1].textContent=p.name;t.title=p.name;t.onclick=()=>select(p);t.onkeydown=e=>{if(e.key==='Enter')select(p)};t.onpointerenter=()=>{tagHover=p};t.onpointerleave=()=>{if(tagHover===p)tagHover=null};tags.append(t);p.tag=t;p.members=p.groupLead=null}if(leaders)tags.append(leaders);tagHover=hoverPart=null}
+function renderPartList(nodeParts){list.innerHTML='';tags.innerHTML='';for(const p of nodeParts){const li=document.createElement('button');li.innerHTML='<i></i><span></span><em></em>';li.children[0].textContent=p.id;li.children[1].textContent=p.name;li.children[2].textContent=CUSTOM_BODY.has(p.name)?'Custom':'';li.children[2].className='quiet-status';li.onclick=()=>{if(activeNode==='console'&&consoleView==='dashboard'){if(window.Nav)Nav.go('#/devices/console/3d');else setView('hardware')}select(p)};const w=document.createElement('li');w.append(li);list.append(w);p.li=li;const t=document.createElement('div');t.className='tag';t.tabIndex=0;t.setAttribute('role','button');t.innerHTML='<b></b><span class="nm"></span>';t.children[0].textContent=p.id;t.children[1].textContent=p.name;t.title=p.name;t.onclick=()=>select(p);t.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();select(p)}};t.onpointerenter=()=>{tagHover=p};t.onpointerleave=()=>{if(tagHover===p)tagHover=null};tags.append(t);p.tag=t;p.members=p.groupLead=null}if(leaders)tags.append(leaders);tagHover=hoverPart=null}
 renderPartList(parts);showInfo(null);initSetupControls();
 
 let sep=0,sepT=0,xr=0,xrT=0,th=.32,thT=.32,ph=1.35,phT=1.35,r=28,rT=28,frameRatio=.7,fullRatio=.85;
@@ -1023,15 +1018,15 @@ const seg=[...document.querySelectorAll('#seg button')],sl=$('#sl');
 let consoleView='hardware',panY=0,panYT=0,free=true,glide=null;
 $('#mast-height').max=((relayTipY+14)/7).toFixed(2);
 const cameraTarget=new T.Vector3(0,0,1.5),UP=new T.Vector3(0,1,0);
-const nodeRegistry={distress:{root,parts,pick,title:'KALASAG Survivor Distress Node',subtitle:'Wall-mounted · 158 × 90 × 60 case · ESP32-S3 N16R8'},relay:{root:relayRoot,parts:relayParts,pick:relayPick,title:'KALASAG Mobile Relay Tower',subtitle:'3.2 m C-stand · tip ≈ 4.1 m · 915–918 MHz · ESP32-S3 N16R8 · true scale'},console:{root:consoleRoot,parts:consoleParts,pick:consolePick,title:'KALASAG Console Node',subtitle:'USB LoRa transceiver on a desk · ESP32-S3 N16R8'}};
+const nodeRegistry={distress:{root,parts,pick,label:'3D model of the KALASAG survivor distress node on a wall',title:'KALASAG Survivor Distress Node',subtitle:'Wall-mounted · 158 × 90 × 60 case · ESP32-S3 N16R8'},relay:{root:relayRoot,parts:relayParts,pick:relayPick,label:'3D model of the KALASAG mobile relay tower, at true scale',title:'KALASAG Mobile Relay Tower',subtitle:'3.2 m C-stand · tip ≈ 4.1 m · 915–918 MHz · ESP32-S3 N16R8 · true scale'},console:{root:consoleRoot,parts:consoleParts,pick:consolePick,label:'3D model of the KALASAG console node on a desk',title:'KALASAG Console Node',subtitle:'USB LoRa transceiver on a desk · ESP32-S3 N16R8'}};
 function setConsoleView(view){consoleView=view;stage.classList.toggle('console-mode',activeNode==='console'&&view==='dashboard');$('#app').classList.toggle('dashboard-mode',activeNode==='console'&&view==='dashboard');$('#node-subtitle').textContent=view==='dashboard'?'SIMULATION · Offline incident operations · no live devices connected':nodeRegistry.console.subtitle;showInfo(view==='dashboard'?null:sel)}
 function syncViewButtons(){window.Nav?.sync()}
 function setView(view){if(viewKind[activeNode]===view)return;viewKind[activeNode]=view;switchNode(activeNode,false)}
-function switchNode(id,updateHash=true){if(!nodeRegistry[id])id='distress';activeNode=id;const n=nodeRegistry[id];if(helper){scene.remove(helper);helper=null}sel=null;wireHot=null;wiresChanged();
+function switchNode(id,updateHash=true){if(!nodeRegistry[id])id='distress';activeNode=id;const n=nodeRegistry[id];dropHelper();sel=null;wireHot=null;wiresChanged();
  root.visible=id==='distress';relayRoot.visible=id==='relay';consoleRoot.visible=id==='console';wall.visible=floor.visible=id==='distress';
- stage.classList.toggle('console-mode',id==='console'&&consoleView==='dashboard');$('#app').classList.toggle('dashboard-mode',id==='console'&&consoleView==='dashboard');$('#node-title').textContent=n.title;$('#node-subtitle').textContent=n.subtitle;$('#cap').style.display=id==='console'?'none':'';$('#light-legend').hidden=id!=='distress';syncWireLegend(id);$('#relay-status').hidden=id!=='relay';
+ stage.classList.toggle('console-mode',id==='console'&&consoleView==='dashboard');$('#app').classList.toggle('dashboard-mode',id==='console'&&consoleView==='dashboard');$('#node-title').textContent=n.title;$('#node-subtitle').textContent=n.subtitle;cv.setAttribute('aria-label',n.label+(viewKind[id]==='measured'?', true scale view':'')+'. Its parts are listed in the sidebar.');$('#cap').style.display=id==='console'?'none':'';$('#light-legend').hidden=id!=='distress';syncWireLegend(id);$('#relay-status').hidden=id!=='relay';
  $('.setup-tools').style.display=id==='distress'?'flex':'none';$('#lid').style.display=id==='distress'?'':'none';$('#guard').style.display=id==='distress'?'':'none';
- document.querySelectorAll('#node-tabs button').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.node===id)));
+ document.querySelectorAll('#node-tabs button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.node===id)));
  activeParts=n.parts;activePick=n.pick;renderPartList(activeParts);sepT=xrT=0;sl.value=0;seg.forEach(b=>b.classList.toggle('on',b.dataset.m==='asm'));
  showInfo(null);if(id==='relay'){$('#capt').textContent='Relay ready · Automatic alert forwarding';$('#dot').style.background='#2aff6a'}if(id==='console')setConsoleView(viewKind.console);
  syncViewButtons();window.Measured?.apply(id);
@@ -1065,17 +1060,26 @@ function uiChanged(refit=false){applyUi();setTimeout(()=>{resize();if(refit&&!pa
 sideTab.onclick=()=>{ui.side=!ui.side;uiChanged()};
 ctlTab.onclick=()=>{ui.ctl=!ui.ctl;const wasFull=!ui.ctl&&ui.ttl;if(wasFull)ui.ttl=false;uiChanged(wasFull)};
 $('#fullview').onclick=()=>{ui.side=ui.ctl=ui.ttl=true;uiChanged(true)};
-new ResizeObserver(()=>resize()).observe(stage); // the canvas follows the stage while the sidebar folds
 applyUi(false);
 var SVGNS='http://www.w3.org/2000/svg',leaders=document.createElementNS(SVGNS,'svg'),leaderPath=document.createElementNS(SVGNS,'path');leaders.id='leaders';leaders.append(leaderPath);
 function partAt(x,y){const b=cv.getBoundingClientRect();mp.set((x-b.left)/b.width*2-1,-((y-b.top)/b.height)*2+1);ray.setFromCamera(mp,cam);const h=ray.intersectObjects(activePick,false).find(i=>!i.object.userData.part.off&&(i.object.visible||!i.object.userData.wire)&&!(xr>.5&&i.object.userData.part.shell));return h?h.object.userData.part:null}
+// A label's size, measured once per text, open / compact state and window width, then kept: reading offsetWidth after the
+// class changes forces a layout, once per label per frame before. (The caller has set the classes and display to measure.)
+function tagSize(p,compact){const t=p.tag,k=(t.classList.contains('open')?'o':'-')+(compact?'c':'-')+innerWidth+'|'+t.textContent,m=p.tagSizes||(p.tagSizes=new Map());
+ let s=m.get(k);if(!s){s=[t.offsetWidth,t.offsetHeight];if(m.size>16)m.clear();m.set(k,s)}return s}
+// Labels are placed again only while something that places them changes (the camera, the parts, the lid, the hover or
+// selection, the label mode, the wires, the stage and its bars), and for 1 s after, while they glide into place.
+const tagWas={sig:'',refs:[],at:0};
+function tagsMoved(W,H){const now=performance.now(),refs=[activeParts,sel,hoverPart,tagHover],
+  sig=[...cam.matrixWorldInverse.elements,...cam.projectionMatrix.elements,sep,lidAngle,guardAngle,W,H,labelMode,wireVer,free,activeNode,viewKind[activeNode],$('#app').className,wireLegend.hidden,wireLegend.open].join();
+ if(sig!==tagWas.sig||refs.some((x,i)=>x!==tagWas.refs[i])){tagWas.sig=sig;tagWas.refs=refs;tagWas.at=now}return now-tagWas.at<1000}
 // Parts of the same kind share one label (p.members, set by the Measured view); it points at each of them.
 function placeTags(W,H){const mode=labelMode,focus=tagHover||hoverPart,shown=[];let d='';
  for(const p of activeParts){if(!p.tag)continue;p.tag.classList.remove('compact');if(p.groupLead||p.off){p.tag.style.display='none';continue}
   const mem=p.members||[p],at=[];for(const m of mem){tmp.set(...m.anchor);m.obj.localToWorld(tmp);tmp.project(cam);if(tmp.z>-1&&tmp.z<1&&Math.abs(tmp.x)<1&&Math.abs(tmp.y)<1)at.push([(tmp.x*.5+.5)*W,(-tmp.y*.5+.5)*H])}
   const hot=mem.includes(sel)||mem.includes(focus);p.tag.classList.toggle('open',hot);p.tag.classList.toggle('hot',mem.includes(sel));
   if(!at.length||mode==='off'||(mode==='hover'&&!hot)){p.tag.style.display='none';continue}
-  p.tag.style.display='';shown.push({p,hot,x:at[0][0],y:at[0][1],at,w:p.tag.offsetWidth,h:p.tag.offsetHeight})}
+  p.tag.style.display='';const [w,h]=tagSize(p,false);shown.push({p,hot,x:at[0][0],y:at[0][1],at,w,h})}
  const dot=(x,y)=>`M${x-2.2} ${y}a2.2 2.2 0 1 0 4.4 0a2.2 2.2 0 1 0 -4.4 0`;
  if(mode==='side'){const r=stage.getBoundingClientRect(),top=Math.max($('#inspection-nav').getBoundingClientRect().bottom-r.top+6,8),bottom=$('#ctl').getBoundingClientRect().top-r.top-6;
   // Two columns; labels nearest the middle move across when a column would run past the free height.
@@ -1085,7 +1089,7 @@ function placeTags(W,H){const mode=labelMode,focus=tagHover||hoverPart,shown=[];
   for(let i=0;i<shown.length;i++){const k=!fits(cols[0])?0:!fits(cols[1])?1:-1;if(k<0)break;const q=cols[k].sort((a,b)=>Math.abs(a.x-W/2)-Math.abs(b.x-W/2))[0];if(!fits(cols[1-k],q))break;cols[k].shift();cols[1-k].push(q)}
   for(const left of [true,false]){const all=cols[left?0:1].sort((a,b)=>a.y-b.y),cap=Math.max(1,Math.floor((bottom-top+3)/((all[0]?.h||20)+3))),n=Math.ceil(all.length/cap);
    // Still too many for one column (a phone): number badges in narrow sub-columns from the edge.
-   if(n>1)for(const q of all){q.p.tag.classList.add('compact');q.w=q.p.tag.offsetWidth}
+   if(n>1)for(const q of all){q.p.tag.classList.add('compact');q.w=tagSize(q.p,true)[0]}
    const cw=Math.max(0,...all.map(q=>q.w))+4;
    for(let c=0;c<n;c++){const col=all.filter((q,i)=>i%n===c);let y=top;
     for(const q of col){q.ty=Math.max(q.y-q.h/2,y);y=q.ty+q.h+3}
@@ -1095,11 +1099,11 @@ function placeTags(W,H){const mode=labelMode,focus=tagHover||hoverPart,shown=[];
   for(const q of shown){q.tx=q.x-11;q.ty=q.y-q.h/2;const y0=q.ty,hits=yy=>taken.some(t=>q.tx<t[0]+t[2]&&t[0]<q.tx+q.w&&yy<t[1]+t[3]&&t[1]<yy+q.h);
    for(let s=1;mode==='parts'&&hits(q.ty)&&s<=24;s++)q.ty=y0+(s%2?1:-1)*Math.ceil(s/2)*(q.h+2);
    // No room nearby (a crowded phone screen): show it as its number badge.
-   if(mode==='parts'&&hits(q.ty)&&!q.hot){q.p.tag.classList.add('compact');q.w=q.p.tag.offsetWidth;q.ty=y0;for(let s=1;hits(q.ty)&&s<=60;s++)q.ty=y0+(s%2?1:-1)*Math.ceil(s/2)*(q.h+2)}
+   if(mode==='parts'&&hits(q.ty)&&!q.hot){q.p.tag.classList.add('compact');q.w=tagSize(q.p,true)[0];q.ty=y0;for(let s=1;hits(q.ty)&&s<=60;s++)q.ty=y0+(s%2?1:-1)*Math.ceil(s/2)*(q.h+2)}
    taken.push([q.tx,q.ty,q.w,q.h]);
    q.lines=q.at.filter((a,i)=>i||Math.abs(q.ty-y0)>3).map(([x,y])=>['p',x,y])}}
  // Moves glide (about 0.12 s), a change of side too: side labels as a whole, labels on the parts relative to their part.
- const now=performance.now(),k=1-Math.exp(-Math.min(.1,(now-(tagT||now))/1000)/.12);tagT=now;
+ const now=performance.now(),k=calmMotion.matches?1:1-Math.exp(-Math.min(.1,(now-(tagT||now))/1000)/.12);tagT=now;
  for(const q of shown){const p=q.p,gx=q.fixed?q.tx:q.tx-q.x,gy=q.fixed?q.ty:q.ty-q.y,snap=!p.wasShown||p.fixedPos!==!!q.fixed;
   if(snap){p.gx=gx;p.gy=gy}else{p.gx+=(gx-p.gx)*k;p.gy+=(gy-p.gy)*k}p.fixedPos=!!q.fixed;
   const tx=q.fixed?p.gx:q.x+p.gx,ty=q.fixed?p.gy:q.y+p.gy;p.tag.style.transform=`translate(${Math.round(tx)}px,${Math.round(ty)}px)`;
@@ -1144,7 +1148,7 @@ $('#viewpoints').addEventListener('click',e=>{const b=e.target.closest('[data-vp
 // view's assembled distance.
 function closeUp(v,s){const ins=vpList().find(x=>x[2]==='inside'),base=ins&&framing('inside',ins[3],0),c=framing(s>.5?'inside':'case',v[3],s);if(!base||!c)return c;
  const dist=s>.5?base.dist:base.dist+5;return {pos:c.look.clone().addScaledVector(new T.Vector3(...v[3]).normalize(),dist),look:c.look,dist,range:c.range}}
-function goTo(key,instant=false,asked=false){const list=vpList(),v=list.find(x=>x[0]===key)||list[0];vpKey[vpId()]=v[0];
+function goTo(key,instant=false,asked=false){if(calmMotion.matches)instant=true;const list=vpList(),v=list.find(x=>x[0]===key)||list[0];vpKey[vpId()]=v[0];
  if(asked&&v[4]&&!sepT&&!xrT)mode('xray',true); // a closed case shows its inside through X-ray
  const f=siteOn()?Site.frame(v):v[2]==='device'||sepT>.5&&(['case','inside'].includes(v[2])||v[0]==='desk')?closeUp(v,sepT):['antenna','battery'].includes(v[2])||v[0]==='tower'?framing(sepT>.5&&v[2]==='battery'?'cells':v[2],v[3],sepT,true):framing(v[2],v[3],sepT);syncViewpoints();if(!f)return;vpLook.copy(f.look);vpDist=f.dist;panRange=f.range;panYT=0;
  cam.near=clamp(f.dist*.004,.01,.5);cam.far=Math.max(300,f.dist*40);cam.updateProjectionMatrix();fly.speed=clamp(f.dist*.15,.1,200);window.Measured?.stale();
@@ -1163,10 +1167,10 @@ function resize(){const w=stage.clientWidth,h=stage.clientHeight;if(!w||!h)retur
  if(stage.classList.contains('console-mode')){cam.clearViewOffset();cam.updateProjectionMatrix();return}
  const rect=stage.getBoundingClientRect(),nav=$('#inspection-nav'),ctl=$('#ctl'),shown=e=>e.getClientRects().length>0, // a bar folded away (full view) frees its edge
   folds=$('#app').classList,top=shown(nav)&&!folds.contains('fade-ttl')?nav.getBoundingClientRect().bottom-rect.top+8:8,bottom=shown(ctl)&&!folds.contains('fold-ctl')?ctl.getBoundingClientRect().top-rect.top-8:h-8;
- frameRatio=clamp((bottom-top)/h,.25,1);fullRatio=clamp((bottom-8)/h,.25,1);cam.setViewOffset(w,h,0,-((8+bottom)/2-h/2),w,h); // centred on the stage above the control barcam.updateProjectionMatrix();
+ frameRatio=clamp((bottom-top)/h,.25,1);fullRatio=clamp((bottom-8)/h,.25,1);cam.setViewOffset(w,h,0,-((8+bottom)/2-h/2),w,h); // centred on the stage above the control bar (setViewOffset updates the projection matrix itself)
  // Drawn at once: a canvas is wiped when its size changes, so waiting for the next frame showed a black flash (each step of a sidebar fold).
  renderer.render(scene,cam)}
-new ResizeObserver(resize).observe(stage);resize();
+new ResizeObserver(resize).observe(stage);resize(); // the one observer: the canvas follows the stage, also while the sidebar folds
 
 /* Console alert simulation. */
 const flowSteps=[...document.querySelectorAll('.flow-step')],eventLog=$('#event-log'),dispatchHelp=$('#dispatch-help'),ackAlert=$('#ack-alert');let flowTimers=[],flowState=0;
@@ -1207,17 +1211,26 @@ function flyStep(dt){const K=fly.keys,m=new T.Vector3(),f=flyFwd(),rt=flyRight()
 function flyDrag(p,dx,dy,e){glide=null;const s=fly.speed*.004;
  if(pts.size===1){moved+=Math.abs(dx)+Math.abs(dy);if(p.pan||e.shiftKey)flyMove(-dx*s,dy*s,0);else{fly.yaw-=dx*.005;fly.pitch=clamp(fly.pitch-dy*.005,-1.55,1.55)}}
  else if(pts.size===2){const[a,b]=[...pts.values()],d=Math.hypot(a.x-b.x,a.y-b.y);if(d>2&&pinch0>2)flyMove(0,0,(d-pinch0)*s*2);pinch0=d;flyMove(-dx*s*.5,dy*s*.5,0);moved=99}}
-// Keys fly the camera unless a text field, slider or list has focus, or the drawings viewer or a simulation page covers the stage.
+// Keys fly the camera only while the model itself has focus (the canvas, or nothing: the page body), so arrows still scroll the
+// parts list and the dashboard and work in the controls; not on the console dashboard, nor while the drawings viewer or a
+// simulation page covers the stage.
 const FLY_KEYS=['w','a','s','d','q','e','c','arrowup','arrowdown','arrowleft','arrowright','shift'],typing=e=>/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)&&e.target.type!=='checkbox',drawingOpen=()=>{const d=$('#drawing-view');return !!d&&!d.hidden},pageOpen=()=>$('#app').classList.contains('page-full')||!!document.querySelector('.site-page:not([hidden])');
-addEventListener('keydown',e=>{if(!free||typing(e)||drawingOpen()||pageOpen()||e.ctrlKey||e.metaKey||e.altKey)return;const k=e.key.toLowerCase();if(FLY_KEYS.includes(k)){fly.keys.add(k);if(k!=='shift')e.preventDefault()}});
+const flyFocus=()=>{const a=document.activeElement;return !a||a===document.body||a===cv};
+addEventListener('keydown',e=>{if(!free||typing(e)||!flyFocus()||stage.classList.contains('console-mode')||drawingOpen()||pageOpen()||e.ctrlKey||e.metaKey||e.altKey)return;const k=e.key.toLowerCase();if(FLY_KEYS.includes(k)){fly.keys.add(k);if(k!=='shift')e.preventDefault()}});
 addEventListener('keyup',e=>fly.keys.delete(e.key.toLowerCase()));addEventListener('blur',()=>fly.keys.clear());
 $('#orbit').onclick=()=>{setFree(!free);$('#orbit').blur()};
+// Phones hide the free-cam hint in the control bar (no room), and tips in title never show on touch: a touch-screen phone gets
+// the gestures once over the model instead, until the first touch on it or 8 s (remembered in this browser).
+{let seen=false;try{seen=localStorage.getItem('kalasag-touch-hint')==='seen'}catch{}
+ if(!seen&&matchMedia('(hover:none) and (max-width:760px)').matches){const tip=document.createElement('div');tip.id='touch-hint';tip.setAttribute('role','note');
+  tip.innerHTML='Drag to look around · two fingers to slide · pinch to move<br><small>Orbit turns around the view · Full view folds the panels away</small>';stage.append(tip);
+  const done=()=>{tip.remove();try{localStorage.setItem('kalasag-touch-hint','seen')}catch{}};cv.addEventListener('pointerdown',done,{once:true});setTimeout(done,8000)}}
 switchNode(location.hash.slice(1)||'distress',false);
 
 /* One pointer orbits; right / Shift drag pans vertically. Two fingers pan and pinch. */
 const pts=new Map();let moved=0,pinch0=0,drag=false;
 cv.addEventListener('contextmenu',e=>e.preventDefault());cv.addEventListener('pointerleave',()=>{hoverXY=null;hoverPart=null});
-cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);pts.set(e.pointerId,{x:e.clientX,y:e.clientY,pan:e.button===2||e.shiftKey});moved=pts.size>1?99:0;drag=true;if(pts.size===2){const[a,b]=[...pts.values()];pinch0=Math.hypot(a.x-b.x,a.y-b.y)}});
+cv.addEventListener('pointerdown',e=>{if(document.activeElement!==cv)cv.focus({preventScroll:true});cv.setPointerCapture(e.pointerId);pts.set(e.pointerId,{x:e.clientX,y:e.clientY,pan:e.button===2||e.shiftKey});moved=pts.size>1?99:0;drag=true;if(pts.size===2){const[a,b]=[...pts.values()];pinch0=Math.hypot(a.x-b.x,a.y-b.y)}});
 cv.addEventListener('pointermove',e=>{const p=pts.get(e.pointerId);if(!p){hoverXY=[e.clientX,e.clientY];return}const dx=e.clientX-p.x,dy=e.clientY-p.y;p.x=e.clientX;p.y=e.clientY;if(siteOn()&&Site.towerDrag?.(p,e)){moved+=Math.abs(dx)+Math.abs(dy);return}if(free){flyDrag(p,dx,dy,e);return}if(siteOn()&&Site.drag?.(p,dx,dy,e,pts)){moved+=pts.size>1?99:Math.abs(dx)+Math.abs(dy);return}
  const scale=2*rT*Math.tan(cam.fov*Math.PI/360)/stage.clientHeight;
  if(pts.size===1){moved+=Math.abs(dx)+Math.abs(dy);if(p.pan||e.shiftKey)panHeight(-dy*scale);else{thT-=dx*.008;phT=clamp(phT-dy*.008,.06,phMax())}}
@@ -1239,7 +1252,11 @@ rgb.m.color.setHex(0xc6d2d8);rgb.m.emissive.setHex(0);rgb.m.emissiveIntensity=0;
 function fadeOut(m,on){if(m.transparent!==on){m.transparent=on;m.depthWrite=!on;m.needsUpdate=true}m.opacity=on?.15:1}
 const tmp=new T.Vector3(),tg=new T.Vector3();let last=performance.now();
 function loop(now){requestAnimationFrame(loop);const dt=clamp((now-last)/1000,0,.05);last=Math.max(last,now);const k=1-Math.exp(-dt*6);
- sep+=(sepT-sep)*k;xr+=(xrT-xr)*k;
+ // A page covers the stage (Schematic, Layout, Current flow, Multisim, Data flow, Survivor UI): the 3D scene is not seen, so it
+ // is not moved, labelled or drawn. The simulation keeps its clock and its pages. The first frame after the page closes draws again.
+ if(drawingOpen()||pageOpen()){window.Site?.update(dt);return}
+ const km=calmMotion.matches?1:k; // the exploded view, X-ray, lid and guard: at once under reduced motion
+ sep+=(sepT-sep)*km;xr+=(xrT-xr)*km;
  if($('#ar').checked&&!drag&&!free)thT+=dt*.22;
  th+=(thT-th)*k;ph+=(phT-ph)*k;r+=(rT-r)*k;panY+=(panYT-panY)*k;
  movers.forEach(m=>m.o.position.copy(m.v).multiplyScalar(sep));
@@ -1251,8 +1268,8 @@ function loop(now){requestAnimationFrame(loop);const dt=clamp((now-last)/1000,0,
  if(activeNode==='distress'){fadeOut(wall.material,cam.position.z<wall.position.z+.25);fadeOut(floor.material,cam.position.y<floor.position.y)}else if(activeNode==='console')fadeOut(desk.material,cam.position.y<-CN.F);
  root.updateMatrixWorld(true);relayRoot.updateMatrixWorld(true);consoleRoot.updateMatrixWorld(true);if(activeNode==='distress')updateLeads();if(activeNode==='relay')updateRelayLeads();if(activeNode==='console')updateConsoleLeads();
  const W=stage.clientWidth,H=stage.clientHeight;
- if(hoverXY&&!pts.size){hoverPart=partAt(...hoverXY);hoverXY=null}placeTags(W,H);
- lidAngle+=(lidTarget-lidAngle)*k;lidPivot.rotation.x=-lidAngle;guardAngle+=(guardTarget-guardAngle)*k;trapPivot.rotation.x=-guardAngle;
+ if(hoverXY&&!pts.size){hoverPart=partAt(...hoverXY);hoverXY=null}if(tagsMoved(W,H))placeTags(W,H);else tagT=performance.now(); // a still view: labels stay where they are
+ lidAngle+=(lidTarget-lidAngle)*km;lidPivot.rotation.x=-lidAngle;guardAngle+=(guardTarget-guardAngle)*km;trapPivot.rotation.x=-guardAngle;
  if(helper){helper.visible=!sel?.off;helper.update()}
  window.Site?.update(dt);
  if(measuredOn())Measured.frame();

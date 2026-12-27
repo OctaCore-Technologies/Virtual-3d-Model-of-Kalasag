@@ -73,7 +73,8 @@ function apply(r) {
   if (want !== shown) {
     const site = want === 'site';
     if (!site) window.Site?.apply(false);
-    if (site) { if (viewKind[activeNode] !== 'hardware') { viewKind[activeNode] = 'hardware'; switchNode(activeNode, false); } window.Site?.apply(true); }
+    if (site) { if (viewKind[activeNode] !== 'hardware') { viewKind[activeNode] = 'hardware'; switchNode(activeNode, false); } window.Site?.apply(true);
+      q('#cv').setAttribute('aria-label', '3D map of the real-world simulation: houses with survivor nodes, the relay towers and the console. The simulation panel lists them.'); }
     else { const [id, kind] = want.split(':'); viewKind[id] = kind; switchNode(id, false); }
     shown = want;
   }
@@ -88,17 +89,18 @@ function apply(r) {
   dispatchEvent(new Event('resize'));
 }
 
-// Highlight the current section, device and view; show the second row of the current section.
+// Highlight the current section, device and view; show the second row of the current section. These are plain buttons, not a
+// tab pattern: the current section has aria-current="page", the device and view buttons aria-pressed.
 function sync() {
   const r = cur || parse(location.hash);
-  qa('#nav-groups [data-group]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.group === r.group)));
+  qa('#nav-groups [data-group]').forEach(b => { if (b.dataset.group === r.group) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
   qa('#nav-sub .nav-set').forEach(s => { s.hidden = s.dataset.for !== r.group; });
   const view = r.group === 'multisim' ? String(r.page) : r.view;
   qa(`#nav-sub .nav-set[data-for="${r.group}"] [data-view]`).forEach(b => { const on = b.dataset.view === view; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
-  // The device tabs follow the device on the stage (switchNode sets aria-selected too).
-  if (r.group === 'devices') qa('#node-tabs [data-node]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.node === r.device)));
+  // The device buttons follow the device on the stage (switchNode sets aria-pressed too).
+  if (r.group === 'devices') qa('#node-tabs [data-node]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.node === r.device)));
   // On a narrow screen the rows scroll sideways: keep the picked tabs in view.
-  qa('#nav-groups [aria-selected="true"], #nav-sub .nav-set:not([hidden]) .on, #nav-sub .nav-set:not([hidden]) [aria-selected="true"]').forEach(b => b.scrollIntoView?.({ block: 'nearest', inline: 'nearest' }));
+  qa('#nav-groups [aria-current="page"], #nav-sub .nav-set:not([hidden]) .on, #nav-sub .nav-set:not([hidden]) [aria-pressed="true"]').forEach(b => b.scrollIntoView?.({ block: 'nearest', inline: 'nearest' }));
 }
 
 q('#nav-groups').addEventListener('click', e => { const b = e.target.closest('[data-group]'); if (b) go(last[b.dataset.group]); });
