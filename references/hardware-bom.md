@@ -1,5 +1,7 @@
 # KALASAG: IoT Hardware Materials
 
+> **Historical record.** This is the 2026-10-03 snapshot of the Hardware BOM sheet. Parts have changed since (for example ESP32-S3 instead of ESP32-C3, ICM-20948 instead of ADXL345, an external whip instead of the helical antenna, a 3 s button hold instead of 5 s). It is superseded by the parts register copy, [parts-register.csv](parts-register.csv), and the layout data, `data/kalasag-layout.js`; see [documents-alignment.md](documents-alignment.md) for what changed.
+
 Source: [Google Sheets — Hardware BOM](https://docs.google.com/spreadsheets/d/1QLaJ-uK42XSZoBPESpl_FkiHE4a3wLdfT5JuzkQpVLM/edit?gid=0#gid=0)
 
 Snapshot: 2026-10-03 (Asia/Manila). Sheet: `Hardware BOM`, `gid=0`.

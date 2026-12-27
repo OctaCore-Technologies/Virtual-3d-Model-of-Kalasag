@@ -1,0 +1,11 @@
+{
+  "name": "kalasag-3d-model",
+  "private": true,
+  "description": "KALASAG interactive model viewer (static site). Playwright is only for the local browser check.",
+  "scripts": {
+    "test": "node tests/browser-check.cjs"
+  },
+  "devDependencies": {
+    "playwright": "^1.49.1"
+  }
+}
