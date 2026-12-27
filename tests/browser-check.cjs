@@ -91,7 +91,7 @@ await page.getByRole('tab',{name:'Distress Node',exact:true}).click();await sett
 });
 await check('node U1 stands upright with the USB end down; relay and console U1 lie flat',()=>{const s=o=>new T.Box3().setFromObject(o).getSize(new T.Vector3());const n=s(byName('ESP32-S3 N16R8 DevKit').obj),r=s(relayController.obj),c=s(cpEsp.obj);return n.y>n.x*2&&r.x>r.y*2&&c.x>c.z*2&&N.P(N.get('U1').terminals.USB)[1]<N.c('U1')[1]});
 await check('spec strings name only GPIOs that the Rev C nets use',()=>[[parts,N],[relayParts,RB],[consoleParts,CN]].every(([ps,f])=>{const used=new Set(f.d.nets.flatMap(n=>n.links.flat()).filter(s=>typeof s==='string'&&/\.GPIO\d+$/.test(s)).map(s=>s.split('.GPIO')[1]));return ps.every(p=>[...p.spec.matchAll(/GPIO(\d+)/g)].every(m=>used.has(m[1])))}));
-await check('all components link to sheet authority',()=>[...parts,...relayParts,...consoleParts].every(p=>p.source.links.some(l=>l[1]===componentSheet)));
+await check('every part with a register row links to the parts register',()=>{const ps=[...parts,...relayParts,...consoleParts].filter(p=>p.reg);return ps.length>0&&ps.every(p=>regBlock(p).querySelector(`a[href="${registerCSV}"]`))});
 await check('three full-size backup cells are displayed',()=>{const p=byName('IFR18650 LiFePO4 backup cells');let cells=0;p.obj.traverse(o=>{if(o.isMesh&&o.geometry.type==='CylinderGeometry'&&o.geometry.parameters.height===6.5)cells++});return cells===3&&p.spec.includes('1S3P')});
 const legend=await page.locator('#light-legend').innerHTML();
 await page.waitForTimeout(4500);
