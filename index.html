@@ -192,7 +192,7 @@ aside #info,aside .setup-tools{display:none!important}
  <div id="stage">
   <canvas id="cv" tabindex="0" role="img" aria-label="3D model of the KALASAG survivor distress node. Its parts are listed in the sidebar." aria-describedby="node-title node-subtitle"></canvas>
   <div id="tags"></div>
-  <div class="ttl"><b id="node-title">KALASAG Survivor Distress Node</b><div id="node-subtitle">Wall-mounted · 158 × 90 × 60 case · ESP32-S3 N16R8</div><div id="cap"><div id="light-legend" aria-label="Status light legend">
+  <div class="ttl"><b id="node-title">KALASAG Survivor Distress Node</b><div id="node-subtitle">Wall-mounted · 158 × 90 × 60 case · ESP32-S3 N16R8</div><div id="cap"><div id="light-legend" role="group" aria-label="Status light legend">
 <span><i class="blink" style="background:#ff2a2a;color:#ff2a2a"></i>Blinking red: waiting for relay</span>
 <span><i class="blink" style="background:#2a6bff;color:#2a6bff"></i>Blinking blue: relay acknowledged</span>
 <span><i style="background:#2a6bff"></i>Steady blue: console acknowledged</span>
@@ -201,7 +201,7 @@ aside #info,aside .setup-tools{display:none!important}
 </div><span id="relay-status" hidden><span id="dot"></span><span id="capt"></span></span></div></div>
   <div id="inspection-nav">
    <div class="seg" id="viewpoints" role="group" aria-label="Viewpoints"></div>
-   <label id="pan-control" hidden>Mast height <input id="mast-height" type="range" min="0" max="4.1" step="0.01" value="1.25" aria-label="Camera height in metres"><output id="height-output">0.7 m</output></label>
+   <label id="pan-control" hidden>Mast height <input id="mast-height" type="range" min="0" max="4.1" step="0.01" value="1.25" aria-label="Mast height: the camera's height on the mast, in metres"><output id="height-output">0.7 m</output></label>
    <span id="nav-hint" hidden>Orbit · drag: turn · Shift / right-drag: up / down · wheel or pinch: zoom</span>
   </div>
   <section id="console-view" aria-label="BDRRMC console dashboard">
@@ -209,8 +209,8 @@ aside #info,aside .setup-tools{display:none!important}
     <article class="console-card"><h3>Simulated distress nodes</h3><div class="metric ok">24 / 24</div><p>Reporting within the expected window</p></article>
     <article class="console-card"><h3>Simulated mobile relay tower</h3><div class="metric ok" id="relay-health">Online</div><p>Survivor-node LoRa link · Console-transceiver LoRa link</p></article>
     <article class="console-card"><h3>Open incidents</h3><div class="metric alert" id="incident-count">0</div><p>Awaiting operator action</p></article>
-    <article class="console-card flow-card"><div class="simulation">SIMULATION · Generated test data · No live devices connected</div><h3 id="incident-title">No active incident</h3>
-     <dl class="incident-meta"><div><dt>Spatial ID</dt><dd id="incident-spatial">—</dd></div><div><dt>Location</dt><dd id="incident-location">—</dd></div><div><dt>Severity</dt><dd id="incident-severity">—</dd></div><div><dt>Received (local time)</dt><dd id="incident-received">—</dd></div><div><dt>Acknowledgement</dt><dd id="incident-ack">—</dd></div><div><dt>Dispatch state</dt><dd id="incident-dispatch">—</dd></div></dl>
+    <article class="console-card flow-card"><div class="simulation">SIMULATION · Generated test data · No live devices connected</div><h3 id="incident-title" aria-live="polite">No active incident</h3>
+     <dl class="incident-meta" aria-live="polite"><div><dt>Spatial ID</dt><dd id="incident-spatial">—</dd></div><div><dt>Location</dt><dd id="incident-location">—</dd></div><div><dt>Severity</dt><dd id="incident-severity">—</dd></div><div><dt>Received (local time)</dt><dd id="incident-received">—</dd></div><div><dt>Acknowledgement</dt><dd id="incident-ack">—</dd></div><div><dt>Dispatch state</dt><dd id="incident-dispatch">—</dd></div></dl>
      <p class="system-route">Survivor node → Mobile relay tower → Console transceiver → Offline console</p>
     </article>
     <article class="console-card flow-card"><h3>Alert lifecycle</h3><p>Simulated end-to-end acknowledgement flow. Test alerts are automatically acknowledged; operators can acknowledge after relay receipt.</p><div class="flow" id="flow"><div class="flow-step">1 · Distress sent</div><div class="flow-step">2 · Relay received</div><div class="flow-step">3 · Console acknowledged</div><div class="flow-step">4 · Help dispatched</div></div><div class="console-actions"><button id="test-alert">Send test alert</button><button id="ack-alert" class="secondary" disabled>Acknowledge</button><button id="dispatch-help" class="secondary" disabled>Dispatch response</button><button id="reset-flow" class="secondary">Reset</button></div><ul class="event-log" id="event-log"><li>No active alert.</li></ul></article>
@@ -1004,7 +1004,7 @@ function dropHelper(){if(!helper)return;scene.remove(helper);helper.geometry.dis
 function select(p){sel=(sel===p)?null:p;wireHot=null;wiresChanged();dropHelper();
  if(sel){helper=new T.BoxHelper(sel.obj,0xff7a2f);helper.material.depthTest=false;helper.renderOrder=10;scene.add(helper)}
  activeParts.forEach(q=>{q.li?.classList.toggle('sel',q===sel);q.tag?.classList.toggle('sel',q===sel)});showInfo(sel)}
-function renderPartList(nodeParts){list.innerHTML='';tags.innerHTML='';for(const p of nodeParts){const li=document.createElement('button');li.innerHTML='<i></i><span></span><em></em>';li.children[0].textContent=p.id;li.children[1].textContent=p.name;li.children[2].textContent=CUSTOM_BODY.has(p.name)?'Custom':'';li.children[2].className='quiet-status';li.onclick=()=>{if(activeNode==='console'&&consoleView==='dashboard'){if(window.Nav)Nav.go('#/devices/console/3d');else setView('hardware')}select(p)};const w=document.createElement('li');w.append(li);list.append(w);p.li=li;const t=document.createElement('div');t.className='tag';t.tabIndex=0;t.setAttribute('role','button');t.innerHTML='<b></b><span class="nm"></span>';t.children[0].textContent=p.id;t.children[1].textContent=p.name;t.title=p.name;t.onclick=()=>select(p);t.onkeydown=e=>{if(e.key==='Enter')select(p)};t.onpointerenter=()=>{tagHover=p};t.onpointerleave=()=>{if(tagHover===p)tagHover=null};tags.append(t);p.tag=t;p.members=p.groupLead=null}if(leaders)tags.append(leaders);tagHover=hoverPart=null}
+function renderPartList(nodeParts){list.innerHTML='';tags.innerHTML='';for(const p of nodeParts){const li=document.createElement('button');li.innerHTML='<i></i><span></span><em></em>';li.children[0].textContent=p.id;li.children[1].textContent=p.name;li.children[2].textContent=CUSTOM_BODY.has(p.name)?'Custom':'';li.children[2].className='quiet-status';li.onclick=()=>{if(activeNode==='console'&&consoleView==='dashboard'){if(window.Nav)Nav.go('#/devices/console/3d');else setView('hardware')}select(p)};const w=document.createElement('li');w.append(li);list.append(w);p.li=li;const t=document.createElement('div');t.className='tag';t.tabIndex=0;t.setAttribute('role','button');t.innerHTML='<b></b><span class="nm"></span>';t.children[0].textContent=p.id;t.children[1].textContent=p.name;t.title=p.name;t.onclick=()=>select(p);t.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();select(p)}};t.onpointerenter=()=>{tagHover=p};t.onpointerleave=()=>{if(tagHover===p)tagHover=null};tags.append(t);p.tag=t;p.members=p.groupLead=null}if(leaders)tags.append(leaders);tagHover=hoverPart=null}
 renderPartList(parts);showInfo(null);initSetupControls();
 
 let sep=0,sepT=0,xr=0,xrT=0,th=.32,thT=.32,ph=1.35,phT=1.35,r=28,rT=28,frameRatio=.7,fullRatio=.85;

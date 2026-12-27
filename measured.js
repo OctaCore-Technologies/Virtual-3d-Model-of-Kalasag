@@ -58,7 +58,9 @@ function dvShow(i) {
   dv.querySelectorAll('.dv-tools [data-z], .dv-tools a').forEach(x => { x.hidden = isSim; });
   if (isSim) { simPage(d.sim); dvSrc.textContent = `${sim.plan} · netlist ${d.sim.file.replace('references/', '')} · ${sim.status}. Multisim runs on a PC or at multisim.com, not in this page.`; }
   else {
-    dvImg.onload = dvFit; dvImg.src = d.file; dvImg.alt = d.title; dv.querySelector('a').href = d.file;
+    dvImg.onload = dvFit; dvImg.src = d.file;
+    // A short description for screen readers: which drawing of which device, and which page of how many.
+    dvImg.alt = `${DOCS.find(x => x[0] === dvKind)?.[1] || 'Drawing'} drawing of the ${data.devices[KEY[activeNode]]?.name || 'device'}, page ${i + 1} of ${dvList.length}: ${d.title}. "Open full size" opens it on its own.`; dv.querySelector('a').href = d.file;
     dvSrc.textContent = 'Issued for review · drag to move, wheel or pinch to zoom.';
   }
   dv.querySelectorAll('.dv-pages button').forEach((b, j) => { b.classList.toggle('on', j === i); b.setAttribute('aria-pressed', String(j === i)); });
