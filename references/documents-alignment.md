@@ -1,5 +1,7 @@
 # Documents alignment (2026-11-28)
 
+> **Change record, read newest last.** Each table says what changed on its date, and later tables replace earlier ones. The first table (2026-11-28) is history: its Rev B pins (buttons GPIO0–2, divider on GPIO4 / GPIO34), the PCF8574, the ADXL345, the 2 A fuse and the old part counts were all replaced later (Rev C pins, ICM-20948, 3 A fuse). For the current parts, pins and sizes, go by `data/kalasag-layout.js`, the parts register copy [parts-register.csv](parts-register.csv) and the README.
+
 Branches: `feat/measured-layout` (2026-11-27), then `feat/s3-free-cam` (2026-11-28, ESP32-S3 Rev C). This record says what changed in the Hardware view, which team document drives each change, and what is still unmeasured. It replaces [sheet-alignment.md](sheet-alignment.md) for current work; that file is kept as history.
 
 ## Source documents
