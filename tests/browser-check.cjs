@@ -252,6 +252,20 @@ await check('a dragged tower waits, then stands on the ground at E with a weaker
 await check('O2 is the weakest node: below 0 dB to P1',()=>Site.link('O2','P1').margin<0&&Site.places().every(k=>k==='O2'||Site.links()[k].margin>Site.links().O2.margin));
 await check('the canopy: over 30,000 trees, and a path through them loses more than a clear one',()=>Site.map.trees.length>30000&&Site.map.obstacles([-690,-4,400],[-690,-4,620]).fol>20);
 await snapshot('kalasag-brgy175');
+// Move towers with the real pointer (WEB-02, WEB-05): a 2 px wiggle on a tower is still a click; a drag keeps the grabbed
+// point under the pointer; the drop puts the tower on what its foot is seen over, at the same place on the screen.
+await page.locator('#site-goto button',{hasText:/^NHA$/}).click();await settle();
+const scr=(x,y,z)=>{const v=new T.Vector3(x*10,y*10,z*10).project(cam),r=cv.getBoundingClientRect();return[r.left+(v.x+1)/2*r.width,r.top+(1-v.y)/2*r.height]};
+const grab=await page.evaluate(scrSrc=>{const scr=eval(scrSrc);Site.resetSpots();Site.setMoveMode(true);const s=Site.spotAt('P1');for(const dy of [5,2,.45]){const p=scr(s.at[0],s.g+s.y+dy,s.at[1]);if(document.elementFromPoint(...p)===cv)return{p,dy,s}}return null},scr.toString());
+assert(grab,'a part of tower P1 shows on the canvas in the NHA view');
+await page.mouse.move(...grab.p);await page.mouse.down();await page.mouse.move(grab.p[0]+2,grab.p[1]);
+await check('move towers: a 2 px wiggle on a tower does not move it',g=>{const s=Site.spotAt('P1');return s.at[0]===g.s.at[0]&&s.at[1]===g.s.at[1]},grab);
+const to=[grab.p[0]+60,grab.p[1]+30];await page.mouse.move(...to,{steps:8});
+const carried=await page.evaluate(([g,scrSrc])=>{const scr=eval(scrSrc),s=Site.spotAt('P1');return{at:s.at,grabbed:scr(s.at[0],g.s.g+g.s.y+g.dy,s.at[1]),foot:scr(s.at[0],s.g+s.y,s.at[1])}},[grab,scr.toString()]);
+await check('move towers: the grabbed point stays under the pointer (no jump)',([c,to])=>Math.hypot(c.grabbed[0]-to[0],c.grabbed[1]-to[1])<2,[carried,to]);
+await page.mouse.up();await page.waitForTimeout(600);
+await check('move towers: the drop lands on the roof or ground under the foot as seen, and the foot stays put on the screen',([c,scrSrc])=>{const scr=eval(scrSrc),s=Site.spotAt('P1'),b=Site.buildingAt(s.at[0],s.at[1]),f=scr(s.at[0],s.g+s.y,s.at[1]);return !Site.movePending&&(b?s.y===b.H:s.y===0)&&Math.hypot(f[0]-c.foot[0],f[1]-c.foot[1])<2},[carried,scr.toString()]);
+await page.evaluate(()=>{Site.resetSpots();Site.setMoveMode(false)});
 // Estimated houses: look only by default; off hides them; count puts them in the radio (they change no link).
 await check('estimated houses: shown by default, not in the radio',()=>Site.map.houses==='show'&&scene.getObjectByName('estimated-houses').visible);
 await tab('view');for(const h of ['off','count','show']){await page.evaluate(()=>{window.__l=JSON.stringify(Object.entries(Site.links()).map(([k,l])=>[k,l.margin.toFixed(6)]))});await pick('[data-set="houses"]',h);await check('estimated houses: '+h,h=>Site.map.houses===h&&scene.getObjectByName('estimated-houses').visible===(h!=='off')&&JSON.stringify(Object.entries(Site.links()).map(([k,l])=>[k,l.margin.toFixed(6)]))===window.__l,h)}

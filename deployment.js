@@ -1325,8 +1325,8 @@ function devInfo(id) {
    With "Move towers" on (Nodes & towers tab), drag a tower's badge, its mast or its spot ring across the map. A press starts
    a move once the pointer has gone START_PX pixels (a press that stays put is a plain click). The tower is carried at the
    height it stood at; the point grabbed stays under the pointer (the drag runs on the horizontal plane through that point,
-   with the grab offset kept), so the tower never jumps. When let go it lands: on a building it stands on the roof (as the map's roof spots do),
-   elsewhere on the ground. The routes, the link colours and margins, the tables and the heatmap are worked out again
+   with the grab offset kept), so the tower never jumps. When let go it lands on what its foot is seen over: a building's
+   roof (as the map's roof spots do), elsewhere the ground. The routes, the link colours and margins, the tables and the heatmap are worked out again
    MOVE_DELAY ms after the drop, so a drag never waits on the radio. Within SNAP m of its first spot a tower goes back onto
    that spot exactly. "Put towers back" returns every tower to its map spot. The moves last until the page reloads (or
    Reset demo). */
@@ -1407,8 +1407,26 @@ function towerDrag(p, e) {
   const where = landText(s); if (where !== m.where) { m.where = where; info(moveText(s.key, where)); }
   return true;
 }
-// Where a carried tower would land if let go now: [x, z] in metres.
-const landAt = s => s.at;
+// Where a carried tower lands if let go now, [x, z] in metres: on the roof or the ground first met along the line of sight
+// from the camera through its foot, i.e. what the foot is seen over (straight down would put it a roof's height × the tilt
+// behind or in front). Roofs count as floors here (the tallest building at each point, as setSpotAt picks); the raised heat
+// surface does not. The walk steps at most half a metre once the line is low enough to meet a roof. Near its first spot it
+// goes back there; if the line meets nothing on the map, it lands straight down.
+const topAt = (x, z) => { const b = buildingAt(x, z); return b ? (b.base ?? gy(x, z)) + b.H : gy(x, z); };
+let tallest = -1;
+function landAt(s) {
+  const h = HOME[s.key]; if (Math.hypot(s.at[0] - h.at[0], s.at[1] - h.at[1]) <= SNAP) return [...h.at];
+  if (tallest < 0) tallest = MAP.buildings.reduce((m, b) => Math.max(m, b.H), 0) + 1;
+  const c = cam.position, o = [c.x / U, c.y / U, c.z / U], f = [s.at[0], s.g + s.y, s.at[1]], L = Math.hypot(f[0] - o[0], f[1] - o[1], f[2] - o[2]);
+  const d = f.map((v, i) => (v - o[i]) / L), B = MAP.bounds, P = t => [o[0] + d[0] * t, o[2] + d[2] * t], above = t => { const [x, z] = P(t); return o[1] + d[1] * t - topAt(x, z); };
+  let t = 0; if (above(0) <= 0) return [...s.at];
+  for (let i = 0; i < 20000 && t < L * 3 + 50; i++) {
+    const [x, z] = P(t), hg = o[1] + d[1] * t - gy(x, z), t1 = t + Math.max(.5, (hg - tallest) * .45);
+    if (above(t1) <= 0) { let a = t, b = t1; for (let k = 0; k < 20; k++) { const m = (a + b) / 2; if (above(m) > 0) a = m; else b = m; } const [lx, lz] = P(b); return lx > B.x0 && lx < B.x1 && lz > B.z0 && lz < B.z1 ? [lx, lz] : [...s.at]; }
+    t = t1;
+  }
+  return [...s.at];
+}
 const landText = s => { const [x, z] = landAt(s), h = HOME[s.key]; if (Math.hypot(x - h.at[0], z - h.at[1]) <= SNAP) return 'back on its spot'; const b = buildingAt(x, z); return b ? `onto a ${f1(b.H)} m roof` : 'onto the ground'; };
 // Let go (or the pointer was lost): a tower that was dragged lands; a press that never became a drag changes nothing.
 const endMove = e => {
@@ -1787,7 +1805,7 @@ const Site = window.Site = {
   // each node's link to its first tower, and each tower's link onward ('P1': P1 → the next hop)
   links: () => ({ ...Object.fromEntries(Object.entries(net.up).filter(([, u]) => u).map(([t, u]) => [t, link(t, u.path[1])])), ...Object.fromEntries(LIVE().map(p => [p.key, link(p.key, net.node[p.key].tower)])) }),
   route: () => net, link, endOf, relaySpot, play, step, reset: resetRun, setHeat, spotUnder, get heat() { return heat; },
-  towerDrag, setMoveMode, moveTower: (k, x, z) => { const s = spotOf(k); setSpotAt(s, x, z); drawSpot(s); settleMoves(k); }, resetSpots, buildingAt, get movePending() { return !!moveWait; },
+  towerDrag, setMoveMode, moveTower: (k, x, z) => { const s = spotOf(k); setSpotAt(s, x, z); drawSpot(s); settleMoves(k); }, resetSpots, buildingAt, spotAt: k => { const s = spotOf(k); return { at: [...s.at], g: s.g, y: s.y }; }, get movePending() { return !!moveWait; },
 };
 route(); fillPlaces(); syncRadio(); syncHeatPanel();
 })();
