@@ -160,7 +160,7 @@ const world = new T.Group(); site.add(world); // shakes in the earthquake
 const V3 = (x, y, z) => new T.Vector3(x * U, y * U, z * U);
 const glass = c => mat(c, { transparent: true, opacity: .25, depthWrite: false });
 const labels = [], pickables = [];
-let built = false, consoleMark = null, nodeObjs = {}, relayObjs = {}, consoleObj = null, laptopScreen = null, screenTex = null, linkObjs = {}, nodeGroups = [], areaLabel = {}, spotRings = {}, rubble = {}, person = null;
+let relayModel = null, built = false, consoleMark = null, nodeObjs = {}, relayObjs = {}, consoleObj = null, laptopScreen = null, screenTex = null, linkObjs = {}, nodeGroups = [], areaLabel = {}, spotRings = {}, rubble = {}, person = null;
 
 function snapshot(src, hide, size, anchor) {
   placeParts(0);
@@ -432,13 +432,7 @@ function build() {
   // the ground spot: cones on the open lot
   if (GROUND_SPOT) for (const [dx, dz] of [[-2, -2], [2, -2], [2, 2], [-2, 2]]) { const cone = new T.Mesh(new T.ConeGeometry(.2 * U, .7 * U, 12), mat(0xff6a00)); const [ex, ez] = GROUND_SPOT.at; cone.position.copy(V3(ex + dx, gy(ex + dx, ez + dz) + .35, ez + dz)); world.add(cone); }
   // relay spots: rings, labels and rubble when a spot cannot be reached
-  for (const s of RELAY_SPOTS) {
-    const ring = new T.Mesh(new T.RingGeometry(1.8 * U, 2.1 * U, 48), new T.MeshBasicMaterial({ color: 0xffffff, side: T.DoubleSide }));
-    ring.rotation.x = -Math.PI / 2; ring.position.copy(V3(s.at[0], s.g + s.y + (s.y ? .45 : .03), s.at[1])); world.add(ring); spotRings[s.key] = ring;
-    const heap = new T.Group(); for (let i = 0; i < 6; i++) heap.add(box((.6 + i % 3 * .3) * U, (.3 + i % 2 * .3) * U, (.5 + i % 2 * .4) * U, mat(0x3a3836), (s.at[0] + Math.cos(i) * 1.2) * U, (s.g + s.y + (s.y ? .55 : .2)) * U, (s.at[1] + Math.sin(i * 2) * 1.2) * U));
-    world.add(heap); rubble[s.key] = heap;
-    s.label = addLabel('Spot ' + s.key, V3(s.at[0], s.g + s.y + .4, s.at[1] + 2.1), 'spot', { lift: .4, short: 'Spot ' + s.key, icon: iconSvg('relay'), kind: 'relay', pri: 1 });
-  }
+  for (const s of RELAY_SPOTS) spotMarks(s);
   // barangay hall: two storeys, see-through front wall and floors; desk, laptop, console
   const hall = new T.Group(); hall.position.copy(V3(HALL.x, HALL.base || 0, HALL.z)); hall.rotation.y = HALL.rot || 0; world.add(hall);
   const hw = HALL.w / 2, hd = HALL.d / 2, hm = mat(0x7d786e), hb = (w, d, x, z, m) => box(w * U, HALL.H * U, d * U, m, x * U, HALL.H / 2 * U, z * U);
@@ -468,24 +462,36 @@ function build() {
   nodeGroups = [...new Set(ALL.map(p => p.group).filter(Boolean))].map(name => ({ name, keys: ALL.filter(p => p.group === name).map(p => p.key), pos: new T.Vector3(), grouped: false }))
     .filter(g => g.keys.length > 1).map(g => Object.assign(g, { area: areaLabel[g.name], label: addLabel('', g.pos, 'node group', { short: `${g.name} nodes`, icon: iconSvg('node'), kind: 'node', pri: 0 }) }));
   // one relay model per spot, shown where a tower stands
-  const relayModel = snapshot(relayRoot, [], 4.1, 'bottom');
-  for (const s of RELAY_SPOTS) {
-    const o = relayModel.clone(true); o.position.copy(V3(s.at[0], s.g + s.y + (s.y ? .35 : 0), s.at[1])); world.add(o); relayObjs[s.key] = o;
-    o.userData.mark = badgeSprite('relay'); o.userData.mark.userData.pick = 'relay:' + s.key; o.userData.mark.position.copy(V3(s.at[0], s.g + s.y + 5, s.at[1])); pickables.push(o.userData.mark); world.add(o.userData.mark); s.label.mark = o.userData.mark;
-    const who = o.userData.person = buildPerson(PERSON_H.man); who.position.copy(o.position).add(V3(1.1, 0, .9)); who.rotation.y = Math.atan2(-1.1, -.9); who.visible = false; // facing the tower
-  }
+  relayModel = snapshot(relayRoot, [], 4.1, 'bottom');
+  for (const s of RELAY_SPOTS) spotTower(s);
   consoleObj = snapshot(consoleRoot, [desk, usbCable], .45, 'bottom'); consoleObj.position.copy(hallPt(.45, .775, -1.5)); consoleObj.rotation.y = HALL.rot || 0; world.add(consoleObj);
   const usb = new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3([hallPt(.3, .79, -1.5), hallPt(.1, .78, -1.3), hallPt(-.07, .79, -1.45)]), 16, .006 * U, 6), mat(0x15181c)); world.add(usb);
   const cMark = consoleMark = badgeSprite('console'); cMark.center.set(1.05, .5); /* beside its spot, to the left: a tower may stand on the hall's roof */ cMark.position.copy(hallPt(.45, 1.6, -1.5)); cMark.userData.pick = 'laptop'; pickables.push(cMark); world.add(cMark); hallLabel.mark = cMark;
   // links (redrawn when a spot changes)
-  for (const key of [...ALL.map(p => p.key), ...RELAY_SPOTS.map(s => s.key)]) { // a node's link to its tower; a tower's link onward
-    const line = new T.Line(new T.BufferGeometry().setFromPoints([new T.Vector3(), new T.Vector3()]), new T.LineBasicMaterial({ color: 0xffffff, depthTest: false, transparent: true }));
-    line.renderOrder = 9; line.userData.pick = 'link:' + key; pickables.push(line); world.add(line);
-    linkObjs[key] = { line, label: addLabel('', new T.Vector3(), 'link', { short: ICON_ONLY, icon: barsSvg(3, '#2fb36b'), pri: 4, far: 400, farShort: true }) };
-  }
+  for (const key of [...ALL.map(p => p.key), ...RELAY_SPOTS.map(s => s.key)]) linkObj(key); // a node's link to its tower; a tower's link onward
   placeAll();
 }
 
+// A relay spot's ring, its rubble (shown when it cannot be reached) and its label; also for a tower added on the page.
+function spotMarks(s) {
+  const ring = new T.Mesh(new T.RingGeometry(1.8 * U, 2.1 * U, 48), new T.MeshBasicMaterial({ color: 0xffffff, side: T.DoubleSide }));
+  ring.rotation.x = -Math.PI / 2; ring.position.copy(V3(s.at[0], s.g + s.y + (s.y ? .45 : .03), s.at[1])); world.add(ring); spotRings[s.key] = ring;
+  const heap = new T.Group(); for (let i = 0; i < 6; i++) heap.add(box((.6 + i % 3 * .3) * U, (.3 + i % 2 * .3) * U, (.5 + i % 2 * .4) * U, mat(0x3a3836), (s.at[0] + Math.cos(i) * 1.2) * U, (s.g + s.y + (s.y ? .55 : .2)) * U, (s.at[1] + Math.sin(i * 2) * 1.2) * U));
+  world.add(heap); rubble[s.key] = heap;
+  s.label = addLabel('Spot ' + s.key, V3(s.at[0], s.g + s.y + .4, s.at[1] + 2.1), 'spot', { lift: .4, short: 'Spot ' + s.key, icon: iconSvg('relay'), kind: 'relay', pri: 1 });
+}
+// The tower model at a spot (shown where a tower stands), its badge and the person beside it.
+function spotTower(s) {
+  const o = relayModel.clone(true); o.position.copy(V3(s.at[0], s.g + s.y + (s.y ? .35 : 0), s.at[1])); world.add(o); relayObjs[s.key] = o;
+  o.userData.mark = badgeSprite('relay'); o.userData.mark.userData.pick = 'relay:' + s.key; o.userData.mark.position.copy(V3(s.at[0], s.g + s.y + 5, s.at[1])); pickables.push(o.userData.mark); world.add(o.userData.mark); s.label.mark = o.userData.mark;
+  const who = o.userData.person = buildPerson(PERSON_H.man); who.position.copy(o.position).add(V3(1.1, 0, .9)); who.rotation.y = Math.atan2(-1.1, -.9); who.visible = false; // facing the tower
+}
+// The line and label of the link from one end (a node or a tower) to its next hop.
+function linkObj(key) {
+  const line = new T.Line(new T.BufferGeometry().setFromPoints([new T.Vector3(), new T.Vector3()]), new T.LineBasicMaterial({ color: 0xffffff, depthTest: false, transparent: true }));
+  line.renderOrder = 9; line.userData.pick = 'link:' + key; pickables.push(line); world.add(line);
+  linkObjs[key] = { line, label: addLabel('', new T.Vector3(), 'link', { short: ICON_ONLY, icon: barsSvg(3, '#2fb36b'), pri: 4, far: 400, farShort: true }) };
+}
 const nodePos = k => { const p = nodePlan(k); return V3(p[0], baseOf(k) + nodeY(k), p[1]); };
 const nodeTip = k => nodePos(k).add(V3(0, NODE_TIP, 0));
 const endTip = e => e === 'console' ? consoleTip() : spotOf(e) ? V3(spotOf(e).at[0], spotOf(e).g + towerH(spotOf(e)), spotOf(e).at[1]) : nodeTip(e);
@@ -537,8 +543,10 @@ const HEAT_SETS = { towers: ['All towers', () => net.towers], nodes: ['All nodes
 const heatRx = () => { const k = st.heat.src; return k === 'nodes' || k === 'console' || ALL.some(p => p.key === k) ? 'relay' : 'node'; };
 const heatFrom = () => HEAT_SETS[st.heat.src]?.[0].toLowerCase() || (st.heat.src === 'console' ? 'the console' : endOf(st.heat.src).name.replace(/^relay /, 'the tower at '));
 function syncHeat() {
-  if (!heat) return; const H = st.heat, rx = heatRx(), keys = HEAT_SETS[H.src]?.[1]() || [H.src];
-  heat.set({ show: Site.on ? H.show : 'off', sources: keys.map(k => ({ key: k, ...endOf(k) })), rx, h: H.h[rx], value: H.value, k: H.k, R: { ...st.radio }, houses: st.houses, palette: H.palette });
+  if (!heat) return; const H = st.heat;
+  // Heatmap off while towers are moved or added: the towers are still traced, with no picture, for Homes covered.
+  const count = H.show === 'off' && scoring(), rx = count ? 'node' : heatRx(), keys = count ? net.towers : HEAT_SETS[H.src]?.[1]() || [H.src];
+  heat.set({ show: !Site.on ? 'off' : count ? 'count' : H.show, sources: keys.map(k => ({ key: k, ...endOf(k) })), rx, h: H.h[rx], value: H.value, k: H.k, R: { ...st.radio }, houses: st.houses, palette: H.palette });
 }
 /* On the raised heat surface: the markers, the labels and the link lines stand on it, over their true spots, with a thin stem
    down to each node, tower and the console (which stay on the ground). */
@@ -552,6 +560,7 @@ function liftMarks() {
     if (!o.pts) continue; const [a, b] = o.pts, ua = liftAt(a), ub = liftAt(b); if (o.up && Math.abs(o.up[0] - ua) < .05 && Math.abs(o.up[1] - ub) < .05) continue;
     o.up = [ua, ub]; const g = o.line.geometry.attributes.position; g.setXYZ(0, a.x, a.y + ua, a.z); g.setXYZ(1, b.x, b.y + ub, b.z); g.needsUpdate = true; o.line.geometry.computeBoundingSphere();
   }
+  if (stems && stems.geometry.attributes.position.array.length < marks.length * 6) { world.remove(stems); stems.geometry.dispose(); stems = null; } // a tower was added
   if (!stems) { stems = new T.LineSegments(new T.BufferGeometry().setAttribute('position', new T.BufferAttribute(new Float32Array(marks.length * 6), 3)), new T.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: .65, depthTest: false })); stems.frustumCulled = false; stems.renderOrder = 9; world.add(stems); }
   stems.visible = on; stems.geometry.attributes.position.array.set(at); stems.geometry.attributes.position.needsUpdate = true; stems.geometry.setDrawRange(0, at.length / 3);
 }
@@ -847,7 +856,7 @@ const nodeRow = p => devRow('node:' + p.key, 'node', p.key, p.area, `<input type
     : stk('Floor: on its stairwell landing', `<select data-floor="${p.key}">${floorsOf(p).map(f => opt(String(f), `Floor ${f}`, String(st.floors[p.key]))).join('')}</select>`)) +
   devBtns('node:' + p.key, [['survivor', 'Survivor here'], ['heat', 'Its signal'], ['go', 'Go to'], ['info', 'Link details']]));
 const towerRow = s => devRow('relay:' + s.key, 'relay', s.key, s.where, `<input type="checkbox" class="sw" data-tower="${s.key}" aria-label="Tower at ${s.key} on">`,
-  devBtns('relay:' + s.key, [['one', 'The one tower (As built)'], ...(s.ground ? [] : [['access', 'Reachable after the quake']]), ['heat', 'Its signal'], ['go', 'Go to'], ['info', 'Link details']]));
+  devBtns('relay:' + s.key, [['one', 'The one tower (As built)'], ...(s.ground ? [] : [['access', 'Reachable after the quake']]), ['heat', 'Its signal'], ['go', 'Go to'], ['info', 'Link details'], ...(s.added ? [['remove', 'Remove']] : [])]));
 const devHead = (what, value) => `<thead><tr><th scope="col"><span class="sr">On</span></th><th scope="col">${what}</th><th scope="col" class="v">${value}</th></tr></thead>`;
 // The side panel: Run stays on top; the settings sit in tabs (only the tabs a page uses show); what was clicked in the scene
 // shows in a card pinned at the bottom. A section's data-in lists the pages it belongs to, data-pane its tab.
@@ -875,7 +884,7 @@ panel.innerHTML = `
  <table class="devt" id="node-table">${devHead('Node', 'First hop')}<tbody>${ALL.map(nodeRow).join('')}</tbody></table>
  <details><summary>About the node spots</summary><p>Mounting height: drawn at ${MOUNT_H} m above the floor. ${MAP.blockNote}</p></details></section>
 <section data-pane="nodes" data-in="placement control dataflow"><h3>Relay towers</h3><div class="row"><button data-net="one">As built: 1 tower</button><button data-net="network">Network</button></div>
- <div class="row"><button data-act="movetowers" aria-pressed="false" title="Drag a tower on the map to a new spot">Move towers</button><button data-act="homespots" title="Every tower back on its map spot">Put towers back</button></div><p class="note" id="site-move"></p>
+ <div class="row"><button data-act="movetowers" aria-pressed="false" title="Drag a tower on the map to a new spot">Move towers</button><button data-act="addtower" aria-pressed="false" title="Click the map to put a new tower there">Add a tower</button><button data-act="homespots" title="Every tower back on its map spot">Put towers back</button></div><p class="note" id="site-move"></p><p class="status" id="site-score" role="status"></p>
  <table class="devt" id="tower-table">${devHead('Tower', 'Next hop')}<tbody>${RELAY_SPOTS.map(towerRow).join('')}</tbody></table>
  ${stk('As built: the one tower at', `<select data-set="relayPick">${opt('auto', `Auto (${AUTO_TEXT})`, 'auto')}${RELAY_SPOTS.map(s => opt(s.key, s.name, '')).join('')}</select>`)}
  <span class="note">Reachable after the quake</span><div class="checks">${ROOF_SPOTS.map(({ key: k }) => `<label><input type="checkbox" data-access="${k}" checked> ${k}</label>`).join('')}</div><p class="status" id="site-relay"></p>
@@ -1034,12 +1043,13 @@ function syncHeatPanel() {
   const c = on && heat?.coverage, pct = v => c.done ? 100 * v / c.done : 0, rows = c ? [['#2fb36b', `≥ ${FADE_MARGIN} dB margin`], ['#e0a021', `0–${FADE_MARGIN} dB`], ['#d9534f', 'below 0 dB']] : [];
   // While a moved antenna (or a new mast height) is traced again, the last count stays, greyed out and marked out of date.
   const old = c && heat.stale, html = !on ? '<p class="status">Shown with the heatmap.</p>' : !c || !c.done ? '<p class="status">Counting…</p>' : `${old ? '<p class="status">Out of date: counting again for the new antenna spot or height…</p><div style="opacity:.45">' : ''}<div class="cover" role="img" aria-label="${rows.map(([, t], i) => `${f0(pct(c.counts[i]))} % ${t}`).join(', ')}">${rows.map(([k], i) => `<i style="background:${k};flex:${c.counts[i]} 0 0"></i>`).join('')}</div><div class="cover-l" style="margin-top:6px">${rows.map(([k, t], i) => `<i style="background:${k}"></i><span>${t}</span><span>${f0(pct(c.counts[i]))} % · ${c.counts[i].toLocaleString('en')}</span>`).join('')}</div><p class="status" style="margin-top:5px">${c.done < c.of ? `${heat.slices ? 'A sample of' : 'So far'} ${c.done.toLocaleString('en')} of the ${c.of.toLocaleString('en')} homes` : `Of ${c.of.toLocaleString('en')} homes ${MAP.boundary ? 'in the barangay' : 'on the map'}`} (buildings; an NHA block counts as one).</p>${old ? '</div>' : ''}`;
-  setHTML($('#heat-cover'), html);
+  setHTML($('#heat-cover'), html); syncScore();
   const lg = mapCard.querySelector('.mm-heat'); lg.hidden = !on; if (!on || !heat) { uiAt = 0; return; }
   const [lo, hi] = heat.DOMAIN[H.value], at = v => clamp((v - lo) / (hi - lo) * 100, 0, 100);
   setHTML(lg, `<b>${sig ? 'Signal, dBm' : 'Margin, dB'} (estimate)</b>from ${heatFrom()}<div class="bar" style="background:linear-gradient(90deg,${heat.gradient})"><u style="left:calc(${at(sig ? sens() : 0)}% - 1px)" title="The receiver's limit"></u></div><div class="ticks"><span>≤ ${dbm(lo)}</span><span>${dbm((lo + hi) / 2)}</span><span>≥ ${dbm(hi)}</span></div><span class="k"><i class="ln"></i>+${FADE_MARGIN} dB margin</span><span class="k"><i class="ln d"></i>0 dB</span><span class="mk">Mark on the scale: the receiver’s limit${sig ? `, ${dbm(sens())} dBm` : ''}.</span>`); uiAt = 0;
 }
 function resetDemo() {
+  setAddMode(false); removeAdded();
   Object.assign(st, JSON.parse(JSON.stringify(DEFAULTS))); saveLabels(); resetRun(); fillPlaces(); syncControls(); homeSpots(); setMoveMode(false); placeAll(); info(''); followAt = '';
   if (Site.on) { buildViewpoints(); setFree(false); goTo('overview', false); Site.view(view); }
 }
@@ -1071,7 +1081,7 @@ panel.addEventListener('click', e => {
   else if (a === 'newseed') { st.radio.seed = 1 + Math.floor(Math.random() * 99999); resetRun(); syncRadio(); }
   else if (a === 'dashboard') window.Nav?.go('#/interfaces/dashboard');
   else if (a === 'closeinfo') info('');
-  else if (a === 'movetowers') setMoveMode(!moveMode); else if (a === 'homespots') resetSpots();
+  else if (a === 'movetowers') setMoveMode(!moveMode); else if (a === 'homespots') resetSpots(); else if (a === 'addtower') setAddMode(!addMode);
   else if (a === 'collapse') setPanelClosed(true);
   const tb = e.target.closest('.sp-tabs [data-tab]'); if (tb) showTab(tb.dataset.tab);
   const hs = e.target.closest('[data-heat-show]')?.dataset.heatShow, hv = e.target.closest('[data-heat-value]')?.dataset.heatValue; if (hs) setHeat({ show: hs }); if (hv) setHeat({ value: hv });
@@ -1087,6 +1097,7 @@ panel.addEventListener('click', e => {
     else if (act === 'heat') setHeat(st.heat.show !== 'off' && st.heat.src === k ? { show: 'off' } : { src: k, show: st.heat.show === 'off' ? 'paint' : st.heat.show });
     else if (act === 'go') travel(k);
     else if (act === 'info') { devInfo(id); hotLabel = kind === 'node' ? nodeObjs[k]?.label : spotOf(k)?.label; }
+    else if (act === 'remove') removeTower(k);
     else if (act === 'one') { setNet('one', k); resetRun(); placeAll(); }
     else if (act === 'access') setAccess(k, !st.access[k]);
   } else { const tr = e.target.closest('tr[data-row]'); if (tr && !e.target.closest('input')) { const id = tr.dataset.row; devSel = id; devOpen = devOpen === id ? '' : id; } }
@@ -1295,6 +1306,7 @@ let down = null;
 cv.addEventListener('pointerdown', e => { down = [e.clientX, e.clientY]; });
 cv.addEventListener('pointerup', e => {
   if (!Site.on || !down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 6) return;
+  if (addClick(e)) return; // "Add a tower": the click places it
   const b = cv.getBoundingClientRect(); mp.set((e.clientX - b.left) / b.width * 2 - 1, -((e.clientY - b.top) / b.height) * 2 + 1); ray.setFromCamera(mp, cam); ray.params.Line.threshold = Math.max(3, cam.position.length() * .012);
   // A node, the relay or the laptop wins over a link line passing close by.
   if (e.pointerType === 'touch') heatPtr = [e.clientX, e.clientY];
@@ -1441,11 +1453,12 @@ cv.addEventListener('pointerup', endMove); cv.addEventListener('pointercancel', 
 // everywhere, so over and off a tower would look the same); looked up at most every 80 ms.
 let hoverAt = 0;
 cv.addEventListener('pointermove', e => { if (!moveMode || moving || e.buttons || !Site.on || e.timeStamp - hoverAt < 80) return; hoverAt = e.timeStamp; cv.style.cursor = towerUnder(e.clientX, e.clientY) ? 'grab' : 'default'; });
-function setMoveMode(on) { moveMode = on; if (!on && moving) endMove(); cv.style.cursor = on ? 'default' : ''; syncMoveUi(); }
+function setMoveMode(on) { moveMode = on; if (on && addMode) addMode = false; if (!on && moving) endMove(); cv.style.cursor = on ? 'default' : ''; syncMoveUi(); syncHeat(); }
 function homeSpots() { for (const s of RELAY_SPOTS) { Object.assign(s, { ...HOME[s.key], at: [...HOME[s.key].at] }); drawSpot(s); } clearTimeout(moveWait); moveWait = 0; }
 function resetSpots() { homeSpots(); placeAll(); syncMoveUi(); }
 function syncMoveUi() {
   const b = panel.querySelector('[data-act="movetowers"]'); if (!b) return; b.classList.toggle('on', moveMode); b.setAttribute('aria-pressed', String(moveMode));
+  const ab = panel.querySelector('[data-act="addtower"]'); ab.classList.toggle('on', addMode); ab.setAttribute('aria-pressed', String(addMode)); ab.disabled = !addMode && ADDED.length >= MAX_ADDED; syncScore();
   // The tower table's row and the two tower lists (As built, Heatmap's "One relay tower") say where each tower stands now.
   const txt = (e, t) => { if (e && e.textContent !== t) e.textContent = t; };
   for (const s of RELAY_SPOTS) {
@@ -1455,8 +1468,101 @@ function syncMoveUi() {
   }
   const moved = RELAY_SPOTS.filter(isMoved), n = panel.querySelector('#site-move');
   panel.querySelector('[data-act="homespots"]').disabled = !moved.length;
-  n.textContent = (moveMode ? 'Drag a tower (its badge, mast or ring) on the map. ' : '') + (moved.length ? `Moved: ${moved.map(s => `${s.key} (${spotText(s)}, ${f0(Math.hypot(s.at[0] - HOME[s.key].at[0], s.at[1] - HOME[s.key].at[1]))} m from its spot)`).join(', ')}.` : moveMode ? '' : 'Every tower is on its map spot.');
+  const fresh = ADDED.map(spotOf), moved2 = moved.filter(q => !q.added);
+  n.textContent = (moveMode ? 'Drag a tower (its badge, mast or ring) on the map. ' : '') + (moved2.length ? `Moved: ${moved2.map(s => `${s.key} (${spotText(s)}, ${f0(Math.hypot(s.at[0] - HOME[s.key].at[0], s.at[1] - HOME[s.key].at[1]))} m from its spot)`).join(', ')}. ` : moveMode || fresh.length ? '' : 'Every tower is on its map spot. ') + (fresh.length ? `New: ${fresh.map(s => `${s.key} (${spotText(s)})`).join(', ')}; Remove in a new tower's row takes it away.` : '');
 }
+
+/* ---------- adding and removing towers ----------
+   "Add a tower" (Nodes & towers tab), then a click on the map puts a new tower there: on the roof that the click is seen over,
+   else on the ground, as a moved tower lands. New towers are named T1, T2, … (up to MAX_ADDED), join the network at once and
+   can be moved like the others. "Remove" in a new tower's row takes it away again (a tower of the map keeps its spot: its
+   switch turns it off). One tower always stays on. Added towers last until the page reloads (or Reset demo). */
+const MAX_ADDED = 8, ADDED = [];
+let addMode = false;
+// The spot of the map that a screen point is seen over, roofs included: [x, z] in metres, or null off the map.
+function seenAt(cx, cy) {
+  const g = spotUnder(cx, cy); if (!g) return null;
+  if (tallest < 0) tallest = MAP.buildings.reduce((m, b) => Math.max(m, b.H), 0) + 1;
+  const c = cam.position, o = [c.x / U, c.y / U, c.z / U], f = [g[0], gy(...g), g[1]], L = Math.hypot(f[0] - o[0], f[1] - o[1], f[2] - o[2]);
+  const d = f.map((v, i) => (v - o[i]) / L), P = t => [o[0] + d[0] * t, o[2] + d[2] * t], above = t => { const [x, z] = P(t); return o[1] + d[1] * t - topAt(x, z); };
+  let t = 0; if (above(0) <= 0) return g;
+  while (t < L) {
+    const [x, z] = P(t), t1 = Math.min(L, t + Math.max(.5, (o[1] + d[1] * t - gy(x, z) - tallest) * .45));
+    if (above(t1) <= 0) { let a = t, b = t1; for (let k = 0; k < 20; k++) { const m = (a + b) / 2; if (above(m) > 0) a = m; else b = m; } return P(b); }
+    t = t1;
+  }
+  return g;
+}
+const freeKey = () => { for (let i = 1; ; i++) { const k = 'T' + i; if (!spotOf(k) && !place(k) && k !== 'console') return k; } };
+function addTower(x, z) {
+  if (!built) return null;
+  if (ADDED.length >= MAX_ADDED) { info(`<b>${MAX_ADDED} new towers at most</b>Remove one first.`); return null; }
+  const k = freeKey(), b = buildingAt(x, z), s = { key: k, added: true, at: [x, z], b, g: b ? (b.base ?? gy(x, z)) : gy(x, z), y: b ? b.H : 0 };
+  s.where = `new, ${spotText(s)}`; s.name = `${k} · ${s.where}`;
+  HOME[k] = { at: [x, z], g: s.g, y: s.y, b, name: s.name, where: s.where };
+  RELAY_SPOTS.push(s); ADDED.push(k); st.access[k] = true; VIEWS.push([k, k]);
+  if (st.net === 'one') { const cur = relaySpot()?.key; st.towers = Object.fromEntries(RELAY_SPOTS.map(q => [q.key, q.key === cur])); }
+  st.net = 'network'; st.towers[k] = true;
+  spotMarks(s); spotTower(s); linkObj(k);
+  panel.querySelector('#tower-table tbody').insertAdjacentHTML('beforeend', towerRow(s));
+  panel.querySelector('[data-set="relayPick"]').insertAdjacentHTML('beforeend', opt(k, s.name, ''));
+  panel.querySelector('[data-heat="src"] optgroup[label="One relay tower"]').insertAdjacentHTML('beforeend', opt(k, `${k} · ${s.where}`, ''));
+  if (st.started) resetRun();
+  placeAll(); syncMoveUi(); mmAt = 0; return k;
+}
+function removeTower(k) {
+  const s = spotOf(k); if (!s?.added) return;
+  const others = RELAY_SPOTS.filter(q => q.key !== k && reachable(q) && (st.net === 'one' ? q === relaySpot() : st.towers[q.key]));
+  if (!others.length) { info(`<b>One tower stays on</b>Tower ${k} is the last one standing; switch another on first.`); return; }
+  dropTower(k); if (st.relayPick === k) st.relayPick = 'auto'; if (st.heat.src === k) st.heat.src = 'towers';
+  if (st.started) resetRun();
+  placeAll(); syncHeatPanel(); syncMoveUi(); mmAt = 0; info(`<b>Tower ${k} removed</b>`);
+}
+// Takes a new tower off the scene, the lists and the panel (Remove, and Reset demo for all of them).
+function dropTower(k) {
+  const s = spotOf(k), o = relayObjs[k]; if (!s) return; if (moving?.s === s) moving = null;
+  world.remove(o, o.userData.mark, o.userData.person, spotRings[k], rubble[k], linkObjs[k].line);
+  for (const x of [o.userData.mark, linkObjs[k].line]) { const i = pickables.indexOf(x); if (i >= 0) pickables.splice(i, 1); }
+  for (const l of [s.label, linkObjs[k].label]) { l.on = false; l.text = ''; l.e.remove(); }
+  delete relayObjs[k]; delete spotRings[k]; delete rubble[k]; delete linkObjs[k]; delete HOME[k]; delete st.towers[k]; delete st.access[k];
+  RELAY_SPOTS.splice(RELAY_SPOTS.indexOf(s), 1); ADDED.splice(ADDED.indexOf(k), 1); VIEWS.splice(VIEWS.findIndex(v => v[0] === k), 1);
+  panel.querySelectorAll(`tr[data-row="relay:${k}"], tr[data-ctl="relay:${k}"], [data-set="relayPick"] option[value="${k}"], [data-heat="src"] option[value="${k}"]`).forEach(e => e.remove());
+  if (hotLabel === s.label) hotLabel = null; if (devSel === 'relay:' + k) devSel = ''; if (devOpen === 'relay:' + k) devOpen = '';
+}
+const removeAdded = () => [...ADDED].forEach(dropTower);
+function setAddMode(on) {
+  addMode = on && ADDED.length < MAX_ADDED; if (addMode && moveMode) setMoveMode(false);
+  cv.style.cursor = addMode ? 'crosshair' : moveMode ? 'default' : '';
+  if (addMode) info('<b>Add a tower</b>Click the map where it should stand: on a roof or on the ground. Esc cancels.');
+  syncMoveUi();
+}
+// The scene's click handler hands a click here first while "Add a tower" is on.
+function addClick(e) {
+  if (!addMode) return false; const at = seenAt(e.clientX, e.clientY); if (!at) return true;
+  setAddMode(false); const k = addTower(...at); if (k) { info(`<b>Tower ${k} added</b>${spotOf(k).where}. Drag it with Move towers; Remove in its row takes it away.`); settleMoves(k); }
+  return true;
+}
+addEventListener('keydown', e => { if (e.key === 'Escape' && addMode) { setAddMode(false); info(''); } });
+
+/* ---------- homes covered, while the towers change ----------
+   With Move towers on, or any tower moved or added, the towers' signal is traced in the background (heat.js, Show "count":
+   no picture) even with the heatmap off, and the panel shows the homes the towers cover with the fading margin, against the
+   same count with every tower on its map spot. It counts again after each drop or new tower; while it counts, the last
+   number stays, marked out of date. With the heatmap on and "Signal from" not All towers, the count waits for All towers. */
+const scoring = () => moveMode || addMode || ADDED.length > 0 || RELAY_SPOTS.some(isMoved);
+const scoreBase = {}; // the count with every tower on its map spot, per radio setting, receiver height and towers switched on
+const baseKey = () => JSON.stringify([{ ...st.radio, seed: 0, sigma: 0 }, st.heat.h.node, st.houses, net.towers.filter(k => !spotOf(k)?.added)]);
+function scoreText() {
+  if (!heat) return '';
+  if (st.heat.show !== 'off' && st.heat.src !== 'towers') return 'Homes covered: set the heatmap\'s "Signal from" to All towers to count it.';
+  if (st.heat.show === 'off' && !scoring()) return 'Homes covered by the towers: counted while you move or add towers (also in the Heatmap tab).';
+  const c = heat.coverage; if (!c || !c.done) return 'Homes covered by the towers: counting…';
+  const good = c.counts[0], whole = c.done >= c.of, old = heat.stale, home = !ADDED.length && !RELAY_SPOTS.some(isMoved);
+  if (whole && !old && home) scoreBase[baseKey()] = good;
+  const base = scoreBase[baseKey()], delta = whole && !old && !home && base !== undefined ? ` · ${good - base >= 0 ? '+' : '−'}${Math.abs(good - base).toLocaleString('en')} against the map spots` : '';
+  return `Homes covered by the towers (≥ ${FADE_MARGIN} dB both ways): ${good.toLocaleString('en')} of ${c.done.toLocaleString('en')} (${f0(100 * good / c.done)} %)${whole ? '' : ', counted so far'}${delta}${old ? ' · out of date, counting again…' : ''}.`;
+}
+function syncScore() { const e = panel.querySelector('#site-score'); if (e) { const t = scoreText(); if (e.textContent !== t) e.textContent = t; } }
 
 /* ---------- moving around the map ----------
    Orbit on the site works like a web map: drag moves across the ground (the point under the pointer stays under it);
@@ -1817,7 +1923,7 @@ const Site = window.Site = {
   // each node's link to its first tower, and each tower's link onward ('P1': P1 → the next hop)
   links: () => ({ ...Object.fromEntries(Object.entries(net.up).filter(([, u]) => u).map(([t, u]) => [t, link(t, u.path[1])])), ...Object.fromEntries(LIVE().map(p => [p.key, link(p.key, net.node[p.key].tower)])) }),
   route: () => net, link, endOf, relaySpot, play, step, reset: resetRun, setHeat, spotUnder, get heat() { return heat; },
-  towerDrag, setMoveMode, moveTower: (k, x, z) => { const s = spotOf(k); setSpotAt(s, x, z); drawSpot(s); settleMoves(k); }, resetSpots, buildingAt, spotAt: k => { const s = spotOf(k); return { at: [...s.at], g: s.g, y: s.y }; }, get movePending() { return !!moveWait; },
+  towerDrag, setMoveMode, setAddMode, addTower, removeTower, get added() { return [...ADDED]; }, scoreText, moveTower: (k, x, z) => { const s = spotOf(k); setSpotAt(s, x, z); drawSpot(s); settleMoves(k); }, resetSpots, buildingAt, spotAt: k => { const s = spotOf(k); return { at: [...s.at], g: s.g, y: s.y }; }, get movePending() { return !!moveWait; },
 };
 route(); fillPlaces(); syncRadio(); syncHeatPanel();
 })();

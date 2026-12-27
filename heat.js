@@ -236,7 +236,8 @@ void main() { vec4 H = texture2D(uHeat, vUv2); float on = heatHere(H, vUv2) * sm
     if (S.palette !== PAL) { usePalette(S.palette); ramp.needsUpdate = true; dirty = true; } // only the colours change
     uni.uHeatUp.value = S.k; if ((was.houses === 'count') !== (S.houses === 'count')) { stop(); dropPart(); cover = null; } if (on) prepare(); if (!on) { stop(); wanted = ''; growAt = -1; uni.uHeatReach.value = 0; if (surface) surface.visible = false; uni.uHeatOn.value = 0; onChange?.(); return; }
     if (['raise', 'both'].includes(S.show) && !surface) makeSurface();
-    if (surface) surface.visible = S.show !== 'paint'; uni.uHeatOn.value = S.show === 'raise' ? 0 : 1;
+    // count: traced for Homes covered only, with no picture (deployment.js, while towers are moved or added with the heatmap off)
+    if (surface) surface.visible = S.show === 'raise' || S.show === 'both'; uni.uHeatOn.value = S.show === 'paint' || S.show === 'both' ? 1 : 0;
     if (who !== wanted) { wanted = who; growAt = 0; uni.uHeatReach.value = 0; cover = null; for (const k of store.keys()) if (store.size > 14 && !S.sources.some(s => s.key === k)) store.delete(k); }
     if (was.h !== S.h || was.value !== S.value || was.rx !== S.rx) cover = null;
     coverAt = 0; dirty = true; plan();
