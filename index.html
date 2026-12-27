@@ -10,7 +10,7 @@
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0d1218;--panel:#151b23;--line:#273140;--tx:#e7ecf2;--mut:#93a0b0;--stage:#10161d;--acc:#ff7a2f}}
 :root[data-theme="dark"]{--bg:#0d1218;--panel:#151b23;--line:#273140;--tx:#e7ecf2;--mut:#93a0b0;--stage:#10161d;--acc:#ff7a2f}
 html{scroll-padding-top:env(safe-area-inset-top,0px);height:100%}
-body{margin:0;height:100%;background:var(--bg);color:var(--tx);font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow:hidden;display:flex;flex-direction:column}
+body{margin:0;height:100%;height:100dvh;background:var(--bg);color:var(--tx);font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow:hidden;display:flex;flex-direction:column}
 #node-tabs{height:48px;box-sizing:border-box;display:flex;align-items:center;gap:6px;padding:6px 10px;background:var(--panel);border-bottom:1px solid var(--line);flex:none;overflow-x:auto}
 #node-tabs button{border:0;background:none;color:var(--mut);border-radius:8px;padding:8px 14px;font:600 13px/1 system-ui;cursor:pointer;white-space:nowrap}
 #node-tabs button[aria-pressed="true"]{background:var(--acc);color:#fff}
@@ -172,6 +172,11 @@ aside #info,aside .setup-tools{display:none!important}
    folded, the tab stays as a bulge that brings it back. Full view folds both and fades the title card. Not on the Dashboard. */
 #app:not(.dashboard-mode):not(.page-full){transition:grid-template-columns .28s ease,grid-template-rows .28s ease}#app.fold-side:not(.dashboard-mode):not(.page-full){grid-template-columns:1fr 0px}#app.fold-side:not(.dashboard-mode):not(.page-full) aside{overflow:hidden;border:0;visibility:hidden;transition:visibility 0s .28s}@media(max-width:760px){#app.fold-side:not(.dashboard-mode):not(.page-full){grid-template-rows:1fr 0px!important}}#ctl{transition:transform .28s ease}#app.fold-ctl:not(.dashboard-mode) #ctl{transform:translate(-50%,calc(100% + 15px))}.ttl,#inspection-nav{transition:opacity .35s ease}#app.fade-ttl:not(.dashboard-mode) .ttl,#app.fade-ttl:not(.dashboard-mode) #inspection-nav{opacity:0}#app.fade-ttl:not(.dashboard-mode) .ttl:hover,#app.fade-ttl:not(.dashboard-mode) #inspection-nav:hover{opacity:1}
 .edge-tab{position:absolute;z-index:4;display:flex;align-items:center;justify-content:center;padding:0;border:1px solid transparent;background:none;color:var(--acc);cursor:pointer}.edge-tab i{display:block;background:var(--mut);opacity:.5;border-radius:3px}.edge-tab span{display:none;line-height:0}.edge-tab:hover,.edge-tab.folded{background:var(--panel);border-color:var(--line);box-shadow:0 2px 8px #0003}.edge-tab:hover i,.edge-tab.folded i{display:none}.edge-tab:hover span,.edge-tab.folded span{display:block}#side-tab{right:0;top:50%;transform:translateY(-50%);width:18px;height:60px;border-right:0;border-radius:9px 0 0 9px}#side-tab i{width:4px;height:40px}#side-tab.folded svg{transform:rotate(180deg)}#ctl-tab{left:50%;top:-19px;transform:translateX(-50%);width:60px;height:18px;border-bottom:0;border-radius:9px 9px 0 0}#ctl-tab i{width:40px;height:4px}#ctl-tab svg{transform:rotate(90deg)}#ctl-tab.folded svg{transform:rotate(-90deg)}@media(max-width:760px){#side-tab{top:auto;bottom:0;right:14px;transform:none;width:60px;height:18px;border:1px solid var(--line);border-bottom:0;border-radius:9px 9px 0 0}#side-tab i{width:40px;height:4px}#side-tab svg{transform:rotate(90deg)}#side-tab.folded svg{transform:rotate(-90deg)}}#stage.console-mode .edge-tab,#app.page-full #side-tab{display:none}@media(max-width:760px){#wire-legend{font-size:10px}#wire-legend div{gap:2px 8px}}
+/* Touch screens: tap targets of at least 24 px (the wire legend's ticks and buttons, part chips, the fold tabs). Phones: a one-time hint
+   over the model stands in for the free-cam hint that the narrow control bar has no room for. */
+@media (pointer:coarse){#wire-legend label{min-height:24px}#wire-legend label input{width:16px;height:16px}#wire-legend button{min-height:24px;padding:3px 9px}.tag .chip{min-height:24px;box-sizing:border-box;padding:4px 7px;display:inline-flex;align-items:center}#side-tab{width:24px}#ctl-tab{height:24px;top:-25px}}
+@media (pointer:coarse) and (max-width:760px){#side-tab{width:60px;height:24px}}
+#touch-hint{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:5;max-width:80%;box-sizing:border-box;padding:10px 14px;border-radius:10px;background:rgba(16,22,29,.88);color:#fff;font-size:13px;line-height:1.4;text-align:center;pointer-events:none}#touch-hint small{color:#cfd8e3;font-size:11px}#stage.console-mode #touch-hint{display:none}
 </style>
 </head>
 <body>
@@ -220,9 +225,10 @@ aside #info,aside .setup-tools{display:none!important}
    <div class="seg" id="seg"><button data-m="asm" class="on">Assembled</button><button data-m="xray">X-ray</button><button data-m="exp">Exploded</button></div>
    <label class="sl">Separation <input id="sl" type="range" min="0" max="100" value="0"></label>
    <label class="chk" id="lbm-wrap">Labels <select id="lbm" aria-label="Part labels"><option value="hover">On hover</option><option value="parts">On parts</option><option value="side">Side, with lines</option><option value="off">Off</option></select></label>
-   <label class="chk" id="wm-wrap" title="Internal wires: none, only the selected part's, or all">Wires <select id="wm" aria-label="Internal wires"><option value="off">Off</option><option value="sel">Selected part</option><option value="all">All</option></select></label>
+   <label class="chk" id="wm-wrap" title="Internal wires: none, only the selected part's, or all">Wires <select id="wm" aria-label="Internal wires" aria-describedby="tip-wm"><option value="off">Off</option><option value="sel">Selected part</option><option value="all">All</option></select></label>
    <label class="chk" id="ar-wrap" hidden><input id="ar" type="checkbox">Auto-rotate</label>
-   <button class="ghost" id="lid">Open button cover</button><button class="ghost" id="guard">Lift TRAPPED guard</button><button class="ghost" id="rv">Reset view</button><button class="ghost" id="orbit" aria-pressed="false" title="Orbit camera: drag turns around the viewpoint. Off: free cam">Orbit</button><button class="ghost" id="fullview" title="Fold the sidebar and this bar and fade the title, for a full view of the model">Full view</button>
+   <button class="ghost" id="lid">Open button cover</button><button class="ghost" id="guard">Lift TRAPPED guard</button><button class="ghost" id="rv">Reset view</button><button class="ghost" id="orbit" aria-pressed="false" title="Orbit camera: drag turns around the viewpoint. Off: free cam" aria-describedby="tip-orbit">Orbit</button><button class="ghost" id="fullview" title="Fold the sidebar and this bar and fade the title, for a full view of the model" aria-describedby="tip-fullview">Full view</button>
+   <span id="tip-wm" hidden>Internal wires: none, only the selected part's, or all</span><span id="tip-orbit" hidden>Orbit camera: drag turns around the viewpoint. Off: free cam</span><span id="tip-fullview" hidden>Fold the sidebar and this bar and fade the title, for a full view of the model</span>
    <span id="fc-hint"><span class="keys">Free cam · drag: look · W A S D / arrows (after a click on the model): move · Q / E: down / up · Shift: faster · right-drag: slide · wheel: forward</span><span class="touch">Free cam · drag: look · two fingers: slide · pinch: forward</span></span>
   </div>
  </div>
@@ -1203,6 +1209,12 @@ const flyFocus=()=>{const a=document.activeElement;return !a||a===document.body|
 addEventListener('keydown',e=>{if(!free||typing(e)||!flyFocus()||stage.classList.contains('console-mode')||drawingOpen()||pageOpen()||e.ctrlKey||e.metaKey||e.altKey)return;const k=e.key.toLowerCase();if(FLY_KEYS.includes(k)){fly.keys.add(k);if(k!=='shift')e.preventDefault()}});
 addEventListener('keyup',e=>fly.keys.delete(e.key.toLowerCase()));addEventListener('blur',()=>fly.keys.clear());
 $('#orbit').onclick=()=>{setFree(!free);$('#orbit').blur()};
+// Phones hide the free-cam hint in the control bar (no room), and tips in title never show on touch: a touch-screen phone gets
+// the gestures once over the model instead, until the first touch on it or 8 s (remembered in this browser).
+{let seen=false;try{seen=localStorage.getItem('kalasag-touch-hint')==='seen'}catch{}
+ if(!seen&&matchMedia('(hover:none) and (max-width:760px)').matches){const tip=document.createElement('div');tip.id='touch-hint';tip.setAttribute('role','note');
+  tip.innerHTML='Drag to look around · two fingers to slide · pinch to move<br><small>Orbit turns around the view · Full view folds the panels away</small>';stage.append(tip);
+  const done=()=>{tip.remove();try{localStorage.setItem('kalasag-touch-hint','seen')}catch{}};cv.addEventListener('pointerdown',done,{once:true});setTimeout(done,8000)}}
 switchNode(location.hash.slice(1)||'distress',false);
 
 /* One pointer orbits; right / Shift drag pans vertically. Two fingers pan and pinch. */
