@@ -67,12 +67,14 @@ const sens = () => RD.sens(st.radio), txOf = kind => RD.txOf(kind, st.radio);
 const budget = (tx, rx, ob, hT, hR, debris = 0) => RD.budget(tx, rx, ob, hT, hR, debris, st.radio);
 
 /* ---------- state ---------- */
+// heat.js is optional (build() checks window.HeatMap too): without it the colour list holds only the default.
+const HEAT_PALETTES = window.HeatMap?.PALETTES || { links: ['Red → green, like the links'] };
 let savedPalette = 'links'; try { savedPalette = localStorage.getItem('kalasag-heat-colours') || 'links'; } catch { /* storage blocked */ }
 const DEFAULTS = {
   spot: Object.fromEntries(HOUSE_KEYS.map(k => [k, 'rec'])), floors: Object.fromEntries(BLOCK_KEYS.map(k => [k, 3])), nodeOn: Object.fromEntries(ALL.map(p => [p.key, true])), relayPick: 'auto', access: Object.fromEntries(ROOF_SPOTS.map(s => [s.key, true])),
   net: 'network', towers: MAP.towers, // "As built: 1 tower" sets net: 'one'
   house: MAP.first, button: 'TRAPPED', intensity: 'VII', press: 'yes', links: true, labels: 'point', follow: false, big: false, speed: 1, radio: RADIO0,
-  houses: 'show', heat: { show: 'off', src: 'towers', value: 'signal', h: { node: 1.7, relay: 4 }, k: MAP.terrain ? 2 : 1, palette: HeatMap.PALETTES[savedPalette] ? savedPalette : 'links' },
+  houses: 'show', heat: { show: 'off', src: 'towers', value: 'signal', h: { node: 1.7, relay: 4 }, k: MAP.terrain ? 2 : 1, palette: HEAT_PALETTES[savedPalette] ? savedPalette : 'links' },
 };
 // The label mode ("Pointing at it", "Over it", "Off") is remembered in this browser.
 const LABEL_MODES = ['point', 'over', 'off'];
@@ -888,7 +890,7 @@ panel.innerHTML = `
  <label class="rng">Receiver height above the ground<input type="range" data-heat="h" min="1" max="20" step=".1"><output data-out="heat-h"></output></label>
  <p class="status" id="heat-who"></p></fieldset>
  <fieldset class="hgrp"><legend>How it looks</legend><p class="status">The picture only: these change no number.</p>
- ${stk('Colours', `<select data-heat="palette">${Object.entries(HeatMap.PALETTES).map(([k, [t]]) => opt(k, t, st.heat.palette)).join('')}</select>`)}
+ ${stk('Colours', `<select data-heat="palette">${Object.entries(HEAT_PALETTES).map(([k, [t]]) => opt(k, t, st.heat.palette)).join('')}</select>`)}
  <label class="rng">Raised scale<input type="range" data-heat="k" min=".5" max="5" step=".5"><output data-out="heat-k"></output></label><p class="status" id="heat-k-note"></p></fieldset>
  <p class="status" id="heat-status" role="status"></p>
  <h3>Homes covered</h3><div id="heat-cover"></div>
