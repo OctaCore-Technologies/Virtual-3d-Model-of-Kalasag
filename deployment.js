@@ -80,6 +80,11 @@ const DEFAULTS = {
 const LABEL_MODES = ['point', 'over', 'off'];
 let savedLabels = 'point'; try { savedLabels = localStorage.getItem('kalasag-site-labels') || 'point'; } catch { /* storage blocked */ }
 const saveLabels = () => { try { localStorage.setItem('kalasag-site-labels', st.labels); } catch { /* storage blocked */ } };
+// The map's look (View tab: Solid or See-through), remembered in this browser; setLook() below.
+const GRID_M = 25;
+let savedLook = 'solid'; try { savedLook = localStorage.getItem('kalasag-site-look') === 'grid' ? 'grid' : 'solid'; } catch { /* storage blocked */ }
+let look = savedLook, gridLines = null; const lookOrig = new Map();
+
 const st = {
   ...JSON.parse(JSON.stringify(DEFAULTS)), labels: LABEL_MODES.includes(savedLabels) ? savedLabels : 'point',
   playing: false, started: false, t: 0, queue: [], log: [], nodes: {}, alerts: {}, focus: null, pulses: [], quake: null, hold: null, result: '', opQ: [], opBusy: false,
@@ -160,7 +165,7 @@ const world = new T.Group(); site.add(world); // shakes in the earthquake
 const V3 = (x, y, z) => new T.Vector3(x * U, y * U, z * U);
 const glass = c => mat(c, { transparent: true, opacity: .25, depthWrite: false });
 const labels = [], pickables = [];
-let relayModel = null, built = false, consoleMark = null, nodeObjs = {}, relayObjs = {}, consoleObj = null, laptopScreen = null, screenTex = null, linkObjs = {}, nodeGroups = [], areaLabel = {}, spotRings = {}, rubble = {}, person = null;
+let relayModel = null, mapGroup = null, hallGroup = null, built = false, consoleMark = null, nodeObjs = {}, relayObjs = {}, consoleObj = null, laptopScreen = null, screenTex = null, linkObjs = {}, nodeGroups = [], areaLabel = {}, spotRings = {}, rubble = {}, person = null;
 
 function snapshot(src, hide, size, anchor) {
   placeParts(0);
@@ -425,7 +430,7 @@ function outlineLine(pts) {
 }
 function build() {
   built = true;
-  const drawn = MAP.build(world, U); // the filler buildings, trees, roads, poles: instanced
+  const drawn = mapGroup = MAP.build(world, U); // the filler buildings, trees, roads, poles: instanced
   heat = window.HeatMap?.({ map: MAP, U, world, group: drawn, calm, onChange: () => { syncHeatPanel(); mmAt = 0; } }) || null;
   HOUSE_KEYS.forEach(k => buildHouse(place(k).house)); BLOCK_KEYS.forEach(k => buildBlock(place(k).block)); person = buildPerson(PERSON_H.woman);
   for (const a of MAP.areas) { areaLabel[a.short] = addLabel(a.name, V3(...a.at), 'area', { short: a.short, lift: 1.2, pri: 3, far: a.far ?? 450 }); if (a.outline) world.add(outlineLine(a.outline)); }
@@ -434,7 +439,7 @@ function build() {
   // relay spots: rings, labels and rubble when a spot cannot be reached
   for (const s of RELAY_SPOTS) spotMarks(s);
   // barangay hall: two storeys, see-through front wall and floors; desk, laptop, console
-  const hall = new T.Group(); hall.position.copy(V3(HALL.x, HALL.base || 0, HALL.z)); hall.rotation.y = HALL.rot || 0; world.add(hall);
+  const hall = hallGroup = new T.Group(); hall.position.copy(V3(HALL.x, HALL.base || 0, HALL.z)); hall.rotation.y = HALL.rot || 0; world.add(hall);
   const hw = HALL.w / 2, hd = HALL.d / 2, hm = mat(0x7d786e), hb = (w, d, x, z, m) => box(w * U, HALL.H * U, d * U, m, x * U, HALL.H / 2 * U, z * U);
   hall.add(hb(2 * hw, WALL_T, 0, -hd, hm), hb(WALL_T, 2 * hd, -hw, 0, hm), hb(WALL_T, 2 * hd, hw, 0, hm), hb(2 * hw, WALL_T, 0, hd, glass(0x7d786e)));
   for (const y of [STOREY, HALL.H]) hall.add(box((2 * hw + .4) * U, .2 * U, (2 * hd + .4) * U, mat(0x5d6b78, { transparent: true, opacity: .5, depthWrite: false }), 0, (y + .1) * U, 0));
@@ -469,7 +474,7 @@ function build() {
   const cMark = consoleMark = badgeSprite('console'); cMark.center.set(1.05, .5); /* beside its spot, to the left: a tower may stand on the hall's roof */ cMark.position.copy(hallPt(.45, 1.6, -1.5)); cMark.userData.pick = 'laptop'; pickables.push(cMark); world.add(cMark); hallLabel.mark = cMark;
   // links (redrawn when a spot changes)
   for (const key of [...ALL.map(p => p.key), ...RELAY_SPOTS.map(s => s.key)]) linkObj(key); // a node's link to its tower; a tower's link onward
-  placeAll();
+  placeAll(); setLook(look);
 }
 
 // A relay spot's ring, its rubble (shown when it cannot be reached) and its label; also for a tower added on the page.
@@ -908,6 +913,7 @@ panel.innerHTML = `
 <section data-pane="view" data-in="control dataflow placement" role="tabpanel"><h3>Show</h3><label><input type="checkbox" data-show="links" checked> Links and their margins</label>
  ${stk('Labels', `<select data-set="labels">${opt('point', 'Pointing at it', st.labels)}${opt('over', 'Over it', st.labels)}${opt('off', 'Off', st.labels)}</select>`)}
  ${MAP.setHouses ? stk('Estimated houses (on lots without data)', `<select data-set="houses">${opt('off', 'Off', st.houses)}${opt('show', 'Show (look only)', st.houses)}${opt('count', 'Show and count in the radio', st.houses)}</select>`) : ''}
+ ${stk('Map', `<select data-look>${opt('solid', 'Solid', savedLook)}${opt('grid', 'See-through: ground as a grid, glass buildings', savedLook)}</select>`)}
  <label><input type="checkbox" data-show="follow"> Follow the alert (camera)</label><label><input type="checkbox" data-show="big"> Enlarge devices (nodes 3×, console 2×)</label>
  <h3>Settings</h3><div class="row"><button data-act="demo" title="Every setting back to its default">Reset demo</button></div>
  <details><summary>About this model</summary><p id="site-scene-note"></p><p id="site-legend-note"></p></details></section>
@@ -1119,6 +1125,7 @@ panel.addEventListener('input', e => {
 });
 panel.addEventListener('change', e => {
   const t = e.target;
+  if (t.dataset.look !== undefined) setLook(t.value);
   if (t.dataset.set) st[t.dataset.set] = t.value; if (t.dataset.set === 'labels') saveLabels(); if (t.dataset.set === 'houses') { MAP.setHouses(t.value); if (mmT) drawBase(); } if (t.dataset.house) st.spot[t.dataset.house] = t.value;
   if (t.dataset.heat) { if (t.dataset.heat === 'src') setHeat({ src: t.value }); if (t.dataset.heat === 'palette') { setHeat({ palette: t.value }); try { localStorage.setItem('kalasag-heat-colours', t.value); } catch { /* storage blocked */ } } return; }
   if (t.dataset.floor) { st.floors[t.dataset.floor] = Number(t.value); fillPlaces(); } // a block's name carries its floor
@@ -1331,6 +1338,36 @@ function devInfo(id) {
   const n = st.nodes[k], pl = place(k), r = net.node[k];
   info(`<b>${pl.name} node</b>${pl.house ? nodeSpot(k).name : 'Stairwell landing wall'} · ${MOUNT_H} m above the floor<br>` +
     (!r ? devWhy(id) : `${n.awake ? `Awake · felt ≈ ${n.felt.toFixed(3)} g` : 'Asleep'} · LED ${ledName[n.led]}<br>First tower: relay ${r.tower}, route ${r.path.slice(1).join(' → ')}<br>${pairInfo(link(k, r.tower), link(r.tower, k))}`));
+}
+
+/* ---------- see-through map ----------
+   View tab, Map: Solid (the default) or See-through. See-through turns the ground into a grid of lines that follow its heights
+   (every GRID_M metres, inside Barangay 175's boundary), with the ground itself, the streets, the buildings (node houses and
+   the hall included) and the trees as faint glass, so the nodes, towers, links and the heatmap show through everything. The
+   radio is unchanged. The choice is remembered in this browser. */
+function makeGrid() {
+  const B = MAP.bounds, segs = [], lift = .4, step = 5, line = pts => { const parts = MAP.boundary && MAP.inside ? window.MapKit.clipLine(pts, MAP.boundary, MAP.inside) : [pts]; for (const P of parts) for (let i = 1; i < P.length; i++) segs.push(P[i - 1][0], gy(...P[i - 1]) + lift, P[i - 1][1], P[i][0], gy(...P[i]) + lift, P[i][1]); };
+  for (let x = Math.ceil(B.x0 / GRID_M) * GRID_M; x <= B.x1; x += GRID_M) { const pts = []; for (let z = B.z0; z <= B.z1; z += step) pts.push([x, z]); line(pts); }
+  for (let z = Math.ceil(B.z0 / GRID_M) * GRID_M; z <= B.z1; z += GRID_M) { const pts = []; for (let x = B.x0; x <= B.x1; x += step) pts.push([x, z]); line(pts); }
+  if (MAP.boundary) MAP.boundary.forEach(([ax, az], i, P) => { const [bx, bz] = P[(i + 1) % P.length], n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / step)); for (let k = 0; k < n; k++) { const x0 = ax + (bx - ax) * k / n, z0 = az + (bz - az) * k / n, x1 = ax + (bx - ax) * (k + 1) / n, z1 = az + (bz - az) * (k + 1) / n; segs.push(x0, gy(x0, z0) + lift, z0, x1, gy(x1, z1) + lift, z1); } });
+  const geo = new T.BufferGeometry(); geo.setAttribute('position', new T.BufferAttribute(Float32Array.from(segs, v => v * U), 3));
+  const g = new T.LineSegments(geo, new T.LineBasicMaterial({ color: 0x7fd3ff, transparent: true, opacity: .55, depthWrite: false })); g.frustumCulled = false; g.renderOrder = 3; world.add(g); return g;
+}
+function setLook(m) {
+  look = m === 'grid' ? 'grid' : 'solid'; try { localStorage.setItem('kalasag-site-look', look); } catch { /* storage blocked */ }
+  if (!built) return; const glass = look === 'grid';
+  for (const root of [mapGroup, hallGroup, ...world.children.filter(g => g.userData.house || g.userData.block)]) root?.traverse(o => {
+    if (!o.isMesh || !o.material) return;
+    // the ground and its side a little stronger than the streets; buildings and trees faintest
+    const to = o.isInstancedMesh ? .12 : o.renderOrder === 2 ? .22 : o.renderOrder === 1 ? .3 : .15;
+    for (const mt of [].concat(o.material)) {
+      if (!lookOrig.has(mt)) lookOrig.set(mt, { t: mt.transparent, o: mt.opacity, d: mt.depthWrite });
+      const w = lookOrig.get(mt); mt.transparent = glass || w.t; mt.opacity = glass ? Math.min(w.o, to) : w.o; mt.depthWrite = glass ? false : w.d; mt.needsUpdate = true;
+    }
+  });
+  if (glass && !gridLines) gridLines = makeGrid();
+  if (gridLines) gridLines.visible = glass;
+  const sel = panel.querySelector('[data-look]'); if (sel && sel.value !== look) sel.value = look;
 }
 
 /* ---------- moving the towers ----------
@@ -1932,7 +1969,7 @@ const Site = window.Site = {
   // each node's link to its first tower, and each tower's link onward ('P1': P1 → the next hop)
   links: () => ({ ...Object.fromEntries(Object.entries(net.up).filter(([, u]) => u).map(([t, u]) => [t, link(t, u.path[1])])), ...Object.fromEntries(LIVE().map(p => [p.key, link(p.key, net.node[p.key].tower)])) }),
   route: () => net, link, endOf, relaySpot, play, step, reset: resetRun, setHeat, spotUnder, get heat() { return heat; },
-  towerDrag, setMoveMode, setAddMode, addTower, removeTower, get added() { return [...ADDED]; }, scoreText, moveTower: (k, x, z) => { const s = spotOf(k); setSpotAt(s, x, z); drawSpot(s); settleMoves(k); }, resetSpots, buildingAt, spotAt: k => { const s = spotOf(k); return { at: [...s.at], g: s.g, y: s.y }; }, get movePending() { return !!moveWait; },
+  setLook, get look() { return look; }, towerDrag, setMoveMode, setAddMode, addTower, removeTower, get added() { return [...ADDED]; }, scoreText, moveTower: (k, x, z) => { const s = spotOf(k); setSpotAt(s, x, z); drawSpot(s); settleMoves(k); }, resetSpots, buildingAt, spotAt: k => { const s = spotOf(k); return { at: [...s.at], g: s.g, y: s.y }; }, get movePending() { return !!moveWait; },
 };
 route(); fillPlaces(); syncRadio(); syncHeatPanel();
 })();

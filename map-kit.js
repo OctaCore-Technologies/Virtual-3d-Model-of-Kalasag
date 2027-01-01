@@ -217,6 +217,22 @@ function drawer(g, U, { rich = false } = {}) {
     const geo = new T.BufferGeometry(); geo.setAttribute('position', new T.BufferAttribute(xyz, 3)); geo.setAttribute('normal', new T.BufferAttribute(nrm, 3)); geo.setAttribute('color', new T.BufferAttribute(col, 3));
     const m = new T.Mesh(geo, flat(5, { vertexColors: true })); m.frustumCulled = false; m.renderOrder = 2; g.add(m); return m;
   }
+  // A wall of earth along a polygon (Barangay 175's boundary), from the ground (its creeks' cut included) down to 8 m below the
+  // lowest ground of the map, so the map's edge reads as a clean, solid side instead of a thin sheet. Its top follows the
+  // ground every 2 m or closer; both faces are drawn, so the polygon's turn does not matter.
+  function skirt(G, poly, colour) {
+    let lo = Infinity; for (const v of G.h) if (v < lo) lo = v; const base = lo - 8, pos = [], nor = [];
+    for (let i = 0; i < poly.length; i++) {
+      const [ax, az] = poly[i], [bx, bz] = poly[(i + 1) % poly.length], L = Math.hypot(bx - ax, bz - az); if (L < .01) continue;
+      const n = Math.ceil(L / 2), nx = (bz - az) / L, nz = -(bx - ax) / L;
+      for (let k = 0; k < n; k++) {
+        const x0 = ax + (bx - ax) * k / n, z0 = az + (bz - az) * k / n, x1 = ax + (bx - ax) * (k + 1) / n, z1 = az + (bz - az) * (k + 1) / n, y0 = G.at(x0, z0), y1 = G.at(x1, z1);
+        pos.push(x0, y0, z0, x0, base, z0, x1, y1, z1, x1, y1, z1, x0, base, z0, x1, base, z1); for (let m = 0; m < 6; m++) nor.push(nx, 0, nz);
+      }
+    }
+    const geo = new T.BufferGeometry(); geo.setAttribute('position', new T.BufferAttribute(Float32Array.from(pos, v => v * U), 3)); geo.setAttribute('normal', new T.Float32BufferAttribute(nor, 3));
+    const m = new T.Mesh(geo, flat(6, { side: T.DoubleSide })); m.material.color.copy(tint(colour)); m.frustumCulled = false; m.renderOrder = 2; g.add(m); return m;
+  }
   // Flat things laid on the ground: {kind or col, layer, poly} (any simple polygon), {…, pts, w} (a road along pts, w wide; over:
   // on the ground before the creeks' cut; lift: metres over it).
   // within: a region (region(poly)) that the flat things are cut to (Barangay 175's boundary).
@@ -257,7 +273,8 @@ function drawer(g, U, { rich = false } = {}) {
   }
   // Streets at a creek: a deck .5 m thick (estimated) where one crosses the bed, a wall down to the ground where only its edge
   // stands over the bank.
-  function bridges(G, roads) {
+  // within: a region; a deck piece with a corner outside it is left out (Barangay 175: nothing hangs past the edge).
+  function bridges(G, roads, within = null) {
     const decks = [];
     for (const { pts, w } of roads) for (let i = 1; i < pts.length; i++) {
       const [ax, az] = pts[i - 1], [bx, bz] = pts[i], D = Math.hypot(bx - ax, bz - az); if (D < .05) continue;
@@ -266,12 +283,12 @@ function drawer(g, U, { rich = false } = {}) {
       for (let k = 0; k < N; k++) {
         const x = ax + ux * (k + .5) * L, z = az + uz * (k + .5) * L; let hang = 0, over = 0;
         for (const a of [-.5, 0, .5]) for (const b of [-1, -.5, 0, .5, 1]) { const d = below(x + ux * a * L - uz * b * w / 2, z + uz * a * L + ux * b * w / 2); hang = Math.max(hang, d); if (!b) over = Math.max(over, d); }
-        if (hang > .05) { const e = over > .3 ? .5 : hang + .2, y = Math.min(G.bank(x, z), G.bank(x + ux * L / 2, z + uz * L / 2), G.bank(x - ux * L / 2, z - uz * L / 2)); decks.push([x, y - .05 - e, z, L + .1, e, w, Math.atan2(-uz, ux), 0x77736a]); }
+        if (hang > .05 && (!within || [[-1, -1], [1, -1], [1, 1], [-1, 1]].every(([a, b]) => within.inside(x + ux * a * L / 2 - uz * b * w / 2, z + uz * a * L / 2 + ux * b * w / 2)))) { const e = over > .3 ? .5 : hang + .2, y = Math.min(G.bank(x, z), G.bank(x + ux * L / 2, z + uz * L / 2), G.bank(x - ux * L / 2, z - uz * L / 2)); decks.push([x, y - .05 - e, z, L + .1, e, w, Math.atan2(-uz, ux), 0x77736a]); }
       }
     }
     inst(unitBox, flat(4), decks);
   }
-  return { inst, buildings, trees, forest, land, landIn, onGround, water, bridges, unitBox, unitCyl, plane, prism };
+  return { inst, buildings, trees, forest, land, landIn, skirt, onGround, water, bridges, unitBox, unitCyl, plane, prism };
 }
 
 /* ---------- what a radio path crosses ----------
