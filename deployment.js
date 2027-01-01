@@ -1415,7 +1415,8 @@ function towerDrag(p, e) {
   const m = moving, s = m.s;
   if (!m.live) { if (Math.hypot(p.x - m.from[0], p.y - m.from[1]) < START_PX) return true; m.live = true; } // not a drag yet
   const hit = onPlane(p.x, p.y, m.y0); if (!hit) return true;
-  const B = MAP.bounds; s.at = [clamp(hit[0] + m.off[0], B.x0, B.x1), clamp(hit[1] + m.off[1], B.z0, B.z1)]; // carried at its height
+  const B = MAP.bounds, to = [clamp(hit[0] + m.off[0], B.x0, B.x1), clamp(hit[1] + m.off[1], B.z0, B.z1)]; if (!onMap(...to)) return true; // stops at the barangay's edge
+  s.at = to; // carried at its height
   drawSpot(s); mmAt = 0;
   const where = landText(s); if (where !== m.where) { m.where = where; info(moveText(s.key, where)); }
   return true;
@@ -1425,7 +1426,7 @@ function towerDrag(p, e) {
 // behind or in front). Roofs count as floors here (the tallest building at each point, as setSpotAt picks); the raised heat
 // surface does not. The walk steps at most half a metre once the line is low enough to meet a roof. Near its first spot it
 // goes back there; if the line meets nothing on the map, it lands straight down.
-const topAt = (x, z) => { const b = buildingAt(x, z); return b ? (b.base ?? gy(x, z)) + b.H : gy(x, z); };
+const topAt = (x, z) => { if (!onMap(x, z)) return -1e9; const b = buildingAt(x, z); return b ? (b.base ?? gy(x, z)) + b.H : gy(x, z); }; // nothing to land on off the map's shape
 let tallest = -1;
 function landAt(s) {
   const h = HOME[s.key]; if (Math.hypot(s.at[0] - h.at[0], s.at[1] - h.at[1]) <= SNAP) return [...h.at];
@@ -1495,7 +1496,7 @@ function seenAt(cx, cy) {
 }
 const freeKey = () => { for (let i = 1; ; i++) { const k = 'T' + i; if (!spotOf(k) && !place(k) && k !== 'console') return k; } };
 function addTower(x, z) {
-  if (!built) return null;
+  if (!built || !onMap(x, z)) return null;
   if (ADDED.length >= MAX_ADDED) { info(`<b>${MAX_ADDED} new towers at most</b>Remove one first.`); return null; }
   const k = freeKey(), b = buildingAt(x, z), s = { key: k, added: true, at: [x, z], b, g: b ? (b.base ?? gy(x, z)) : gy(x, z), y: b ? b.H : 0 };
   s.where = `new, ${spotText(s)}`; s.name = `${k} · ${s.where}`;
@@ -1574,15 +1575,19 @@ const gRay = new T.Raycaster(), gNdc = new T.Vector2(), gPlane = new T.Plane(new
 const R_MIN = .6 * U, rMax = () => 1.5 * Math.max(MAP.bounds.x1 - MAP.bounds.x0, MAP.bounds.z1 - MAP.bounds.z0) * U;
 let trip = null, looseLook = false;
 const floorAt = (X, Z) => gy(X / U, Z / U) * U; // the ground's height, in scene units
+// On the map's drawn ground: Barangay 175 inside its boundary only (metres); the illustrative map everywhere.
+const onMap = (x, z) => !MAP.inside || MAP.inside(x, z);
 // The spot of the map under a screen point: along the ray until it meets the ground (or the raised heat surface).
 function spotUnder(cx, cy) {
   const b = cv.getBoundingClientRect(); gNdc.set((cx - b.left) / b.width * 2 - 1, -((cy - b.top) / b.height) * 2 + 1);
   cam.updateMatrixWorld(); gRay.setFromCamera(gNdc, cam); const { origin: o, direction: d } = gRay.ray, B = MAP.bounds;
-  const above = t => { const x = o.x + d.x * t, z = o.z + d.z * t; return o.y + d.y * t - floorAt(x, z) - (heat ? heat.riseAt(x / U, z / U) * U : 0); };
+  // Barangay 175 draws no ground outside its boundary: there the ray meets nothing (it only steps on), so a click off the
+  // barangay's shape finds no spot.
+  const above = t => { const x = o.x + d.x * t, z = o.z + d.z * t, v = o.y + d.y * t - floorAt(x, z) - (heat ? heat.riseAt(x / U, z / U) * U : 0); return onMap(x / U, z / U) ? v : Math.abs(v) + .1; };
   let t = 0, far = rMax() * 3, h = above(0); if (h < 0) return null;
   for (let i = 0; i < 400 && t < far; i++) {
     const t1 = t + Math.max(U, h * .45); h = above(t1);
-    if (h <= 0) { let a = t, c = t1; for (let k = 0; k < 14; k++) { const m = (a + c) / 2; if (above(m) > 0) a = m; else c = m; } const x = (o.x + d.x * c) / U, z = (o.z + d.z * c) / U; return x > B.x0 && x < B.x1 && z > B.z0 && z < B.z1 ? [x, z] : null; }
+    if (h <= 0) { let a = t, c = t1; for (let k = 0; k < 14; k++) { const m = (a + c) / 2; if (above(m) > 0) a = m; else c = m; } const x = (o.x + d.x * c) / U, z = (o.z + d.z * c) / U; return x > B.x0 && x < B.x1 && z > B.z0 && z < B.z1 && onMap(x, z) ? [x, z] : null; }
     t = t1;
   }
   return null;
@@ -1731,7 +1736,10 @@ function drawBase() {
   const dark = parseInt((getComputedStyle(document.documentElement).getPropertyValue('--panel').trim() + '000000').slice(1, 3), 16) < 128;
   const C = dark ? { land: '#1a2024', road: '#56616d', main: '#8a7a55', path: '#3a4148', water: '#2b5866', bld: '#30363d', nha: '#c98a2c', hall: '#3d7cff', node: '#e7ecf2', open: '#22301f', tree: '#24402c', line: '#9aa6b3' }
     : { land: '#e4e9df', road: '#ffffff', main: '#fbe7b8', path: '#efe9dc', water: '#a6cbd9', bld: '#c7c2b8', nha: '#e3a03a', hall: '#2a6bff', node: '#18202a', open: '#d3dfc3', tree: '#bcd3a8', line: '#5b697a' };
-  g.setTransform(dpr, 0, 0, dpr, 0, 0); g.fillStyle = C.land; g.fillRect(0, 0, W, H);
+  g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
+  // Barangay 175: the card, like the scene, shows only what is inside the boundary.
+  g.save(); if (MAP.boundary && MAP.inside) { g.beginPath(); MAP.boundary.forEach(([x, z], i) => g[i ? 'lineTo' : 'moveTo'](px(x), pz(z))); g.closePath(); g.clip(); }
+  g.fillStyle = C.land; g.fillRect(0, 0, W, H);
   const KIND = { main: C.main, street: C.road, path: C.path, water: C.water, lot: C.open, court: C.open, plaza: C.open, parking: C.road, yard: C.open };
   for (const r of [...(MAP.ground || [])].sort((a, b) => b.layer - a.layer)) { g.fillStyle = KIND[r.kind] || C.road; g.fillRect(px(r.x0), pz(r.z0), Math.max(.6, (r.x1 - r.x0) * s), Math.max(.6, (r.z1 - r.z0) * s)); }
   if (MAP.canopy) { g.fillStyle = C.tree; for (const t of MAP.trees) g.fillRect(px(t.x - t.r), pz(t.z - t.r), Math.max(.5, 2 * t.r * s), Math.max(.5, 2 * t.r * s)); }
@@ -1744,6 +1752,7 @@ function drawBase() {
     if (b.rot) { g.save(); g.translate(px(b.x), pz(b.z)); g.rotate(-b.rot); g.fillRect(-w / 2, -d / 2, w, d); g.restore(); } else g.fillRect(px(b.x) - w / 2, pz(b.z) - d / 2, w, d);
   }
   for (const a of MAP.areas) if (a.outline) { g.strokeStyle = hex(OUTLINE); g.setLineDash([5, 3]); g.lineWidth = 1.4; g.beginPath(); a.outline.forEach(([x, z], i) => g[i ? 'lineTo' : 'moveTo'](px(x), pz(z))); g.closePath(); g.stroke(); g.setLineDash([]); }
+  g.restore();
   if (MAP.boundary) { g.strokeStyle = C.line; g.setLineDash([4, 3]); g.lineWidth = 1.2; g.beginPath(); MAP.boundary.forEach(([x, z], i) => g[i ? 'lineTo' : 'moveTo'](px(x), pz(z))); g.closePath(); g.stroke(); g.setLineDash([]); }
 }
 const hex = c => '#' + c.toString(16).padStart(6, '0');
@@ -1751,8 +1760,8 @@ const stageMid = () => { const b = cv.getBoundingClientRect(); return [b.left + 
 function drawMini() {
   if (!mmT || !mmOpen || mapCard.hidden) return;
   const g = mmCv.getContext('2d'), { dpr, px, pz } = mmT, P = v => [px(v.x / U), pz(v.z / U)];
-  g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(mmBase, 0, 0); g.setTransform(dpr, 0, 0, dpr, 0, 0);
-  if (heat && st.heat.show !== 'off') { const b = heat.box, s = mmT.s; g.globalAlpha = .78; g.drawImage(heat.canvas, px(b.x), pz(b.z), b.w * s, b.d * s); g.globalAlpha = 1; }
+  g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, mmCv.width, mmCv.height); g.drawImage(mmBase, 0, 0); g.setTransform(dpr, 0, 0, dpr, 0, 0); // the base is see-through off Barangay 175's shape
+  if (heat && st.heat.show !== 'off') { const b = heat.box, s = mmT.s; g.save(); if (MAP.boundary && MAP.inside) { g.beginPath(); MAP.boundary.forEach(([x, z], i) => g[i ? 'lineTo' : 'moveTo'](px(x), pz(z))); g.closePath(); g.clip(); } g.globalAlpha = .78; g.drawImage(heat.canvas, px(b.x), pz(b.z), b.w * s, b.d * s); g.restore(); }
   // what the camera sees: its view's four corners on the ground, capped far out
   const o = cam.position, cap = Math.max(r, 40 * U) * 3, corners = [], lookY = free ? floorAt(o.x, o.z) : Math.min(cameraTarget.y, o.y);
   cam.updateMatrixWorld();

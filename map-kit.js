@@ -200,12 +200,30 @@ function drawer(g, U, { rich = false } = {}) {
     const geo = new T.BufferGeometry(); geo.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); geo.setAttribute('color', new T.Float32BufferAttribute(col, 3)); geo.setIndex(new T.BufferAttribute(Uint32Array.from(idx), 1)); geo.computeVertexNormals();
     const m = new T.Mesh(geo, flat(5, { vertexColors: true })); m.frustumCulled = false; m.renderOrder = 2; g.add(m); return m; // drawn after what stands on it: less to shade
   }
+  // The ground inside a polygon only (Barangay 175's boundary), so nothing is drawn beyond it: the polygon cut into triangles,
+  // each laid on the ground's own triangles and the creeks' fine cells by G.drape, coloured by height as land() colours it, with
+  // normals from the slope over half a cell either way (as smooth as land()'s shared normals).
+  function landIn(G, ramp, poly) {
+    let lo = Infinity, hi = -Infinity; for (const v of G.h) { if (v < lo) lo = v; if (v > hi) hi = v; }
+    const cols = ramp.map(x => tint(x).clone()), mix = new T.Color(), pos = [], nor = [];
+    const P = poly.filter((p, i) => { const q = poly[(i + 1) % poly.length]; return Math.hypot(q[0] - p[0], q[1] - p[1]) > .01; }); // no repeated points
+    for (const t of T.ShapeUtils.triangulateShape(P.map(([x, z]) => new T.Vector2(x, z)), [])) G.drape(t.map(i => P[i]), pos, nor);
+    const n = pos.length / 3, xyz = new Float32Array(n * 3), nrm = new Float32Array(n * 3), col = new Float32Array(n * 3), e = G.step / 2;
+    for (let i = 0; i < n; i++) {
+      const x = pos[i * 3], y = pos[i * 3 + 1], z = pos[i * 3 + 2], gx = (G.at(x + e, z) - G.at(x - e, z)) / (2 * e), gz = (G.at(x, z + e) - G.at(x, z - e)) / (2 * e), L = Math.hypot(gx, 1, gz);
+      xyz[i * 3] = x * U; xyz[i * 3 + 1] = y * U; xyz[i * 3 + 2] = z * U; nrm[i * 3] = -gx / L; nrm[i * 3 + 1] = 1 / L; nrm[i * 3 + 2] = -gz / L;
+      const t = Math.max(0, (y - lo) / (hi - lo || 1)) * (cols.length - 1), m = Math.min(cols.length - 2, Math.floor(t)); mix.copy(cols[m]).lerp(cols[m + 1], t - m); col[i * 3] = mix.r; col[i * 3 + 1] = mix.g; col[i * 3 + 2] = mix.b;
+    }
+    const geo = new T.BufferGeometry(); geo.setAttribute('position', new T.BufferAttribute(xyz, 3)); geo.setAttribute('normal', new T.BufferAttribute(nrm, 3)); geo.setAttribute('color', new T.BufferAttribute(col, 3));
+    const m = new T.Mesh(geo, flat(5, { vertexColors: true })); m.frustumCulled = false; m.renderOrder = 2; g.add(m); return m;
+  }
   // Flat things laid on the ground: {kind or col, layer, poly} (any simple polygon), {…, pts, w} (a road along pts, w wide; over:
   // on the ground before the creeks' cut; lift: metres over it).
-  function onGround(G, items, colors = PAL.ground) {
+  // within: a region (region(poly)) that the flat things are cut to (Barangay 175's boundary).
+  function onGround(G, items, colors = PAL.ground, within = null) {
     const layers = {};
     for (const it of items) {
-      const L = layers[it.layer] ||= { pos: [], nor: [], col: [] }, n0 = L.pos.length;
+      const L0 = layers[it.layer] ||= { pos: [], nor: [], col: [] }, L = within ? { pos: [], nor: [] } : L0, n0 = L.pos.length;
       if (it.poly) { const v = it.poly.map(([x, z]) => new T.Vector2(x, z)); for (const t of T.ShapeUtils.triangulateShape(v, [])) G.drape(t.map(i => it.poly[i]), L.pos, L.nor, it.lift || 0, it.over); }
       else {
         const P = it.pts, h = it.w / 2;
@@ -216,7 +234,8 @@ function drawer(g, U, { rich = false } = {}) {
         }
         if (it.w >= 4) for (const [x, z] of P) G.drape([0, 1, 2, 3, 4, 5, 6, 7].map(k => [x + h * Math.cos(k * Math.PI / 4), z + h * Math.sin(k * Math.PI / 4)]), L.pos, L.nor, 0, it.over); // round corners and ends
       }
-      tint(it.col ?? colors[it.kind]); for (let n = (L.pos.length - n0) / 3; n > 0; n--) L.col.push(c.r, c.g, c.b);
+      if (within) { const [p, q] = cutTris(L.pos, L.nor, within); for (const v of p) L0.pos.push(v); for (const v of q) L0.nor.push(v); }
+      tint(it.col ?? colors[it.kind]); for (let n = (L0.pos.length - (within ? L0.col.length : n0)) / 3; n > 0; n--) L0.col.push(c.r, c.g, c.b);
     }
     for (const [layer, L] of Object.entries(layers)) {
       const geo = new T.BufferGeometry(), pos = new Float32Array(L.pos.length); for (let i = 0; i < pos.length; i++) pos[i] = L.pos[i] * U;
@@ -225,13 +244,14 @@ function drawer(g, U, { rich = false } = {}) {
     }
   }
   // Creeks' water: level from bank to bank, depth m over the bed at the middle line (estimated); what lies under a bank is hidden.
-  function water(G, lines, depth) {
-    const pos = [];
+  function water(G, lines, depth, within = null) {
+    let pos = [];
     for (const { pts, w } of lines) {
       const P = []; pts.forEach(([x, z], i) => { if (i) { const [a, b] = pts[i - 1], n = Math.max(1, Math.ceil(Math.hypot(x - a, z - b) / 2.5)); for (let k = 1; k < n; k++) P.push([a + (x - a) * k / n, b + (z - b) * k / n]); } P.push([x, z]); });
       const E = P.map(([x, z], i) => { const a = P[Math.max(0, i - 1)], b = P[Math.min(P.length - 1, i + 1)], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, h = w / 2 + .3, y = G.at(x, z) + depth, p = -(b[1] - a[1]) / L * h, q = (b[0] - a[0]) / L * h; return [[x + p, y, z + q], [x - p, y, z - q]]; });
       for (let i = 1; i < E.length; i++) { const [a, b] = E[i - 1], [c, d] = E[i]; pos.push(...a, ...c, ...b, ...b, ...c, ...d); }
     }
+    if (within) pos = cutTris(pos, new Array(pos.length).fill(0), within)[0]; // Barangay 175: the water inside the boundary only
     const geo = new T.BufferGeometry(); geo.setAttribute('position', new T.Float32BufferAttribute(pos.map(v => v * U), 3)); geo.setAttribute('normal', new T.Float32BufferAttribute(pos.map((v, i) => i % 3 === 1 ? 1 : 0), 3));
     const m = new T.Mesh(geo, flat(3, { side: T.DoubleSide })); m.material.color.copy(tint(PAL.ground.water)); m.frustumCulled = false; m.renderOrder = 1; g.add(m);
   }
@@ -251,7 +271,7 @@ function drawer(g, U, { rich = false } = {}) {
     }
     inst(unitBox, flat(4), decks);
   }
-  return { inst, buildings, trees, forest, land, onGround, water, bridges, unitBox, unitCyl, plane, prism };
+  return { inst, buildings, trees, forest, land, landIn, onGround, water, bridges, unitBox, unitCyl, plane, prism };
 }
 
 /* ---------- what a radio path crosses ----------
@@ -375,7 +395,74 @@ function obstacles({ buildings: B, fences: FENCES = [], trees: TREES = [], groun
   const point = (x, z, h) => { const k = holds(x, z); return [x, (k ? k.base || 0 : ground ? ground.at(x, z) : 0) + h, z]; };
   return Object.assign(cached, { trace, holds, point });
 }
-window.MapKit = { rng, turned, toWorld, finish, terrain, drawer, obstacles, flat, PAL, pickTone };
+/* ---------- a polygon's inside (Barangay 175's boundary) ----------
+   inside(poly) gives a test (x, z) → true inside the polygon (even-odd rule); its edges are filed in rows of ROW_M metres, so a
+   test reads only the edges near it. clipLine(pts, poly, inside) cuts a line ([x, z] …) where it crosses the polygon's edges and
+   gives the pieces inside, each as its own line. */
+// region(poly): the polygon's inside test and its triangles (for cutTris). cutTris(pos, nor, R): the triangles in pos / nor
+// (x, y, z per corner, metres; three corners each) cut to the polygon: those with every corner inside stay as they are, the
+// others are clipped by each of the polygon's triangles that they overlap, each piece on the plane of its triangle.
+function region(poly) {
+  const P = poly.filter((p, i) => { const q = poly[(i + 1) % poly.length]; return Math.hypot(q[0] - p[0], q[1] - p[1]) > .01; });
+  // the triangles are worked out when first used (in a scene build): heat-worker.js loads the map with no Three.js
+  let tris = null; const cut = () => tris ||= T.ShapeUtils.triangulateShape(P.map(([x, z]) => new T.Vector2(x, z)), []).map(t => {
+    let [A, B, C] = t.map(i => P[i]); if ((B[0] - A[0]) * (C[1] - A[1]) - (B[1] - A[1]) * (C[0] - A[0]) < 0) [B, C] = [C, B];
+    return { v: [A, B, C], x0: Math.min(A[0], B[0], C[0]), x1: Math.max(A[0], B[0], C[0]), z0: Math.min(A[1], B[1], C[1]), z1: Math.max(A[1], B[1], C[1]) };
+  });
+  return { inside: inside(poly), get tris() { return cut(); } };
+}
+function cutTris(pos, nor, R) {
+  const op = [], on = [];
+  for (let i = 0; i < pos.length; i += 9) {
+    const a = [pos[i], pos[i + 1], pos[i + 2]], b = [pos[i + 3], pos[i + 4], pos[i + 5]], c = [pos[i + 6], pos[i + 7], pos[i + 8]], n = nor.slice(i, i + 3);
+    if (R.inside(a[0], a[2]) && R.inside(b[0], b[2]) && R.inside(c[0], c[2])) { op.push(...a, ...b, ...c); on.push(...n, ...n, ...n); continue; }
+    // the triangle's plane: y = y0 + gx (x - a.x) + gz (z - a.z)
+    const d = (b[0] - a[0]) * (c[2] - a[2]) - (c[0] - a[0]) * (b[2] - a[2]); if (Math.abs(d) < 1e-9) continue;
+    const gx = ((b[1] - a[1]) * (c[2] - a[2]) - (c[1] - a[1]) * (b[2] - a[2])) / d, gz = ((c[1] - a[1]) * (b[0] - a[0]) - (b[1] - a[1]) * (c[0] - a[0])) / d;
+    const ccw = d > 0, x0 = Math.min(a[0], b[0], c[0]), x1 = Math.max(a[0], b[0], c[0]), z0 = Math.min(a[2], b[2], c[2]), z1 = Math.max(a[2], b[2], c[2]);
+    for (const q of R.tris) {
+      if (q.x1 < x0 || q.x0 > x1 || q.z1 < z0 || q.z0 > z1) continue;
+      let poly2 = [[a[0], a[2]], [b[0], b[2]], [c[0], c[2]]];
+      for (let k = 0; k < 3 && poly2.length > 2; k++) {
+        const [ex, ez] = q.v[k], [fx, fz] = q.v[(k + 1) % 3], side = p => (fx - ex) * (p[1] - ez) - (fz - ez) * (p[0] - ex), out = [];
+        for (let m = 0; m < poly2.length; m++) { const A = poly2[m], B = poly2[(m + 1) % poly2.length], sa = side(A), sb = side(B); if (sa >= 0) out.push(A); if ((sa >= 0) !== (sb >= 0)) { const t = sa / (sa - sb); out.push([A[0] + (B[0] - A[0]) * t, A[1] + (B[1] - A[1]) * t]); } }
+        poly2 = out;
+      }
+      if (poly2.length < 3) continue;
+      const y = p => a[1] + gx * (p[0] - a[0]) + gz * (p[1] - a[2]);
+      for (let m = 2; m < poly2.length; m++) {
+        let [A, B, C] = [poly2[0], poly2[m - 1], poly2[m]]; if (Math.abs((B[0] - A[0]) * (C[1] - A[1]) - (B[1] - A[1]) * (C[0] - A[0])) < 1e-9) continue;
+        if (!ccw) [B, C] = [C, B]; // same turn as the triangle it came from
+        for (const p of [A, B, C]) { op.push(p[0], y(p), p[1]); on.push(...n); }
+      }
+    }
+  }
+  return [op, on];
+}
+const ROW_M = 50;
+function inside(poly) {
+  const rows = new Map();
+  poly.forEach(([ax, az], i) => { const [bx, bz] = poly[(i + 1) % poly.length], e = [ax, az, bx, bz]; for (let k = Math.floor(Math.min(az, bz) / ROW_M); k <= Math.floor(Math.max(az, bz) / ROW_M); k++) { const l = rows.get(k); if (l) l.push(e); else rows.set(k, [e]); } });
+  return (x, z) => { let on = false; for (const [ax, az, bx, bz] of rows.get(Math.floor(z / ROW_M)) || []) if ((az > z) !== (bz > z) && x < (bx - ax) * (z - az) / (bz - az) + ax) on = !on; return on; };
+}
+function clipLine(pts, poly, isIn) {
+  const out = []; let cur = null;
+  const keep = (a, b) => { if (!cur) { cur = [a]; out.push(cur); } cur.push(b); };
+  for (let i = 1; i < pts.length; i++) {
+    const [ax, az] = pts[i - 1], [bx, bz] = pts[i], dx = bx - ax, dz = bz - az, ts = [0, 1];
+    for (let k = 0; k < poly.length; k++) {
+      const [cx, cz] = poly[k], [ex, ez] = poly[(k + 1) % poly.length], fx = ex - cx, fz = ez - cz, den = dx * fz - dz * fx; if (Math.abs(den) < 1e-12) continue;
+      const t = ((cx - ax) * fz - (cz - az) * fx) / den, u = ((cx - ax) * dz - (cz - az) * dx) / den; if (t > 0 && t < 1 && u >= 0 && u <= 1) ts.push(t);
+    }
+    ts.sort((p, q) => p - q);
+    for (let j = 1; j < ts.length; j++) {
+      const t0 = ts[j - 1], t1 = ts[j], m = (t0 + t1) / 2; if (t1 - t0 < 1e-9) continue;
+      if (isIn(ax + dx * m, az + dz * m)) keep([ax + dx * t0, az + dz * t0], [ax + dx * t1, az + dz * t1]); else cur = null;
+    }
+  }
+  return out.filter(l => l.length > 1);
+}
+window.MapKit = { rng, turned, toWorld, finish, terrain, drawer, obstacles, flat, PAL, pickTone, inside, clipLine, region, cutTris };
 
 /* ---------- the maps and the chosen one ---------- */
 const makers = {}, labels = {}; let made = null;

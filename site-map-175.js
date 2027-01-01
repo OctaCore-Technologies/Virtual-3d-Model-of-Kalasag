@@ -14,6 +14,9 @@ const pairs = (r, k = 10) => { const out = []; for (let i = 0; i < r.length; i +
 const gy = G.at, bank = G.bank, f0 = v => String(Math.round(v)).replace('-', '−');
 const BOUNDARY = pairs(D.boundary), WATER = D.water.map(([kind, w, name, r]) => ({ kind, w, name, pts: pairs(r) }));
 const ROADS = D.roads.map(([kind, w, name, r]) => ({ kind, w, name, pts: pairs(r), main: kind === 'secondary' || kind === 'tertiary', foot: ['footway', 'path', 'steps', 'pedestrian'].includes(kind) }));
+// The scene draws only what stands inside the boundary (the ground, streets, creeks, buildings, trees, place names), so the
+// map has the barangay's own shape. The radio still counts the buildings and trees round it, as the real ones are there.
+const REGION = K.region(BOUNDARY), IN = REGION.inside, inB = b => IN(b.x, b.z), clip = pts => K.clipLine(pts, BOUNDARY, IN);
 const xs = BOUNDARY.map(p => p[0]), zs = BOUNDARY.map(p => p[1]);
 const BOUNDS = { x0: Math.min(...xs) - 150, x1: Math.max(...xs) + 150, z0: Math.min(...zs) - 150, z1: Math.max(...zs) + 150 };
 
@@ -116,7 +119,7 @@ AREAS[0].outline = (() => {
   const half = pts => { const h = []; for (const p of pts) { while (h.length > 1 && cross(h[h.length - 2], h[h.length - 1], p) <= 0) h.pop(); h.push(p); } h.pop(); return h; };
   return [...half(P), ...half([...P].reverse())];
 })();
-for (const [name, kind, x, z] of D.places) if (FAR[kind] && !seen.has(name)) { seen.add(name); const t = LABEL_TEXT[name] || name; AREAS.push({ name: t, short: t.split(' ').slice(0, 2).join(' '), at: [x, gy(x, z) + 8, z], far: FAR[kind] }); }
+for (const [name, kind, x, z] of D.places) if (FAR[kind] && !seen.has(name) && IN(x, z)) { seen.add(name); const t = LABEL_TEXT[name] || name; AREAS.push({ name: t, short: t.split(' ').slice(0, 2).join(' '), at: [x, gy(x, z) + 8, z], far: FAR[kind] }); }
 for (const [t, x, z] of [['Camia Street', -28, 0], ['Doña Aurora Street', 1, 80], ['Zabarte Road', -117, 150], ['Givenchy Street', -1101, 60], ['Taiwan Avenue', -900, 322], ['Nissan Street', -330, 50], ['Paraiso Street', -1400, -441]]) AREAS.push({ name: t, short: t.split(' ')[0], at: [x, gy(x, z) + .5, z], far: 260 });
 const at = (x, y, z) => [x, gy(x, z) + y, z];
 const VIEWS = [
@@ -133,20 +136,21 @@ let lod = [], sets = null;
 function build(world, U) {
   const g = new T.Group(); g.name = 'site-map-175'; world.add(g);
   const draw = K.drawer(g, U, { rich: true }), flats = [];
-  draw.land(G, [0x2f4f46, 0x44613f, 0x6b7546, 0x8f8450, 0xa8926a]); // low ground dark green, high ground tan
-  for (const [kind, , r] of D.areas) if (COL[kind]) flats.push({ col: COL[kind], layer: kind === 'court' || kind === 'pool' ? 3 : 4, poly: pairs(r) });
-  for (const r of ROADS) flats.push({ kind: r.main ? 'main' : r.foot ? 'path' : 'street', layer: r.main ? 1 : 2, pts: r.pts, w: r.w, over: true });
+  draw.landIn(G, [0x2f4f46, 0x44613f, 0x6b7546, 0x8f8450, 0xa8926a], BOUNDARY); // low ground dark green, high ground tan; inside the boundary only
+  for (const [kind, , r] of D.areas) if (COL[kind]) { const poly = pairs(r), c = poly.reduce((a, p) => [a[0] + p[0] / poly.length, a[1] + p[1] / poly.length], [0, 0]); if (IN(...c)) flats.push({ col: COL[kind], layer: kind === 'court' || kind === 'pool' ? 3 : 4, poly }); }
+  const roadsIn = ROADS.flatMap(r => clip(r.pts).map(pts => ({ ...r, pts }))), waterIn = WATER.flatMap(w => clip(w.pts).map(pts => ({ ...w, pts })));
+  for (const r of roadsIn) flats.push({ kind: r.main ? 'main' : r.foot ? 'path' : 'street', layer: r.main ? 1 : 2, pts: r.pts, w: r.w, over: true });
   // the barangay's boundary: a dashed line on the ground
   let on = true, left = 14;
   for (let i = 0; i < BOUNDARY.length; i++) {
     let [ax, az] = BOUNDARY[i]; const [bx, bz] = BOUNDARY[(i + 1) % BOUNDARY.length]; let L = Math.hypot(bx - ax, bz - az); if (L < .1) continue; const ux = (bx - ax) / L, uz = (bz - az) / L;
     while (L > .01) { const s = Math.min(L, left), cx = ax + ux * s, cz = az + uz * s; if (on) flats.push({ col: 0xd0473a, layer: 0, pts: [[ax, az], [cx, cz]], w: 2, lift: bank(ax, az) - gy(ax, az) > .3 || bank(cx, cz) - gy(cx, cz) > .3 ? DEEP + .05 : 0 }); ax = cx; az = cz; L -= s; left -= s; if (left < .01) { on = !on; left = on ? 14 : 9; } }
   }
-  draw.onGround(G, flats);
-  draw.bridges(G, ROADS); draw.water(G, WATER.filter(w => w.kind !== 'culvert'), DEEP);
+  draw.onGround(G, flats, undefined, REGION);
+  draw.bridges(G, roadsIn); draw.water(G, waterIn.filter(w => w.kind !== 'culvert'), DEEP, REGION);
   // the NHA's stair heads, each with two upright water tanks (1.2 m wide, 1.5 m tall: estimated) toward the roof, clear of P1's mast
   const decks = [], tanks = [];
-  for (const b of B) if (b.stair && !b.detail) for (const h of heads(b)) {
+  for (const b of B) if (b.stair && !b.detail && inB(b)) for (const h of heads(b)) {
     const y = b.base + b.H, ew = b.w > b.d, ix = Math.sign(b.x - h.x), iz = Math.sign(b.z - h.z);
     decks.push([h.x, y - .2, h.z, h.w, HEAD.up + .2, h.d, 0, 0x9d978b]);
     for (const k of [0, 1]) tanks.push([h.x + (ew ? ix * .7 : ix * (h.w / 2 - .9 - k * 1.5)), y + HEAD.up, h.z + (ew ? iz * (h.d / 2 - .9 - k * 1.5) : iz * .7), .6, 1.5, .6, 0, 0xc9d3d8]);
@@ -154,11 +158,11 @@ function build(world, U) {
   // the estimated houses, and the crowns that differ with them, in groups of their own
   const part = name => { const q = new T.Group(); q.name = name; g.add(q); return q; };
   sets = { on: [part('estimated-houses'), part('crowns-over-them')], off: [part('crowns-without-them')] };
-  K.drawer(sets.on[0], U, { rich: true }).buildings(FILL, [], 400);
-  draw.buildings(B, decks, 400);
+  K.drawer(sets.on[0], U, { rich: true }).buildings(FILL.filter(inB), [], 400);
+  draw.buildings(B.filter(inB), decks, 400);
   draw.inst(new T.CylinderGeometry(1, 1, 1, 16).translate(0, .5, 0), mat(0xffffff, { roughness: .45, metalness: .35 }), tanks);
-  const moved = TREES.map((t, i) => t !== ALL_TREES[i]);
-  lod = [draw.forest(TREES.filter((t, i) => !moved[i]), 200, 220), K.drawer(sets.on[1], U, { rich: true }).forest(ALL_TREES.filter((t, i) => moved[i]), 400, 220), K.drawer(sets.off[0], U, { rich: true }).forest(TREES.filter((t, i) => moved[i]), 400, 220)];
+  const moved = TREES.map((t, i) => t !== ALL_TREES[i]), shown = TREES.map(inB);
+  lod = [draw.forest(TREES.filter((t, i) => shown[i] && !moved[i]), 200, 220), K.drawer(sets.on[1], U, { rich: true }).forest(ALL_TREES.filter((t, i) => shown[i] && moved[i]), 400, 220), K.drawer(sets.off[0], U, { rich: true }).forest(TREES.filter((t, i) => shown[i] && moved[i]), 400, 220)];
   showSets(); return g;
 }
 
@@ -171,7 +175,7 @@ return {
   credit: '© OpenStreetMap contributors · Overture Maps · Meta/WRI · Google Open Buildings · Esri, Vantor',
   scene: `Drawn at true size, about ${f0((BOUNDS.x1 - BOUNDS.x0) / 100) / 10} × ${f0((BOUNDS.z1 - BOUNDS.z0) / 100) / 10} km. Real: the boundary (red dashes), roads, creeks and ${N(b => !b.traced && !b.found)} building outlines, each drawn as a turned rectangle of the same area (OpenStreetMap; Overture Maps with Google and Microsoft outlines, moved to fit the streets: Microsoft's 4 m east, Google's 1 m east and 2 m north; the NHA's ${B.filter(b => b.kind === 'nha').length} blocks are traced by hand from Esri World Imagery, Vantor WorldView-2, 25 April 2025, good to about 8 m in place and 1 m in shape). Detected: ${N(b => b.found)} more houses, where Google's building presence of June 2023 shows one and no outline stands (a rectangle turned with the street). Storeys: ${N(b => !b.est)} from the sources, ${N(b => b.high)} from Google's height of 2023 (good to about 1.5 m, about 4 m of detail), the rest estimated. Estimated: wall and roof materials, the ${FILL.length.toLocaleString('en')} houses on lots left along the streets, most of them under trees (for the look; the switch in the View tab hides them or counts them in the radio), and the NHA blocks' five storeys (Google's 2023 heights fit five in the two northern rows, 12–15 m, and read 9–12 m in the southern one). Ground heights: Copernicus GLO-30 (30 m cells, a surface model smoothed to estimate the ground, good to a few metres; contains modified Copernicus data, © DLR e.V. and Airbus Defence and Space, provided by the EU and ESA), ${D.ground.dtm ? `with ${D.ground.dtm[0]} over ${f0(D.ground.dtm[1] * 100)} % of the map, ` : ''}from ${f0(Math.min(...G.h))} to +${f0(Math.max(...G.h))} m against the hall's corner (≈ ${f0(D.elev0)} m above sea level). Creeks: where that ground climbed along a mapped creek, it is lowered within 40 m until the water can run downhill (estimated), and the beds are cut about 1.5 m deep at a creek's head to 3 m after 3 km of mapped creek (depth estimated, not measured; culverts are not cut). Trees, the radio and the heatmap use this cut ground; houses and streets stand on the ground before the cut, and a street over a bed is drawn as a bridge (its thickness and the water's depth are estimated). Trees: ${TREES.length.toLocaleString('en')} crowns that cover the real canopy of 3 m or more (Meta / WRI canopy height map, CC BY 4.0, imagery mostly from 2018–2020; heights good to about 3 m; crown width and base estimated). Where a tree stands over a roof its crown starts above it. The node and tower spots are proposals on real buildings; no owner has been asked.`,
   blockNote: 'NHA Camarin Residences 3: the blocks are traced from the imagery of 25 April 2025: five storeys each, with the relay on the stair head of the pilot block (SDP). In that image every block has a flat stair head at two opposite corners, and the open lot in the middle is a building site.',
-  bounds: BOUNDS, storey: STOREY, buildings: B, trees: TREES, canopy: true, areas: AREAS, views: VIEWS, ground: [], roads: ROADS, water: WATER, boundary: BOUNDARY, groundY: gy, terrain: G,
+  bounds: BOUNDS, inside: IN, storey: STOREY, buildings: B, trees: TREES, canopy: true, areas: AREAS, views: VIEWS, ground: [], roads: ROADS, water: WATER, boundary: BOUNDARY, groundY: gy, terrain: G,
   // Ten nodes: five in the NHA, three settings near it and two outliers at the far edges. site: how strongly it shakes (illustrative).
   places: [
     { key: 'N', name: 'NHA N', area: 'NHA, south row, west', group: 'NHA', block, site: 1, sid: 'NHA-CR3' },

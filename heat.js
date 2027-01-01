@@ -212,8 +212,9 @@ if (uHeatOn > .001) {
   function makeSurface() {
     const pos = new Float32Array(n * 3), idx = new Uint32Array((nx - 1) * (nz - 1) * 6); let k = 0;
     for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const x = x0 + i * step, z = z0 + j * step; pos.set([x * U, map.groundY(x, z) * U, z * U], (j * nx + i) * 3); }
-    for (let j = 0; j < nz - 1; j++) for (let i = 0; i < nx - 1; i++) { const a = j * nx + i; idx.set([a, a + nx, a + 1, a + 1, a + nx, a + nx + 1], k); k += 6; }
-    const geo = new T.BufferGeometry(); geo.setAttribute('position', new T.BufferAttribute(pos, 3)); geo.setIndex(new T.BufferAttribute(idx, 1));
+    // Barangay 175: only the squares whose middle is inside the boundary, as the ground under them is drawn there only.
+    for (let j = 0; j < nz - 1; j++) for (let i = 0; i < nx - 1; i++) { if (map.inside && !map.inside(x0 + (i + .5) * step, z0 + (j + .5) * step)) continue; const a = j * nx + i; idx.set([a, a + nx, a + 1, a + 1, a + nx, a + nx + 1], k); k += 6; }
+    const geo = new T.BufferGeometry(); geo.setAttribute('position', new T.BufferAttribute(pos, 3)); geo.setIndex(new T.BufferAttribute(idx.subarray(0, k), 1));
     surface = new T.Mesh(geo, new T.ShaderMaterial({
       uniforms: uni, transparent: true, side: T.DoubleSide, extensions: { derivatives: true },
       vertexShader: `${COMMON}\nvarying vec3 vAt; varying vec2 vUv2;
